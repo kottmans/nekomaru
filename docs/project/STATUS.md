@@ -17,7 +17,8 @@
 
 - [T-004](TASKS.md#t-004) — upstream triage, in review: all 149 open issues and 51 open
   pull requests are in the [register](../UPSTREAM.md#register), with three proposed tasks
-  and six configuration checks awaiting the maintainer.
+  and seven configuration checks awaiting the maintainer. Round 1 requested changes
+  ([record](reviews/T-004.md)); the corrections await a focused re-review.
 
 ## Completed
 
@@ -38,10 +39,11 @@
 
 ## Current risks
 
-- **Server-side request forgery** through URL uploads exists in production today
-  (upstream #792; `SECURITY.md`), and an uploader can read the fetched content back,
-  including local files such as `config.yaml`. Mitigated only by trusted accounts and the
-  access proxy until NEKO-002.
+- **Server-side request forgery** through URL uploads exists in the code production runs
+  (upstream #792; `SECURITY.md`). An account with `uploads:create` that can reach `/data/`
+  can read the fetched content back, including local files such as `config.yaml`.
+  Mitigated only by trusted accounts and the access proxy, whose route coverage is
+  unverified, until NEKO-002.
 - **Server secret strength is unverified.** It protects media URLs and password hashes
   (`SECURITY.md`); the maintainer will check it with the other
   [configuration checks](../UPSTREAM.md#configuration-checks).
