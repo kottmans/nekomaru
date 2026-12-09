@@ -1,5 +1,0 @@
-#!/bin/sh
-# podman, restricted to the local engine. dev/nekomaru-dev passes this to
-# podman-compose as its podman path, because podman-compose places its
-# --podman-args after the subcommand, where podman rejects --remote.
-exec podman --remote=false "$@"

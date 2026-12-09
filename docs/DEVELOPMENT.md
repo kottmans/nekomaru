@@ -4,9 +4,9 @@
 day-to-day commands.
 **Owner:** Implementer (commands and prerequisites); Documentation Maintainer (wording)
 **Last updated:** 2026-12-09
-**Last verified:** 2026-12-09 on Fedora with rootless podman 5.8.9 and podman-compose
-1.6.0: `reset --yes`, `init`, `up`, `seed` and `smoke` from empty volumes, smoke test 15 of
-15 passing, plus the safety checks recorded in [T-003](project/TASKS.md#t-003).
+**Last verified:** 2026-12-09 on Fedora with rootless podman 5.8.9: `reset --yes`, `init`,
+`up`, `seed` and `smoke` from empty volumes, smoke test 15 of 15 passing, `down` and `up`
+keeping data, plus the safety checks recorded in [T-003](project/TASKS.md#t-003).
 **Update when:** Prerequisites, commands or the development instance change.
 
 Required checks and review policy are in [TESTING](project/TESTING.md); this file only
@@ -14,10 +14,8 @@ repeats the commands for convenience.
 
 ## Prerequisites
 
-- Linux with rootless **podman** 5 and **podman-compose** 1.6 or later. Fedora with
-  SELinux enforcing is the tested setup.
-- **python3** (standard library only) for `dev/nekomaru-dev`, **git**, and `ss`
-  (iproute).
+- Linux with rootless **podman** 5. Fedora with SELinux enforcing is the tested setup.
+- **python3** (standard library only) for `dev/nekomaru-dev`, and **git**.
 - About 2 GB of disk for images; internet access for image builds and for the smoke
   test's URL upload.
 
@@ -33,14 +31,14 @@ git config user.email "<your GitHub no-reply address>"   # the repository is pub
 
 ## Development instance
 
-`dev/` defines an instance that runs only on the workstation: PostgreSQL 11 (as in
+`dev/nekomaru-dev` runs an instance only on the workstation: PostgreSQL 11 (as in
 production), the API server and the client, built from this checkout as **release
 images**, with their own named volumes. The web port is bound to `127.0.0.1` only. It
 never uses production data or connects to a production instance.
 
 ```bash
 dev/nekomaru-dev init     # once: generates dev/local/ (secret, DB password, accounts)
-dev/nekomaru-dev up       # build images from the checkout and (re)start
+dev/nekomaru-dev up       # build images from the checkout and start new containers
 dev/nekomaru-dev seed     # create dev-admin and dev-user, upload synthetic images
 dev/nekomaru-dev smoke    # 15 checks; exits non-zero on any failure
 ```
@@ -48,39 +46,50 @@ dev/nekomaru-dev smoke    # 15 checks; exits non-zero on any failure
 Then open <http://127.0.0.1:8180/>. Account names and passwords are in
 `dev/local/credentials.json`. Use `init --port N` on the first `init` for another port.
 
-Always use `dev/nekomaru-dev`, not podman-compose directly; `dev/compose.yml` refuses to
-run without the values the tool supplies.
-
 | Command | Effect |
 |---|---|
-| `status` | Project name, container health and the published address |
-| `logs` | Last 50 lines of each service |
-| `down` | Stop; database and media are kept |
-| `reset --yes` | Stop and delete this checkout's two data volumes |
+| `status` | Project name and the state of each container and volume |
+| `logs` | Last 50 lines of each container |
+| `down` | Remove the containers and network; database and media are kept |
+| `reset --yes` | Remove the containers, network and this checkout's two data volumes |
 
 `dev/local/` is ignored by Git and holds every generated secret: `config.yaml` (server
 configuration from `dev/config.yaml.template`, with a generated secret), `db.env`,
-`credentials.json` and `settings.json` (the port). The directory must be a real directory,
-owned by you, mode 0700; every command refuses otherwise. Files are created with their
-final modes and never overwritten. To change the port later: `down`, edit `port` in
-`dev/local/settings.json` and the port in `domain` in `dev/local/config.yaml`, then `up`.
+`credentials.json` and `settings.json` (the port). The directory must be a real directory
+owned by you with mode 0700, and each file a regular file owned by you with its expected
+mode (0644 for `config.yaml`, 0600 for the others); every command refuses otherwise.
+Files are created with their final modes and never overwritten. To change the port
+later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain` in
+`dev/local/config.yaml`, then `up`.
 
-**Safeguards.** Each checkout gets its own project, `nekomaru-dev-<hash of its path>`, so
-containers, images and volumes of different checkouts never mix, and `COMPOSE_*`
-variables are ignored. Every podman call, including those podman-compose makes through
-`dev/podman-local`, uses the local rootless engine (`--remote=false`, with remote-engine
-variables removed). Before running the bootstrap, changing volume ownership, deleting
-volumes or sending credentials, the tool checks that the containers carry this checkout's
-compose labels, that the volumes are this project's local volumes, and that the published
-port belongs to this project's client. It never follows HTTP redirects.
+**Safeguards.**
+
+- Each checkout has its own project, `nekomaru-dev-<hash of its dev/ path>`. Its
+  containers (`<project>-sql`, `-server`, `-client`), volumes (`<project>-database`,
+  `-media`), network and images carry that name, and the containers, volumes and network
+  carry labels naming the project, the checkout path and their role.
+- Every podman call uses the local rootless engine (`--remote=false`, with remote-engine
+  variables such as `CONTAINER_HOST` removed). No compose tool is involved.
+- Before changing anything, each command checks every expected name: a container,
+  volume or network that exists under one of those names without this checkout's labels,
+  or a container labelled for the project under another name, stops the command. Volumes
+  must also be local volumes without options at podman's own storage path. Removals use
+  the verified IDs, and `reset` proves both volumes before deleting either.
+- One command runs at a time per checkout (a lock in `dev/local/`).
+- `seed` and `smoke` fix the verified client container and port at the start, recheck
+  both before every request that carries credentials, and stop if either changed. They
+  never follow HTTP redirects.
 
 **What the smoke test checks:** the client page loads; the client publishes the port on
 loopback only; signed-out requests for posts, tags, pools, comments and users are refused;
 the regular user's API request authenticates and lists posts; a file upload succeeds and
 its media is served; an exact duplicate is rejected; a direct media URL upload succeeds;
-and every post it created is deleted, even when a check fails. Its upload images are
-random, so they never collide with seeded or earlier posts, and a fixture post left by an
-interrupted run is removed first.
+and every post it created is deleted afterwards, each deletion attempted even if another
+fails or a check fails. Its upload images are random, so they never collide with seeded or
+earlier posts. Every post it creates carries the source `nekomaru-dev smoke run <id>`;
+only a URL-fixture post with that marker, left by an interrupted run, is deleted before
+retrying. Any other post with the fixture image is left untouched and the URL check fails,
+naming it.
 
 **What it does not check:** authentication uses HTTP Basic on API requests; the browser
 sign-in form and the login-token lifecycle are not exercised. The URL upload makes the
@@ -90,29 +99,27 @@ GitHub, so it needs internet access; it is the only check that leaves the workst
 ### Working on code
 
 Run `dev/nekomaru-dev up` after changing code: it rebuilds the images (a server-only
-change takes seconds; the client build takes under a minute), recreates all three
-containers so they run the new images, and verifies that they do. Data persists across
+change takes seconds; the client build takes under a minute), replaces all three
+containers, and verifies that server and client run the new images. Data persists across
 `up` and `down`.
 
 The instance uses release images rather than upstream's `docker-compose.dev.yml`, which
-bind-mounts the source tree for live reload. Under rootless podman with SELinux, that
-needs relabelled source directories, user-namespace mapping and a host copy of the
-client's `node_modules`; release images avoid all three and match what production runs.
-See [OPS-001](project/DECISIONS.md#ops-001).
+bind-mounts the source tree for live reload, and drives podman directly rather than
+through podman-compose. See [OPS-001](project/DECISIONS.md#ops-001).
 
 ### Known problems
 
 - **502 "Failed to connect to szurubooru REST API" after the server restarts on its
   own.** nginx in the client resolves the server's address once at start, and a restarted
-  server container can get a new address. Run `dev/nekomaru-dev up`, which recreates the
+  server container can get a new address. Run `dev/nekomaru-dev up`, which starts the
   client after the server is healthy.
-- **`Permission denied: '/data/posts'`.** The media volume must belong to the server's
-  unprivileged user. `up` sets this after every start, because podman-compose drops the
-  `:U` volume option; run `dev/nekomaru-dev up` again.
-- **`Permission denied: 'config.yaml'`.** `dev/local/config.yaml` must be mode 0644
-  inside the 0700 folder; `init` creates it that way.
-- **A start takes longer than expected or fails.** `up` waits up to 2 minutes for the
-  database and 5 minutes for the server, then stops with a message; see `logs`.
+- **Media volume ownership.** While a named volume is empty, rootless podman gives it to
+  the user of every container that mounts it. `up` mounts the media volume into the
+  server with `:U`, creates the server's `posts` directory as the server's user before
+  the client starts, and mounts it into the client read-only with `nocopy`. If uploads
+  fail with `Permission denied: '/data/posts'`, run `dev/nekomaru-dev up` again.
+- **A start fails or takes too long.** `up` waits up to 2 minutes for the database and 5
+  minutes for the server, stops at once if either container exits, and points to `logs`.
 
 ## Tests and lint
 

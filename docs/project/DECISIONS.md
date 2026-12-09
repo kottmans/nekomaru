@@ -27,7 +27,7 @@ Current navigation, maintained by the Planner.
 | [DEC-002](#dec-002) | Baseline is the production revision `2c4686b8` | Accepted | — |
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
-| [OPS-001](#ops-001) | Development instance runs locally built release images | Proposed | — |
+| [OPS-001](#ops-001) | Development instance runs locally built release images | Proposed | [Podman directly, without compose](#ops-001-podman) |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -295,3 +295,18 @@ that, test what production runs, and rebuild in seconds for server changes.
 
 - No live reload; client changes need a rebuild of under a minute.
 - The tool works around two rootless-podman behaviors (DEVELOPMENT, Known problems).
+
+<a id="ops-001-podman"></a>
+
+### Amendment — 2026-12-09: podman directly, without compose
+
+Recorded during the correction of review findings
+[T-003-F001](reviews/T-003.md#t-003-f001) and [T-003-F005](reviews/T-003.md#t-003-f005).
+`dev/compose.yml` and podman-compose are replaced by `dev/nekomaru-dev` calling podman
+directly. podman-compose 1.6.0 stops and removes containers by name regardless of labels,
+accepts any existing volume with an expected name, waits for dependency health without a
+time limit, drops the `:U` volume option, and places `--podman-args` after the subcommand
+where podman rejects `--remote`. Calling podman directly lets the tool prove the ownership
+of every named resource before acting, act on verified IDs, and bound every wait. The
+decision itself, release images instead of a live-reload setup, is unchanged and still
+Proposed. This amendment is the Planner's; the maintainer has not yet reviewed it.

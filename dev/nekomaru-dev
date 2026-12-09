@@ -6,21 +6,24 @@ Usage: dev/nekomaru-dev COMMAND
   init [--port N]  Create dev/local/ with a generated server secret, database
                    password and account passwords (port 8180 by default).
                    Existing files are kept.
-  up               Build images from this checkout and (re)start the instance.
-  down             Stop the instance; data volumes are kept.
-  reset --yes      Stop the instance and delete its two data volumes.
+  up               Build images from this checkout and start the instance
+                   with new containers; data volumes are kept.
+  down             Remove the instance's containers and network.
+  reset --yes      Remove the containers, network and both data volumes.
   seed             Create the development accounts and synthetic posts.
   smoke            Run the smoke test against the running instance.
-  status           Show the project, containers and published address.
-  logs             Show recent logs of all services.
+  status           Show the project and its resources.
+  logs             Show recent logs of each container.
 
-Every resource belongs to one project named after this checkout's path, and
-every podman call is forced to the local rootless engine. Commands that change
-or delete data first verify that the containers and volumes belong to this
-checkout. Nothing here touches a production instance. See docs/DEVELOPMENT.md.
+The tool drives the local rootless podman engine directly. Every container,
+volume and network it uses has a name and labels derived from this checkout.
+Before changing anything it proves that each present resource with one of
+those names is this checkout's, and stops otherwise. Only one command runs at a
+time. Nothing here touches a production instance. See docs/DEVELOPMENT.md.
 """
 
 import base64
+import fcntl
 import hashlib
 import json
 import os
@@ -37,15 +40,45 @@ import zlib
 from pathlib import Path
 
 DEV_DIR = Path(__file__).resolve().parent
+REPO = DEV_DIR.parent
 LOCAL = DEV_DIR / "local"
-COMPOSE = DEV_DIR / "compose.yml"
-# One project per checkout, so separate checkouts never share containers,
-# images or volumes, and a project name from the environment is never used.
 PROJECT = (
     "nekomaru-dev-" + hashlib.sha256(str(DEV_DIR).encode()).hexdigest()[:10]
 )
-SERVICES = ("sql", "server", "client")
-VOLUMES = (f"{PROJECT}_data", f"{PROJECT}_sql")
+LABEL_PROJECT = "nekomaru.dev.project"
+LABEL_CHECKOUT = "nekomaru.dev.checkout"
+LABEL_ROLE = "nekomaru.dev.role"
+CONTAINERS = {
+    "sql": f"{PROJECT}-sql",
+    "server": f"{PROJECT}-server",
+    "client": f"{PROJECT}-client",
+}
+VOLUMES = {"database": f"{PROJECT}-database", "media": f"{PROJECT}-media"}
+NETWORK = PROJECT
+IMAGES = {
+    "server": f"localhost/{PROJECT}-server:latest",
+    "client": f"localhost/{PROJECT}-client:latest",
+}
+POSTGRES_IMAGE = "docker.io/library/postgres:11-alpine"
+# Probe TCP, not the socket: during first-run initialization the PostgreSQL
+# image runs a temporary socket-only server that the API cannot reach.
+SQL_HEALTH = (
+    'pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+)
+SERVER_HEALTH = (
+    'python3 -c "import urllib.request as u; u.urlopen(u.Request('
+    "'http://127.0.0.1:6666/info', headers={'Accept': 'application/json'}"
+    '), timeout=3)"'
+)
+FILE_MODES = {
+    "settings.json": 0o600,
+    # Mode 0644: inside the rootless container the owner of this file appears
+    # as root while the server runs unprivileged. The private dev/local/
+    # directory (0700, always checked) keeps it from other users.
+    "config.yaml": 0o644,
+    "db.env": 0o600,
+    "credentials.json": 0o600,
+}
 DEFAULT_PORT = 8180
 INSTANCE_NAME = "Nekomaru (development)"
 # A small PNG from upstream szurubooru at the baseline commit. The server
@@ -54,8 +87,10 @@ URL_FIXTURE = (
     "https://raw.githubusercontent.com/rr-/szurubooru/"
     "2c4686b81c0787aa5bb6666e4fd3886a89af8705/client/img/favicon.png"
 )
-# Variables that could point podman or podman-compose at another engine.
-# They, and every COMPOSE_* variable, are removed from child processes.
+# Posts created by the smoke test carry this source prefix: the only
+# evidence the tool accepts that a post belongs to an earlier smoke run.
+SMOKE_SOURCE = "nekomaru-dev smoke run "
+# Variables that could point podman at another engine; removed from children.
 REMOTE_VARIABLES = {
     "CONTAINER_HOST",
     "CONTAINER_CONNECTION",
@@ -66,22 +101,12 @@ REMOTE_VARIABLES = {
 }
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse redirects, so requests never leave the verified local stack."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-
-
 def fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
 
 
-# --- local secrets directory -------------------------------------------------
+# --- dev/local: private directory, generated files, command lock ------------
 
 
 def check_local_dir(create: bool = False) -> None:
@@ -101,8 +126,31 @@ def check_local_dir(create: bool = False) -> None:
         fail("dev/local must be private: run `chmod 700 dev/local`")
 
 
-def create_private(name: str, text: str, mode: int = 0o600) -> None:
+def check_file(name: str) -> bool:
+    """Return whether a generated file exists; refuse it if unsafe."""
+    try:
+        info = os.lstat(LOCAL / name)
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(info.st_mode):
+        fail(f"dev/local/{name} must be a regular file, not a link")
+    if info.st_uid != os.getuid():
+        fail(f"dev/local/{name} must be owned by the current user")
+    if stat.S_IMODE(info.st_mode) != FILE_MODES[name]:
+        fail(f"dev/local/{name} must have mode {FILE_MODES[name]:o}")
+    return True
+
+
+def check_files() -> None:
+    check_local_dir()
+    for name in FILE_MODES:
+        if not check_file(name):
+            fail(f"dev/local/{name} is missing; run `dev/nekomaru-dev init`")
+
+
+def create_private(name: str, text: str) -> None:
     """Create a new file with its final mode; never follow or overwrite."""
+    mode = FILE_MODES[name]
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     descriptor = os.open(LOCAL / name, flags, mode)
     try:
@@ -114,12 +162,23 @@ def create_private(name: str, text: str, mode: int = 0o600) -> None:
 
 def read_private(name: str) -> str:
     check_local_dir()
-    try:
-        descriptor = os.open(LOCAL / name, os.O_RDONLY | os.O_NOFOLLOW)
-    except FileNotFoundError:
+    if not check_file(name):
         fail(f"dev/local/{name} is missing; run `dev/nekomaru-dev init`")
+    descriptor = os.open(LOCAL / name, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(descriptor) as handle:
         return handle.read()
+
+
+def take_lock() -> None:
+    """Hold an exclusive lock until exit: one command at a time."""
+    check_local_dir()
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+    descriptor = os.open(LOCAL / ".lock", flags, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fail("another dev/nekomaru-dev command is running for this checkout")
+    take_lock.descriptor = descriptor  # released when the process exits
 
 
 def valid_port(value) -> int:
@@ -132,12 +191,8 @@ def valid_port(value) -> int:
     return value
 
 
-def port() -> int:
+def read_port() -> int:
     return valid_port(json.loads(read_private("settings.json"))["port"])
-
-
-def credentials() -> dict:
-    return json.loads(read_private("credentials.json"))
 
 
 def cmd_init(args: list) -> None:
@@ -147,23 +202,21 @@ def cmd_init(args: list) -> None:
             fail("usage: dev/nekomaru-dev init [--port N]")
         requested = valid_port(args[1])
     check_local_dir(create=True)
+    take_lock()
     created = []
-    if not (LOCAL / "settings.json").exists():
+    if not check_file("settings.json"):
         chosen = requested or DEFAULT_PORT
         create_private("settings.json", json.dumps({"port": chosen}) + "\n")
         created.append("settings.json")
-    elif requested is not None and requested != port():
+    elif requested is not None and requested != read_port():
         fail("the port is already set; see docs/DEVELOPMENT.md to change it")
-    if not (LOCAL / "config.yaml").exists():
+    port = read_port()
+    if not check_file("config.yaml"):
         template = (DEV_DIR / "config.yaml.template").read_text()
         config = template.replace("__SECRET__", secrets.token_urlsafe(48))
-        config = config.replace("__PORT__", str(port()))
-        # Mode 0644: inside the rootless container the owner of this file
-        # appears as root while the server runs unprivileged. The private
-        # dev/local/ directory (0700, checked above) keeps it from others.
-        create_private("config.yaml", config, 0o644)
+        create_private("config.yaml", config.replace("__PORT__", str(port)))
         created.append("config.yaml")
-    if not (LOCAL / "db.env").exists():
+    if not check_file("db.env"):
         create_private(
             "db.env",
             "POSTGRES_USER=szuru\n"
@@ -171,7 +224,7 @@ def cmd_init(args: list) -> None:
             "POSTGRES_DB=szuru\n",
         )
         created.append("db.env")
-    if not (LOCAL / "credentials.json").exists():
+    if not check_file("credentials.json"):
         accounts = {
             "admin": {"name": "dev-admin"},
             "user": {"name": "dev-user"},
@@ -183,52 +236,34 @@ def cmd_init(args: list) -> None:
     summary = ", ".join(created) or "nothing (all files exist)"
     print(f"dev/local/: created {summary}")
     print(f"project: {PROJECT}")
-    print(f"instance URL: http://127.0.0.1:{port()}/")
+    print(f"instance URL: http://127.0.0.1:{port}/")
 
 
-# --- local engine and verified resources -------------------------------------
+# --- local podman and resources of this checkout -----------------------------
 
 
 def child_env() -> dict:
-    env = {
+    return {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith("COMPOSE_") and key not in REMOTE_VARIABLES
+        if key not in REMOTE_VARIABLES
     }
-    env["NEKOMARU_DEV_PROJECT"] = PROJECT
-    env["NEKOMARU_DEV_PORT"] = str(port())
-    return env
 
 
-def run_podman(*args: str, input_text=None) -> subprocess.CompletedProcess:
+def run_podman(*args: str, capture: bool = True):
     return subprocess.run(
         ["podman", "--remote=false", *args],
-        input=input_text,
-        capture_output=True,
+        capture_output=capture,
         text=True,
         env=child_env(),
     )
 
 
-def podman(*args: str, input_text=None) -> str:
-    result = run_podman(*args, input_text=input_text)
+def podman(*args: str) -> str:
+    result = run_podman(*args)
     if result.returncode != 0:
         fail(f"podman {args[0]} failed: {result.stderr.strip()}")
     return result.stdout
-
-
-def compose(*args: str) -> None:
-    command = [
-        "podman-compose",
-        "--podman-path",
-        str(DEV_DIR / "podman-local"),
-        "-p",
-        PROJECT,
-        "-f",
-        str(COMPOSE),
-        *args,
-    ]
-    subprocess.run(command, check=True, env=child_env())
 
 
 def require_local_engine() -> None:
@@ -238,161 +273,208 @@ def require_local_engine() -> None:
         fail(f"a local rootless podman engine is required, got {fields}")
 
 
-def project_containers() -> dict:
-    """Return this project's containers by service, verifying the checkout."""
-    listing = json.loads(
-        podman(
-            "ps",
-            "--all",
-            "--filter",
-            f"label=io.podman.compose.project={PROJECT}",
-            "--format",
-            "json",
-        )
-        or "[]"
-    )
-    containers = {}
-    for item in listing:
-        labels = item.get("Labels") or {}
-        name = item["Names"][0]
-        if (
-            labels.get("com.docker.compose.project.config_files")
-            != str(COMPOSE)
-            or labels.get("com.docker.compose.project.working_dir")
-            != str(DEV_DIR)
-            or labels.get("com.docker.compose.project") != PROJECT
-        ):
-            fail(f"container {name} claims {PROJECT} but not this checkout")
-        service = labels.get("com.docker.compose.service")
-        if service not in SERVICES or service in containers:
-            fail(f"unexpected container {name} in project {PROJECT}")
-        containers[service] = item
-    return containers
+def exists(kind: str, name: str) -> bool:
+    return run_podman(kind, "exists", name).returncode == 0
 
 
 def inspect(kind: str, name: str) -> dict:
     return json.loads(podman(kind, "inspect", name))[0]
 
 
-def verify_volume(name: str) -> dict:
-    """Return a volume's details after checking it belongs to this project."""
-    if name not in VOLUMES:
-        fail(f"refusing to act on volume {name}")
-    volume = inspect("volume", name)
-    labels = volume.get("Labels") or {}
-    volume_path = podman("info", "--format", "{{.Store.VolumePath}}").strip()
-    if (
-        volume.get("Name") != name
-        or volume.get("Driver") != "local"
-        or volume.get("Options")
-        or labels.get("io.podman.compose.project") != PROJECT
-        or labels.get("com.docker.compose.project") != PROJECT
-        or volume.get("Mountpoint") != f"{volume_path}/{name}/_data"
-    ):
-        fail(f"volume {name} does not look like this project's volume")
-    return volume
+def labels_args(role: str) -> list:
+    return [
+        "--label",
+        f"{LABEL_PROJECT}={PROJECT}",
+        "--label",
+        f"{LABEL_CHECKOUT}={DEV_DIR}",
+        "--label",
+        f"{LABEL_ROLE}={role}",
+    ]
 
 
-def health(container: str) -> str:
-    state = inspect("container", container)["State"]
-    return (state.get("Health") or {}).get("Status") or state.get("Status")
-
-
-def wait_healthy(service: str, timeout: float) -> None:
-    container = project_containers()[service]["Names"][0]
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        status = health(container)
-        if status == "healthy":
-            return
-        if status in ("exited", "dead"):
-            break
-        time.sleep(2)
-    fail(
-        f"{service} did not become healthy within {timeout:.0f} s "
-        f"(state: {health(container)}); see `dev/nekomaru-dev logs`"
+def owned(labels: dict, role: str) -> bool:
+    labels = labels or {}
+    return (
+        labels.get(LABEL_PROJECT) == PROJECT
+        and labels.get(LABEL_CHECKOUT) == str(DEV_DIR)
+        and labels.get(LABEL_ROLE) == role
     )
 
 
-def verify_running_stack() -> dict:
-    """Check this checkout's stack runs and its client owns the port."""
-    containers = project_containers()
-    for service in SERVICES:
-        if containers.get(service, {}).get("State") != "running":
-            fail(f"{service} is not running; run `dev/nekomaru-dev up`")
-    client = containers["client"]["Names"][0]
-    published = podman("port", client, "80/tcp").split()
-    if published != [f"127.0.0.1:{port()}"]:
-        fail(f"client publishes {published}, expected 127.0.0.1:{port()}")
-    return containers
+def preflight() -> dict:
+    """Prove that every present resource of this project is this checkout's.
 
-
-def verify_images(containers: dict) -> None:
-    """Fail if a container does not run the image just built."""
-    for service in ("server", "client"):
-        container = inspect("container", containers[service]["Names"][0])
-        image = f"localhost/{PROJECT}-{service}:latest"
-        built = podman("image", "inspect", image, "--format", "{{.Id}}")
-        if container["Image"] != built.strip():
-            fail(f"{service} does not run the newly built image {image}")
-
-
-def give_data_volume_to_server(containers: dict) -> None:
-    """Make the media volume writable by the server's unprivileged user.
-
-    A new named volume is owned by root inside the rootless user namespace,
-    and podman-compose drops the :U option for named volumes. Ownership is
-    changed only after confirming that the server mounts this project's
-    volume at /data, inside podman's own volume storage.
+    Every expected name is checked whether or not it carries labels, and any
+    container labelled for the project under another name is refused, so a
+    change never reaches a resource whose ownership is not proved.
     """
-    server = containers["server"]["Names"][0]
-    mounts = inspect("container", server)["Mounts"]
-    data = [m for m in mounts if m.get("Destination") == "/data"]
-    if len(data) != 1 or data[0].get("Name") != f"{PROJECT}_data":
-        fail("the server's /data mount is not this project's data volume")
-    volume = verify_volume(f"{PROJECT}_data")
-    uid = podman("exec", server, "id", "-u").strip()
-    gid = podman("exec", server, "id", "-g").strip()
-    if not (uid.isdigit() and gid.isdigit()):
-        fail("could not read the server user's IDs")
-    podman("unshare", "chown", "-R", f"{uid}:{gid}", volume["Mountpoint"])
-    print(f"media volume owned by the server user ({uid}:{gid})")
+    found = {"containers": {}, "volumes": {}, "network": None}
+    for role, name in CONTAINERS.items():
+        if exists("container", name):
+            container = inspect("container", name)
+            if not owned(container["Config"].get("Labels"), role):
+                fail(f"container {name} exists but is not this checkout's")
+            found["containers"][role] = container["Id"]
+    listed = podman(
+        "ps",
+        "--all",
+        "--filter",
+        f"label={LABEL_PROJECT}={PROJECT}",
+        "--format",
+        "{{.Names}}",
+    ).split()
+    for name in listed:
+        if name not in CONTAINERS.values():
+            fail(f"unexpected container {name} labelled for {PROJECT}")
+    volume_path = podman("info", "--format", "{{.Store.VolumePath}}").strip()
+    for role, name in VOLUMES.items():
+        if exists("volume", name):
+            volume = inspect("volume", name)
+            if (
+                not owned(volume.get("Labels"), role)
+                or volume.get("Driver") != "local"
+                or volume.get("Options")
+                or volume.get("Mountpoint") != f"{volume_path}/{name}/_data"
+            ):
+                fail(f"volume {name} exists but is not this checkout's")
+            found["volumes"][role] = volume["Mountpoint"]
+    if exists("network", NETWORK):
+        network = inspect("network", NETWORK)
+        if not owned(network.get("labels"), "network"):
+            fail(f"network {NETWORK} exists but is not this checkout's")
+        found["network"] = network["id"]
+    return found
 
 
-# --- HTTP against the verified stack -----------------------------------------
+def remove_containers(found: dict) -> None:
+    for role in ("client", "server", "sql"):
+        container_id = found["containers"].get(role)
+        if container_id:
+            podman("rm", "--force", "--time", "10", container_id)
 
 
-def base_url() -> str:
-    return f"http://127.0.0.1:{port()}"
+def health(container_id: str) -> str:
+    state = inspect("container", container_id)["State"]
+    # A stopped container can still report an old health status.
+    if state.get("Status") in ("exited", "dead", "stopped"):
+        return state["Status"]
+    return (state.get("Health") or {}).get("Status") or state.get("Status")
 
 
-def fetch(url: str, request=None):
+def wait_healthy(container_id: str, role: str, timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = health(container_id)
+        if status == "healthy":
+            return
+        if status in ("exited", "dead", "stopped"):
+            fail(
+                f"{role} stopped before becoming healthy ({status}); "
+                "see `dev/nekomaru-dev logs`"
+            )
+        time.sleep(2)
+    fail(
+        f"{role} did not become healthy within {timeout:.0f} s "
+        f"(state: {health(container_id)}); see `dev/nekomaru-dev logs`"
+    )
+
+
+def build(role: str) -> None:
+    args = ["build", "--tag", IMAGES[role]]
+    if role == "server":
+        args += ["--target", "release"]
+    result = run_podman(*args, str(REPO / role), capture=False)
+    if result.returncode != 0:
+        fail(f"building the {role} image failed")
+
+
+# --- the verified target of HTTP requests ------------------------------------
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects, so requests never leave the verified local stack."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+
+
+class Target:
+    """The verified client container and its published loopback port.
+
+    Both are fixed when verified. Every request uses this origin, and every
+    request carrying credentials first rechecks the same container ID and
+    mapping, failing closed if either changed.
+    """
+
+    def __init__(self, port: int, client_id: str) -> None:
+        self.port = port
+        self.client_id = client_id
+        self.origin = f"http://127.0.0.1:{port}"
+
+    def recheck(self) -> None:
+        result = run_podman("inspect", self.client_id)
+        if result.returncode != 0:
+            fail("the development client changed during this command")
+        container = json.loads(result.stdout)[0]
+        if not owned(container["Config"].get("Labels"), "client") or (
+            container["State"].get("Status") != "running"
+        ):
+            fail("the development client changed during this command")
+        published = podman("port", self.client_id, "80/tcp").split()
+        if published != [f"127.0.0.1:{self.port}"]:
+            fail(
+                f"the client publishes {published}, not 127.0.0.1:{self.port}"
+            )
+
+
+def verify_target(port: int) -> Target:
+    found = preflight()
+    for role in CONTAINERS:
+        container_id = found["containers"].get(role)
+        if not container_id or health(container_id) not in (
+            "healthy",
+            "running",
+        ):
+            fail(f"{role} is not running; run `dev/nekomaru-dev up`")
+    target = Target(port, found["containers"]["client"])
+    target.recheck()
+    return target
+
+
+def fetch(target: Target, path: str, request=None):
+    url = target.origin + path
     try:
         return HTTP.open(request or url, timeout=90)
     except urllib.error.HTTPError as error:
         if 300 <= error.code < 400:
-            target = error.headers.get("Location")
-            fail(f"refusing redirect from {url} to {target}")
+            location = error.headers.get("Location")
+            fail(f"refusing redirect from {url} to {location}")
         raise
 
 
-def api(method: str, path: str, auth=None, body=None, multipart=None):
+def api(target: Target, method: str, path: str, auth=None, **kwargs):
     headers = {"Accept": "application/json"}
     data = None
-    if body is not None:
-        data = json.dumps(body).encode()
+    if kwargs.get("body") is not None:
+        data = json.dumps(kwargs["body"]).encode()
         headers["Content-Type"] = "application/json"
-    if multipart is not None:
-        data, headers["Content-Type"] = multipart
+    if kwargs.get("multipart") is not None:
+        data, headers["Content-Type"] = kwargs["multipart"]
     if auth is not None:
+        target.recheck()
         token = base64.b64encode(f"{auth['name']}:{auth['password']}".encode())
         headers["Authorization"] = "Basic " + token.decode()
-    url = base_url() + "/api" + path
     request = urllib.request.Request(
-        url, data=data, method=method, headers=headers
+        target.origin + "/api" + path,
+        data=data,
+        method=method,
+        headers=headers,
     )
     try:
-        with fetch(url, request) as response:
+        with fetch(target, "/api" + path, request) as response:
             return response.status, json.loads(response.read() or b"null")
     except urllib.error.HTTPError as error:
         raw = error.read()
@@ -402,11 +484,11 @@ def api(method: str, path: str, auth=None, body=None, multipart=None):
             return error.code, {"raw": raw[:200].decode(errors="replace")}
 
 
-def wait_for_api(timeout: float = 120) -> None:
+def wait_for_api(target: Target, timeout: float = 120) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            status, payload = api("GET", "/info")
+            status, payload = api(target, "GET", "/info")
             if status == 200:
                 name = payload.get("config", {}).get("name")
                 if name != INSTANCE_NAME:
@@ -415,7 +497,10 @@ def wait_for_api(timeout: float = 120) -> None:
         except (urllib.error.URLError, ConnectionError, TimeoutError):
             pass
         time.sleep(3)
-    fail(f"the API at {base_url()}/api did not answer within {timeout:.0f} s")
+    fail(f"the API at {target.origin} did not answer within {timeout:.0f} s")
+
+
+# --- synthetic content -------------------------------------------------------
 
 
 def png(width: int, height: int, row_bytes) -> bytes:
@@ -490,43 +575,149 @@ def post_multipart(metadata: dict, content: bytes):
     return body, f"multipart/form-data; boundary={boundary}"
 
 
-def upload(account: dict, content: bytes):
-    metadata = {"tags": [], "safety": "safe"}
+def upload(target: Target, account: dict, content: bytes, source: str = ""):
+    metadata = {"tags": [], "safety": "safe", "source": source}
     multipart = post_multipart(metadata, content)
-    return api("POST", "/posts", auth=account, multipart=multipart)
+    return api(target, "POST", "/posts", auth=account, multipart=multipart)
 
 
-def delete_post(admin: dict, post_id: int) -> int:
-    status, post = api("GET", f"/post/{post_id}", auth=admin)
+def delete_post(target: Target, admin: dict, post_id: int) -> int:
+    status, post = api(target, "GET", f"/post/{post_id}", auth=admin)
     if status != 200:
         return status
     body = {"version": post["version"]}
-    status, _ = api("DELETE", f"/post/{post_id}", auth=admin, body=body)
+    status, _ = api(
+        target, "DELETE", f"/post/{post_id}", auth=admin, body=body
+    )
     return status
 
 
-# --- commands ----------------------------------------------------------------
+# --- lifecycle commands ------------------------------------------------------
+
+
+def run_container(role: str, *args: str) -> str:
+    container_id = podman(
+        "run",
+        "--detach",
+        "--name",
+        CONTAINERS[role],
+        *labels_args(role),
+        "--network",
+        NETWORK,
+        "--network-alias",
+        role,
+        *args,
+    ).strip()
+    if not container_id:
+        fail(f"starting {role} returned no container ID")
+    return container_id
 
 
 def cmd_up() -> None:
+    check_files()
+    take_lock()
+    port = read_port()
     require_local_engine()
-    project_containers()  # refuses containers of another checkout
-    # --force-recreate: podman-compose otherwise keeps containers whose
-    # configuration is unchanged, so a source-only edit would keep running
-    # the previous image. Data lives in volumes and is kept.
-    compose("up", "-d", "--build", "--force-recreate")
-    wait_healthy("sql", 120)
-    wait_healthy("server", 300)
-    containers = verify_running_stack()
-    verify_images(containers)
-    give_data_volume_to_server(containers)
-    print(f"project {PROJECT} running at {base_url()}/")
+    preflight()  # nothing is built or changed if ownership is not proved
+    build("server")
+    build("client")
+    found = preflight()
+    remove_containers(found)
+    if not found["network"]:
+        podman("network", "create", *labels_args("network"), NETWORK)
+    for role, name in VOLUMES.items():
+        if role not in found["volumes"]:
+            podman("volume", "create", *labels_args(role), name)
+    preflight()  # proves the network and volumes about to be used
+    env_file = str(LOCAL / "db.env")
+    sql = run_container(
+        "sql",
+        "--env-file",
+        env_file,
+        "--volume",
+        f"{VOLUMES['database']}:/var/lib/postgresql/data",
+        "--health-cmd",
+        SQL_HEALTH,
+        "--health-interval",
+        "3s",
+        "--health-timeout",
+        "3s",
+        "--health-retries",
+        "40",
+        "--restart",
+        "unless-stopped",
+        POSTGRES_IMAGE,
+    )
+    wait_healthy(sql, "sql", 120)
+    server = run_container(
+        "server",
+        "--env-file",
+        env_file,
+        "--env",
+        "POSTGRES_HOST=sql",
+        "--env",
+        "THREADS=4",
+        # :U gives the media volume to the server's unprivileged user; the
+        # volume was proved to be this checkout's by the preflight above.
+        "--volume",
+        f"{VOLUMES['media']}:/data:U",
+        "--volume",
+        f"{LOCAL / 'config.yaml'}:/opt/app/config.yaml:ro,z",
+        "--health-cmd",
+        SERVER_HEALTH,
+        "--health-interval",
+        "5s",
+        "--health-timeout",
+        "5s",
+        "--health-retries",
+        "60",
+        "--restart",
+        "on-failure:5",
+        IMAGES["server"],
+    )
+    wait_healthy(server, "server", 300)
+    # While the media volume is empty, every container that mounts it takes
+    # ownership of it, including the client below, which runs as root.
+    # Creating the server's directory as the server's user makes it
+    # non-empty, so the ownership set by :U stays.
+    podman("exec", server, "mkdir", "-p", "/data/posts")
+    # nginx resolves the server's address once at start, so the client
+    # starts only after the server is healthy.
+    run_container(
+        "client",
+        "--env",
+        "BACKEND_HOST=server",
+        "--env",
+        "BASE_URL=/",
+        # nocopy: never copy the client image's root-owned /data into the
+        # media volume.
+        "--volume",
+        f"{VOLUMES['media']}:/data:ro,nocopy",
+        "--publish",
+        f"127.0.0.1:{port}:80",
+        "--restart",
+        "unless-stopped",
+        IMAGES["client"],
+    )
+    target = verify_target(port)
+    found = preflight()
+    for role in ("server", "client"):
+        running = inspect("container", found["containers"][role])["Image"]
+        built = podman("image", "inspect", IMAGES[role], "--format", "{{.Id}}")
+        if running != built.strip():
+            fail(f"{role} does not run the newly built image")
+    print(f"project {PROJECT} running at {target.origin}/")
 
 
 def cmd_down() -> None:
+    check_local_dir()
+    take_lock()
     require_local_engine()
-    project_containers()
-    compose("down")
+    found = preflight()
+    remove_containers(found)
+    if found["network"]:
+        podman("network", "rm", found["network"])
+    print(f"project {PROJECT}: containers and network removed")
 
 
 def cmd_reset(args: list) -> None:
@@ -535,23 +726,28 @@ def cmd_reset(args: list) -> None:
             "reset deletes this checkout's development database and media; "
             "repeat with --yes"
         )
+    check_local_dir()
+    take_lock()
     require_local_engine()
-    project_containers()  # refuses containers of another checkout
-    compose("down")
-    for name in VOLUMES:
-        if run_podman("volume", "exists", name).returncode == 0:
-            verify_volume(name)
-            podman("volume", "rm", name)
-            print(f"deleted volume {name}")
+    found = preflight()  # proves both volumes before anything is deleted
+    remove_containers(found)
+    if found["network"]:
+        podman("network", "rm", found["network"])
+    for role in found["volumes"]:
+        podman("volume", "rm", VOLUMES[role])
+        print(f"deleted volume {VOLUMES[role]}")
 
 
 def cmd_seed() -> None:
+    check_files()
+    take_lock()
+    port = read_port()
     require_local_engine()
-    containers = verify_running_stack()
-    wait_for_api()
-    accounts = credentials()
+    target = verify_target(port)
+    wait_for_api(target)
+    accounts = json.loads(read_private("credentials.json"))
     admin, user = accounts["admin"], accounts["user"]
-    status, _ = api("GET", f"/user/{admin['name']}", auth=admin)
+    status, _ = api(target, "GET", f"/user/{admin['name']}", auth=admin)
     if status != 200:
         # Self-registration is disabled, as in production, so the first
         # account is created inside this checkout's server container with
@@ -566,25 +762,31 @@ def cmd_seed() -> None:
             "    print('created', user.name, 'with rank', user.rank)\n"
             "else:\n    print('accounts already exist; bootstrap skipped')\n"
         )
-        server = containers["server"]["Names"][0]
-        output = podman(
-            "exec", "-i", server, "python3", "-", input_text=script
+        server = preflight()["containers"]["server"]
+        result = subprocess.run(
+            ["podman", "--remote=false", "exec", "-i", server, "python3", "-"],
+            input=script,
+            capture_output=True,
+            text=True,
+            env=child_env(),
         )
-        print(output.strip())
-    status, _ = api("GET", f"/user/{user['name']}", auth=admin)
+        if result.returncode != 0:
+            fail("could not create the administrator account")
+        print(result.stdout.strip())
+    status, _ = api(target, "GET", f"/user/{user['name']}", auth=admin)
     if status != 200:
         body = {
             "name": user["name"],
             "password": user["password"],
             "rank": "regular",
         }
-        status, payload = api("POST", "/users", auth=admin, body=body)
+        status, payload = api(target, "POST", "/users", auth=admin, body=body)
         if status != 200:
             fail(f"could not create {user['name']}: {status} {payload}")
         print(f"created {user['name']} with rank regular")
     uploaded = 0
     for seed in range(1, 7):
-        status, payload = upload(user, seed_png(seed))
+        status, payload = upload(target, user, seed_png(seed))
         if status == 200:
             uploaded += 1
         elif payload.get("name") != "PostAlreadyUploadedError":
@@ -593,31 +795,31 @@ def cmd_seed() -> None:
     print(f"uploaded {uploaded} synthetic images ({present} already present)")
 
 
-def smoke_checks(admin: dict, user: dict, check, created: list) -> None:
-    with fetch(base_url() + "/") as page:
+def smoke_checks(target, admin, user, check, created: list) -> None:
+    source = SMOKE_SOURCE + uuid.uuid4().hex
+    with fetch(target, "/") as page:
         html = page.read().lower()
     check("client page served", page.status == 200 and b"<html" in html)
 
-    client = project_containers()["client"]["Names"][0]
-    published = podman("port", client, "80/tcp").split()
+    published = podman("port", target.client_id, "80/tcp").split()
     check(
         "port published on loopback only",
-        published == [f"127.0.0.1:{port()}"],
+        published == [f"127.0.0.1:{target.port}"],
         ", ".join(published),
     )
 
     for path in ("/posts", "/tags", "/pools", "/comments", "/users"):
-        status, payload = api("GET", path)
+        status, payload = api(target, "GET", path)
         check(
             f"signed-out GET {path} refused",
             status == 403,
             f"{status} {payload.get('name', '')}",
         )
 
-    status, _ = api("GET", f"/user/{user['name']}", auth=user)
+    status, _ = api(target, "GET", f"/user/{user['name']}", auth=user)
     check("regular user authenticates (HTTP Basic)", status == 200)
 
-    status, payload = api("GET", "/posts?limit=5", auth=user)
+    status, payload = api(target, "GET", "/posts?limit=5", auth=user)
     check(
         "regular user lists posts",
         status == 200 and payload["total"] > 0,
@@ -625,14 +827,14 @@ def smoke_checks(admin: dict, user: dict, check, created: list) -> None:
     )
 
     content = smoke_png()
-    status, payload = upload(user, content)
+    status, payload = upload(target, user, content, source)
     check("file upload", status == 200, str(payload.get("id", payload)))
     if status == 200:
         created.append(payload["id"])
-        with fetch(base_url() + "/" + payload["contentUrl"]) as media:
+        with fetch(target, "/" + payload["contentUrl"]) as media:
             served = media.status == 200 and media.read() == content
         check("uploaded media served", served)
-        status, payload = upload(user, content)
+        status, payload = upload(target, user, content, source)
         if status == 200:
             created.append(payload["id"])  # a regression; still cleaned up
         check(
@@ -644,30 +846,42 @@ def smoke_checks(admin: dict, user: dict, check, created: list) -> None:
     else:
         check("exact duplicate rejected", False, "skipped: no upload")
 
-    body = {"contentUrl": URL_FIXTURE, "tags": [], "safety": "safe"}
-    status, payload = api("POST", "/posts", auth=user, body=body)
-    leftover = payload.get("otherPostId") if status != 200 else None
-    if leftover is not None:
-        # A fixture post left by an interrupted earlier run: delete it only
-        # if its source really is the fixture, then retry once.
-        _, previous = api("GET", f"/post/{leftover}", auth=admin)
-        if previous.get("source") == URL_FIXTURE:
-            delete_post(admin, leftover)
-            status, payload = api("POST", "/posts", auth=user, body=body)
-    check(
-        "direct media URL upload",
-        status == 200,
-        str(payload.get("id", payload)),
-    )
+    body = {
+        "contentUrl": URL_FIXTURE,
+        "source": source,
+        "tags": [],
+        "safety": "safe",
+    }
+    status, payload = api(target, "POST", "/posts", auth=user, body=body)
+    detail = str(payload.get("id", payload))
+    other = payload.get("otherPostId") if status != 200 else None
+    if other is not None:
+        _, existing = api(target, "GET", f"/post/{other}", auth=admin)
+        if str(existing.get("source", "")).startswith(SMOKE_SOURCE):
+            # Left by an interrupted smoke run, as its source marker shows.
+            delete_post(target, admin, other)
+            status, payload = api(
+                target, "POST", "/posts", auth=user, body=body
+            )
+            detail = str(payload.get("id", payload))
+        else:
+            detail = (
+                f"the fixture already exists as post {other}, which a smoke "
+                "run did not create; it was left untouched"
+            )
+    check("direct media URL upload", status == 200, detail)
     if status == 200:
         created.append(payload["id"])
 
 
 def cmd_smoke() -> None:
+    check_files()
+    take_lock()
+    port = read_port()
     require_local_engine()
-    verify_running_stack()
-    wait_for_api()
-    accounts = credentials()
+    target = verify_target(port)
+    wait_for_api(target)
+    accounts = json.loads(read_private("credentials.json"))
     admin, user = accounts["admin"], accounts["user"]
     results = []
     created = []
@@ -676,15 +890,17 @@ def cmd_smoke() -> None:
         results.append((name, ok, detail))
 
     try:
-        smoke_checks(admin, user, check, created)
+        smoke_checks(target, admin, user, check, created)
     except Exception as error:  # reported as a failure; cleanup still runs
         check("smoke run completed", False, f"{type(error).__name__}: {error}")
     finally:
         for post_id in created:
-            status = delete_post(admin, post_id)
-            check(
-                f"cleanup: delete post {post_id}", status == 200, str(status)
-            )
+            name = f"cleanup: delete post {post_id}"
+            try:
+                status = delete_post(target, admin, post_id)
+                check(name, status == 200, str(status))
+            except Exception as error:  # report and continue with the rest
+                check(name, False, f"{type(error).__name__}: {error}")
 
     width = max(len(name) for name, _, _ in results)
     for name, ok, detail in results:
@@ -696,22 +912,31 @@ def cmd_smoke() -> None:
 
 
 def cmd_status() -> None:
+    check_local_dir()
     require_local_engine()
+    found = preflight()
     print(f"project: {PROJECT}")
-    containers = project_containers()
-    for service in SERVICES:
-        item = containers.get(service)
-        state = health(item["Names"][0]) if item else "absent"
-        print(f"{service:7} {state}")
-    if containers.get("client", {}).get("State") == "running":
-        client = containers["client"]["Names"][0]
+    for role, name in CONTAINERS.items():
+        container_id = found["containers"].get(role)
+        state = health(container_id) if container_id else "absent"
+        print(f"{role:7} {state:9} {name}")
+    for role, name in VOLUMES.items():
+        state = "present" if role in found["volumes"] else "absent"
+        print(f"volume  {state:9} {name}")
+    client = found["containers"].get("client")
+    if client and health(client) == "running":
         print("published:", podman("port", client, "80/tcp").strip())
 
 
 def cmd_logs() -> None:
+    check_local_dir()
     require_local_engine()
-    project_containers()
-    compose("logs", "--tail", "50")
+    found = preflight()
+    for role in CONTAINERS:
+        container_id = found["containers"].get(role)
+        if container_id:
+            print(f"--- {role} ---", flush=True)
+            run_podman("logs", "--tail", "50", container_id, capture=False)
 
 
 def main() -> None:

@@ -25,7 +25,9 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 instance); OPS-001
 **Review base:** `main@ac1df3f2`
 **Review record:** [reviews/T-003.md](reviews/T-003.md) — round 1 (head `2e476646`):
-Changes requested (F001 Critical, F002 High, F003 to F006 Medium, F007 Low)
+Changes requested (F001 Critical, F002 High, F003 to F006 Medium, F007 Low); round 2
+(head `98c49285`): Changes requested (F004, F007 resolved; F001, F002 open; F008 High
+new; F003, F005, F006 Medium open)
 **Risk:** Medium — must not be reachable from the network or touch production data
 **Required checks:** instance smoke test; `ss -tlnp` shows only loopback bindings
 
@@ -39,9 +41,10 @@ administrator and a regular user and uploads synthetic images; a smoke command c
 instance. `docs/DEVELOPMENT.md` documents setup and teardown.
 
 **Scope change, 2026-12-09:** the first definition called for an override of upstream's
-`docker-compose.dev.yml`. The implementation uses its own `dev/compose.yml` with locally
-built release images instead, for the reasons in OPS-001 (proposed); upstream's compose
-files are unchanged.
+`docker-compose.dev.yml`. The implementation uses locally built release images instead,
+for the reasons in OPS-001 (proposed); upstream's compose files are unchanged. During the
+round 2 corrections the tool's own `dev/compose.yml` was replaced by direct podman calls
+(OPS-001 amendment).
 
 ### Acceptance criteria
 
@@ -109,7 +112,52 @@ Each blocking finding was reproduced or confirmed in source before correcting it
 
 Fresh gate after the corrections: `reset --yes`, `init`, `up`, `seed`, `smoke` from empty
 volumes, 15 of 15 passing. `dev/nekomaru-dev` passes black, isort and flake8 at 79
-columns. Awaiting focused re-review.
+columns.
+
+### Corrections for review round 2 (implementer, 2026-12-09)
+
+`dev/compose.yml` and `dev/podman-local` are removed; `dev/nekomaru-dev` builds the images
+and runs the network, volumes and containers with podman directly (OPS-001 amendment).
+The containers, volumes and network it previously created under compose were removed
+after their labels were checked.
+
+- **F001:** every expected container, volume and network name is checked whether or not
+  it carries labels; a container labelled for the project under another name is refused;
+  this happens before anything is built, started, stopped, mounted or removed, and again
+  before use. Removals use verified IDs. `reset` proves both volumes before deleting
+  either. Checked in a scratch copy with its own project: an unlabelled container named
+  `<project>-sql` stopped `up`, `down` and `reset`; a stray labelled container stopped
+  `reset`; an unlabelled volume named `<project>-database` stopped `up` and `reset`; with
+  the first volume owned and the second foreign, `reset` deleted neither. Nothing was
+  created or removed in any of these cases.
+- **F002:** `verify_target` fixes the client container ID and port once; every request
+  uses that origin, and every request with credentials first rechecks that container's
+  labels, state and exact `127.0.0.1:<port>` mapping, stopping if they changed. One command
+  runs at a time (`flock` on `dev/local/.lock`). Checked: `up` and `reset` started during
+  a smoke run were refused while the smoke run passed; a recheck against another port,
+  and against an unknown container ID, stopped.
+- **F003:** every generated file must be a regular file owned by the user with its exact
+  mode before it is kept by `init` or used by any command. Checked: a symlinked `db.env`
+  stopped `init` and `up`; `config.yaml` with mode 0600 stopped `init`; a symlinked
+  `settings.json` stopped `seed`.
+- **F005:** compose's unbounded waits are gone; `up` starts each container itself, waits
+  at most 120 s for the database and 300 s for the server, and stops at once when a
+  container has exited. Checked: a never-healthy container stopped the wait after 8 s
+  with an 8 s limit; an exited container stopped it after 0.1 s.
+- **F006:** each cleanup deletion runs in its own `try`, so one failure does not prevent
+  the rest or the summary. Checked: with the first deletion raising, the second post was
+  still deleted and the summary printed; the leftover was then deleted by hand.
+- **F008:** every smoke post carries the source `nekomaru-dev smoke run <id>`; a conflicting
+  URL-fixture post is deleted only when it carries that marker. Checked: an ordinary post
+  uploaded from the fixture URL was left untouched and the URL check failed naming it; a
+  post with the marker was deleted and the run passed.
+- Found while testing: on an empty named volume, every container that mounts it takes
+  ownership. The server mounts the media volume with `:U` and creates `/data/posts`
+  before the client mounts it read-only with `nocopy`.
+
+Final gate: `reset --yes`, `init`, `up` (server restart count 0), `seed`, `smoke` 15 of 15;
+then `down`, `up`, `seed` (6 already present), `smoke` 15 of 15. `dev/nekomaru-dev` passes
+black, isort and flake8 at 79 columns. Awaiting the next focused review.
 
 ---
 
