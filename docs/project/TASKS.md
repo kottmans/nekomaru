@@ -17,7 +17,7 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-004 — Triage upstream issues and pull requests at the baseline
 
-**Status:** Ready
+**Status:** In Review
 **Owner:** Researcher
 **Phase:** 0
 **Relevant context:** DEC-004; `docs/UPSTREAM.md`
@@ -98,7 +98,8 @@ preserve it.
 **Owner:** Planner
 **Phase:** 1
 **Depends on:** T-006
-**Relevant context:** REQ-020 to REQ-028; ARCHITECTURE §6, §10
+**Relevant context:** REQ-020 to REQ-028; ARCHITECTURE §6, §10; upstream issue #674
+(a `Referer` equal to the URL makes some hosts answer with HTML)
 
 ### Scope
 
@@ -121,7 +122,8 @@ maintainer's decision, an `ARC-` or `SEC-` decision entry.
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-007
-**Relevant context:** REQ-026 to REQ-028; upstream issue #792
+**Relevant context:** REQ-026 to REQ-028; upstream issue #792, including reading fetched
+content back through `POST /api/uploads` (`SECURITY.md`)
 
 ### Acceptance criteria
 

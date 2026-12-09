@@ -15,7 +15,9 @@
 
 ## In progress
 
-Nothing in progress.
+- [T-004](TASKS.md#t-004) — upstream triage, in review: all 149 open issues and 51 open
+  pull requests are in the [register](../UPSTREAM.md#register), with three proposed tasks
+  and six configuration checks awaiting the maintainer.
 
 ## Completed
 
@@ -29,18 +31,22 @@ Nothing in progress.
 
 ## Next
 
-1. Push the reviewed commits once the maintainer approves.
-2. T-004 upstream triage and T-005 CI replacement.
+1. Review of T-004; the maintainer's decisions on proposals P-1 to P-3 and the
+   [configuration checks](../UPSTREAM.md#configuration-checks).
+2. T-005 CI replacement.
 3. Phase 1 (NEKO-002) starts with T-006.
 
 ## Current risks
 
 - **Server-side request forgery** through URL uploads exists in production today
-  (upstream #792; `SECURITY.md`). Mitigated only by trusted accounts and the access
-  proxy until NEKO-002.
+  (upstream #792; `SECURITY.md`), and an uploader can read the fetched content back,
+  including local files such as `config.yaml`. Mitigated only by trusted accounts and the
+  access proxy until NEKO-002.
 - **Server secret strength is unverified.** It protects media URLs and password hashes
-  (`SECURITY.md`); the maintainer will check it later.
+  (`SECURITY.md`); the maintainer will check it with the other
+  [configuration checks](../UPSTREAM.md#configuration-checks).
 - **Automatic migrations** at container start make any schema change a production change
   on deploy.
-- **PostgreSQL 11** in production is past end of life.
+- **PostgreSQL 11** in production is past end of life (upgrade proposed as
+  [P-3](../UPSTREAM.md#proposed-tasks)).
 - **Upstream workflows publish images** if Actions were enabled before T-005.

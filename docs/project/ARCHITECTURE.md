@@ -128,10 +128,15 @@ itself (`uploads:create`, `posts:create:*`). `net.download`
 3. If yt-dlp failed and the result is not a recognized media type, raises the yt-dlp
    error: "Could not extract content location from URL."
 
-The result enters the normal upload pipeline (type detection, duplicate check, thumbnail
-generation). Known weaknesses of this path at the baseline (no scheme or destination
-checks, unvalidated redirects, no timeouts, no `--` before the yt-dlp URL) are listed in
-`SECURITY.md` and are the subject of NEKO-002.
+For post creation and update, the result enters the normal upload pipeline (type
+detection, duplicate check, thumbnail generation). `POST /api/uploads` does not: it stores
+the bytes unchecked as a temporary upload (`server/szurubooru/func/file_uploads.py`) at
+`/data/temporary-uploads/<sha1>.dat`, which nginx serves without application
+authentication, and returns the SHA-1 as the token. The content is checked only when a
+later request uses that token. Known weaknesses of this path at the baseline (no scheme
+or destination checks, unvalidated redirects, no timeouts, no `--` before the yt-dlp URL,
+fetched content readable back through the temporary upload) are listed in `SECURITY.md`
+and are the subject of NEKO-002.
 
 <a id="arch-homepage"></a>
 
