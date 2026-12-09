@@ -43,12 +43,14 @@ secret: given a value on stdin, it says only whether the configuration holds tha
 - Plan a maintenance window. From step 1 until step 15 nobody uses the instance, and from
   step 3 until step 12 the API server is stopped, so its background jobs (the
   temporary-upload purge and the checks it starts at boot) cannot touch the media store.
-- Copy `ops/secret-rotation.py` to the host, readable only by you.
-- Know the names of the server, client and database containers, the server's image, and
-  the host paths behind its mounts:
+- Copy `ops/secret-rotation.py` to the host. It is public code; leave it readable by
+  everyone (mode 644), because the container user must be able to read it.
+- Know the names of the server, client and database containers, the exact image the
+  server runs (by ID, so a retagged image cannot be picked up by mistake), and the host
+  paths behind its mounts:
 
   ```sh
-  docker inspect --format '{{.Config.Image}}' <server>
+  docker inspect --format '{{.Image}}' <server>
   docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' <server>
   ```
 
@@ -63,13 +65,15 @@ secret: given a value on stdin, it says only whether the configuration holds tha
   ```
 
 - Define the one-off command for the steps that run while the server is stopped. It
-  borrows the stopped server's mounts and has no network:
+  borrows the stopped server's mounts, has no network, and keeps its output out of the
+  engine's container logs; its output goes only to your terminal or to the protected files
+  you redirect it to. Output of `docker exec` is not collected by the logging driver.
 
   ```sh
   rotate() {
-    docker run --rm -i --network none --volumes-from <server> \
+    docker run --rm -i --network none --log-driver none --volumes-from <server> \
       -v <host copy of the tool>:/opt/secret-rotation.py:ro \
-      --entrypoint python3 <server image> /opt/secret-rotation.py "$@"
+      --entrypoint python3 <server image ID> /opt/secret-rotation.py "$@"
   }
   ```
 
@@ -122,17 +126,25 @@ Stop at any step whose check fails, and follow the rollback section.
      > <backup>/old-secret
    ```
 
-6. **Confirm the store.** The first line must say `False`, because the configuration
-   still holds the old value. The media store identity must equal the host's for the
-   path behind `/data`; otherwise the one-off container is not looking at that store.
+6. **Preflight.** Check four things before anything is renamed:
+   - the saved old value is the one the application uses: the first line of the first
+     command must say `True` (if it says `False`, the configuration quotes or otherwise
+     writes the value differently; correct `<backup>/old-secret` until it says `True`);
+   - the configuration does not yet hold the new value: the second command says `False`;
+   - the one-off container sees the store you backed up: its media store identity equals
+     the host's `stat` of the path behind `/data`;
+   - the right tool runs as the right user: its sha256 equals the host copy's, and it runs
+     as the server image's user, which owns the media files.
 
    ```sh
+   rotate status --expect-stdin < <backup>/old-secret
    rotate status --expect-stdin < <backup>/new-secret
    stat -c '%d:%i' <host path behind /data>
+   sha256sum <host copy of the tool>
    ```
 
 7. **Inventory the media store.** This reads every file, so it takes a while on a large
-   store; the result lists files by post, not by name.
+   store; the result lists each file once by post, not by name.
 
    ```sh
    rotate inventory > <backup>/inventory-before.txt
@@ -210,71 +222,79 @@ Stop at any step whose check fails, and follow the rollback section.
 
 **Why the instance reopens before the browser check.** Every check that decides whether
 the media is intact (steps 6 to 13) runs while the instance is closed, and so does the
-check of administrator access (step 14). After step 15 the recovery point is never
-restored, so nothing users write after reopening can be discarded: the only recovery from
-then on is renaming back (rollback A), which renames their new files along with the rest.
+check of administrator access (step 14). A recovery point is only ever restored before the
+instance reopens after it was taken, so nothing users write after reopening can be
+discarded.
 
 ### Rolling back
 
-Each path ends with the same gates as the forward steps; expectations differ only in which
-links load.
+One rule decides every case: **a recovery point may be restored only while the instance
+has stayed closed since that point was taken.** Once users have been let back in, their
+writes exist only in the live database and media store, so going back means a new closed
+window with its own recovery point.
 
-**A. Rename back.** Use this when the media is intact: `apply` finished, or it stopped and
-the inventories still match. It is the only path after reopening.
+**Before reopening (step 15 not yet done).** Nothing has been written since step 4.
 
-1. Close the instance and stop the server (steps 1 and 3).
-2. Put the saved `config.yaml` back as it was, then confirm:
-   `rotate status --expect-stdin < <backup>/old-secret` says `True`.
-3. Plan and apply with the old secret (steps 8 and 9, with `<backup>/old-secret`).
-4. Before reopening, the new inventory must equal `<backup>/inventory-before.txt`. After
-   reopening, users may have added files, so rely on step 13's `verify` instead.
-5. Start the server and wait (step 12); `status --expect-stdin < <backup>/old-secret`
-   says `True`, and `verify` matches the baseline (or reports no missing content files,
-   after reopening).
-6. Passwords set since step 14 were hashed with the new secret: check the administrator's
-   (step 14's `check-password`); if it fails, reset and check it again.
-7. Reopen. Every link in `<backup>/urls-old.txt` must load again, and every link in
-   `<backup>/urls-new.txt` must return 404.
+- *Rename back*, when the media is intact (the inventories match). Stop the server if it
+  is running, put the saved `config.yaml` back, and confirm that
+  `rotate status --expect-stdin < <backup>/old-secret` says `True`. Plan and apply with
+  `<backup>/old-secret` (steps 8 and 9), and check that a new inventory equals
+  `<backup>/inventory-before.txt`. Start the server and wait (step 12); `status` with the
+  old value says `True`, and `verify` equals `<backup>/verify-before.txt`. If an
+  administrator password was reset in step 14, it no longer works: reset and check it
+  again (step 14). Reopen. Every link in `<backup>/urls-old.txt` must load, and every
+  link in `<backup>/urls-new.txt` must return 404.
+- *Restore the recovery point*, when the media is not intact: the inventories differ, or
+  `apply` stopped and a new `plan` reports conflicts you cannot explain. Keep the server
+  stopped and restore the database, the media store and `config.yaml` together from
+  step 4. Then `rotate status --expect-stdin < <backup>/old-secret` says `True` and
+  `rotate inventory` equals `<backup>/inventory-before.txt`. Start the server and wait;
+  `verify` equals the baseline; the administrator's old password passes `check-password`.
+  Reopen. Every link in `<backup>/urls-old.txt` must load.
 
-**B. Restore the recovery point.** Use this only before reopening, when the media is not
-intact: the inventories differ, `verify` reports more missing files than the baseline, or
-`apply` stopped and a new `plan` reports conflicts you cannot explain.
+**After reopening.** Run the whole procedure again as a new operation, in a new backup
+folder, with the previous old value as the target: copy the previous `<backup>/old-secret`
+to the new folder as `new-secret`, and let step 5 save the value now in use as
+`old-secret`. That operation takes its own baseline, sample, recovery point and
+inventories, so its checks describe the media as users left it, and if it needs a
+restore it restores its own recovery point. The first operation's recovery point is
+never restored once the instance has reopened.
 
-1. Keep the instance closed and the server stopped.
-2. Restore the database, the media store and `config.yaml` together from step 4.
-3. `rotate status --expect-stdin < <backup>/old-secret` says `True`, and
-   `rotate inventory` equals `<backup>/inventory-before.txt`.
-4. Start the server and wait (step 12); `verify` matches the baseline; the
-   administrator's old password passes `check-password`.
-5. Reopen. Every link in `<backup>/urls-old.txt` must load.
-
-**If `apply` was interrupted** (a power cut, a closed terminal): run `plan` again with the
-same secret. A move that stopped half-way is finished by the next `apply`. If a fresh
-inventory equals `<backup>/inventory-before.txt`, either finish with `apply` or use path
-A; otherwise use path B.
+**If `apply` is interrupted** (a power cut, a closed terminal) in any operation, the
+instance is still closed. Run `plan` again with the same target value: a move that
+stopped half-way is reported as interrupted, is counted once by `inventory`, and is
+finished by the next `apply`. If a new inventory equals that operation's
+`inventory-before.txt`, finish with `apply`, or rename back as above. Otherwise restore
+that operation's recovery point, taken since the instance last closed.
 
 ### Rehearsal record
 
-Rehearsed on 2026-12-09 in the development instance (podman in place of Docker; images
-built from `2c4686b8`; 6 posts and 30 secret-derived files, including one valid and one
-unreadable custom thumbnail):
+Rehearsed on 2026-12-09 in the development instance (podman in place of Docker; the
+server image by ID, built from `2c4686b8`; posts including one valid and one unreadable
+custom thumbnail), as two operations: a rotation, then, after reopening and a user's
+upload, a new operation renaming everything back.
 
-| Check | Result |
-|---|---|
-| Steps 1 to 4 | client and server stopped, only the database running; dump, media archive and configuration copy written with mode 600 in a mode 700 folder |
-| Step 6 | `False` for the unchanged configuration; store identity equal to the host's |
-| Steps 7 to 10 | 0 conflicts; 30 of 30 moved by linking; inventories identical |
-| Steps 11 to 13 | `True` from the one-off container and from the started server; ready within the wait; `verify` identical to the baseline |
-| Step 14 | reset succeeded; `password valid` |
-| Step 15, through the client | fresh administrator password sign-in 200; a token created before the rotation 200; old links 404, new links 200 |
-| Rollback A, after reopening | `True` for the old value; 30 of 30 moved back; inventory identical to the recovery point's; `verify` identical; the password set in the window rejected until reset; old links 200, new links 404 |
-| Smoke test afterwards | 15 of 15 |
+| Check | Rotation | Rename back, after reopening |
+|---|---|---|
+| Steps 1 to 4 | client and server stopped, only the database running; recovery point written with mode 600 in a mode 700 folder | same, a new folder and recovery point |
+| Step 2 baseline | 6 posts | 7 posts, including the upload made after reopening |
+| Step 6 preflight | old value `True`, new `False`; store identity equal to the host's; tool hash equal to the host copy's; running as the image's user | same |
+| Steps 7 to 10 | 34 files; 0 conflicts; 34 of 34 moved by linking; inventories identical | 36 files; 0 conflicts; 36 of 36 moved; inventories identical |
+| Steps 11 to 13 | `True` from the one-off container and from the started server; ready within the wait; `verify` identical to the baseline | same |
+| Step 14 | the old administrator password rejected; reset succeeded; `password valid` | same |
+| Step 15, through the client | fresh administrator password sign-in 200; a token created before the rotation 200; old links 404, new links 200 | same; the upload made after reopening loads under its restored name, and its previous name returns 404 |
 
-The tool's tests (`ops/test_secret_rotation.py`, 15 tests on synthetic files, run with
+Afterwards the configuration was byte-for-byte the original, and the smoke test passed
+15 of 15. The one-off container's output reached the terminal with `--log-driver none`.
+
+The tool's tests (`ops/test_secret_rotation.py`, 20 tests on synthetic files, run with
 the server image and no network) cover a forward and inverse run with identical
 inventories; an occupied target refused before any rename; a target that appears during
-the run left untouched, with the source kept; two files converging on one name; finishing
-an interrupted move; a linked directory and a linked entry refused; no secret in any
-output; error text withheld; and the readiness wait refusing redirects, wrong answers and
-answers after its deadline. Not rehearsed: Docker on a production host, and path B, which
-uses the instance's own backup method.
+the run left untouched, with the source kept; a link at the target not mistaken for an
+interrupted move; two files converging on one name; an interrupted move counted once by
+the inventory and finished by `apply`; a linked directory and a linked entry refused; no
+secret in any output; the tool's hash and user reported by `status`; error text withheld;
+and the readiness wait refusing redirects, wrong answers including a JSON array, answers
+after its deadline, and a slow response held past it. Not rehearsed: Docker on a
+production host, and restoring a recovery point, which uses the instance's own backup
+method.

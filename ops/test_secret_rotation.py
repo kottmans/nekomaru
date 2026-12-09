@@ -7,6 +7,7 @@ Run with the server image, without network:
 """
 
 import contextlib
+import hashlib
 import http.server
 import importlib.util
 import io
@@ -14,6 +15,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -188,6 +190,42 @@ class PlanAndApply(MediaStore):
             self.read("posts/", self.name(1, "png", NEW)), b"content one"
         )
 
+    def test_link_at_target_is_not_an_interrupted_move(self):
+        self.fill()
+        old = os.path.join(self.root, "posts/", self.name(1, "png", OLD))
+        new = os.path.join(self.root, "posts/", self.name(1, "png", NEW))
+        os.symlink(old, new)
+        _, _, problems = self.plan(NEW)
+        self.assertTrue(any("already taken (post 1)" in p for p in problems))
+        with self.assertRaises(FileExistsError):
+            tool.move_without_replacing(old, new)
+        code, _, _ = self.run_cmd("apply", ["--secret-stdin"], NEW)
+        self.assertEqual(code, 1)
+        self.assertTrue(os.path.isfile(old) and not os.path.islink(old))
+        self.assertEqual(
+            self.read("posts/", self.name(1, "png", OLD)), b"content one"
+        )
+
+    def test_inventory_counts_an_interrupted_move_once(self):
+        self.fill()
+        before = self.inventory()
+        src = os.path.join(self.root, "posts/", self.name(1, "png", OLD))
+        os.link(
+            src, os.path.join(self.root, "posts/", self.name(1, "png", NEW))
+        )
+        self.assertEqual(self.inventory(), before)
+        _, out, _ = self.run_cmd("plan", ["--secret-stdin"], NEW)
+        self.assertIn("1 interrupted", out)
+
+    def test_status_reports_identity_without_secret(self):
+        self.config["secret"] = OLD
+        _, out, _ = self.run_cmd("status", ["--expect-stdin"], OLD)
+        self.assertIn("matches the value given: True", out)
+        with open(os.path.join(HERE, "secret-rotation.py"), "rb") as handle:
+            self.assertIn(hashlib.sha256(handle.read()).hexdigest(), out)
+        self.assertIn("running as uid:gid", out)
+        self.assertNotIn(OLD, out)
+
     def test_linked_directory_is_refused(self):
         self.fill()
         outside = tempfile.mkdtemp()
@@ -264,7 +302,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if self.mode == "slow":
             threading.Event().wait(2.5)
-        body = b'{"postCount": 1}' if self.mode != "other" else b"{}"
+        if self.mode == "drip":
+            self.send_response(200)
+            self.send_header("Content-Length", "100000")
+            self.end_headers()
+            try:
+                for _ in range(40):
+                    self.wfile.write(b" ")
+                    self.wfile.flush()
+                    threading.Event().wait(0.1)
+            except OSError:
+                pass
+            return
+        bodies = {"other": b"{}", "array": b'["postCount"]'}
+        body = bodies.get(self.mode, b'{"postCount": 1}')
         self.send_response(200)
         self.end_headers()
         self.wfile.write(body)
@@ -308,6 +359,19 @@ class WaitReady(unittest.TestCase):
         self.serve("slow")
         code, _ = self.wait(1)
         self.assertEqual(code, 1)
+
+    def test_array_is_not_the_api(self):
+        self.serve("array")
+        code, text = self.wait(3)
+        self.assertEqual(code, 1)
+        self.assertIn("unexpected answer", text)
+
+    def test_slow_body_cannot_outlast_the_deadline(self):
+        self.serve("drip")
+        start = time.monotonic()
+        code, _ = self.wait(1)
+        self.assertEqual(code, 1)
+        self.assertLess(time.monotonic() - start, 1.8)
 
 
 if __name__ == "__main__":

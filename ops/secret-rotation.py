@@ -35,6 +35,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import sys
 import time
@@ -126,7 +127,7 @@ def build_plan(config, posts):
             problems.append("%s %s" % (rel, trouble))
             continue
         claimed = set()
-        matched = canonical = 0
+        matched = canonical = interrupted = 0
         for entry, post_id, ext, info in scan(root, rel):
             matched += 1
             if not stat.S_ISREG(info.st_mode):
@@ -147,7 +148,9 @@ def build_plan(config, posts):
             if os.path.lexists(dst):
                 # The same file under both names is a move that stopped
                 # after linking; apply finishes it. Anything else is taken.
-                if not same_file(src, dst):
+                if same_regular_file(src, dst):
+                    interrupted += 1
+                else:
                     problems.append(
                         "%s: target name already taken (post %d)"
                         % (rel, post_id)
@@ -159,15 +162,22 @@ def build_plan(config, posts):
                 )
             claimed.add(target)
             moves.append((rel, entry, target))
-        report.append((rel, "ok", matched, canonical, matched - canonical))
+        state = "ok" if not interrupted else "%d interrupted" % interrupted
+        report.append((rel, state, matched, canonical, matched - canonical))
     return moves, report, problems
 
 
-def same_file(a, b):
+def same_regular_file(a, b):
+    """True when a and b are two regular names of one file (no links)."""
     try:
-        return os.path.samefile(a, b)
+        first, second = os.lstat(a), os.lstat(b)
     except OSError:
         return False
+    return (
+        stat.S_ISREG(first.st_mode)
+        and stat.S_ISREG(second.st_mode)
+        and (first.st_dev, first.st_ino) == (second.st_dev, second.st_ino)
+    )
 
 
 def print_plan(report, problems):
@@ -183,11 +193,13 @@ def print_plan(report, problems):
 
 def move_without_replacing(src, dst):
     """Give src the name dst; the kernel refuses if dst exists."""
-    if os.path.lexists(dst) and same_file(src, dst):
+    if os.path.lexists(dst):
+        if not same_regular_file(src, dst):
+            raise FileExistsError(errno.EEXIST, "target exists")
         os.unlink(src)  # finish a move that was interrupted after linking
         return
     os.link(src, dst, follow_symlinks=False)
-    if not same_file(src, dst):
+    if not same_regular_file(src, dst):
         raise Stop("a new name does not point at the moved file")
     os.unlink(src)
 
@@ -207,6 +219,10 @@ def cmd_status(args):
     info = os.stat(root)
     print("media directory:", config["data_dir"])
     print("media store identity: %d:%d" % (info.st_dev, info.st_ino))
+    print("running as uid:gid %d:%d" % (os.getuid(), os.getgid()))
+    with open(os.path.abspath(__file__), "rb") as handle:
+        tool_hash = hashlib.sha256(handle.read()).hexdigest()
+    print("tool sha256:", tool_hash)
     return 0
 
 
@@ -229,9 +245,20 @@ def cmd_apply(args):
         os.mkdir(custom)
     done = 0
     for rel, entry, target in moves:
+        trouble = check_dir(root, rel)
+        if trouble:
+            raise Stop(
+                "stopped after %d of %d renames: %s %s"
+                % (done, len(moves), rel, trouble)
+            )
         src = os.path.join(root, rel, entry)
         dst = os.path.join(root, rel, target)
         before = os.lstat(src)
+        if not stat.S_ISREG(before.st_mode):
+            raise Stop(
+                "stopped after %d of %d renames: a source is no longer "
+                "a regular file" % (done, len(moves))
+            )
         try:
             move_without_replacing(src, dst)
         except FileExistsError:
@@ -259,7 +286,7 @@ def cmd_apply(args):
 def cmd_inventory(args):
     config, _ = load_app()
     root = media_root(config)
-    rows = []
+    rows, seen = [], set()
     for rel in DIRS:
         trouble = check_dir(root, rel)
         if trouble == "missing":
@@ -271,6 +298,10 @@ def cmd_inventory(args):
                 raise Stop(
                     "%s: post %d entry is not a regular file" % (rel, post_id)
                 )
+            # Both names of an interrupted move are one file: count it once.
+            if (info.st_dev, info.st_ino) in seen:
+                continue
+            seen.add((info.st_dev, info.st_ino))
             digest = hashlib.sha256()
             with open(os.path.join(root, rel, entry), "rb") as handle:
                 for block in iter(lambda: handle.read(1 << 20), b""):
@@ -329,6 +360,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _deadline_reached(signum, frame):
+    raise TimeoutError("deadline reached")
+
+
 def cmd_wait_ready(args):
     seconds = int(args[0]) if args else 120
     deadline = time.monotonic() + seconds
@@ -344,20 +379,27 @@ def cmd_wait_ready(args):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
+        # The alarm bounds the whole attempt, body included, by the deadline.
+        signal.signal(signal.SIGALRM, _deadline_reached)
+        signal.setitimer(signal.ITIMER_REAL, remaining)
         try:
             with opener.open(request, timeout=min(5, remaining)) as response:
-                body = json.loads(response.read())
-                if time.monotonic() > deadline:
-                    last = "answered after the deadline"
-                    break
-                if response.status == 200 and "postCount" in body:
-                    print("API ready")
-                    return 0
-                last = "unexpected answer"
+                raw = response.read(1 << 16)
+            body = json.loads(raw)
+            count = body.get("postCount") if isinstance(body, dict) else None
+            if time.monotonic() > deadline:
+                last = "answered after the deadline"
+                break
+            if type(count) is int and count >= 0:
+                print("API ready")
+                return 0
+            last = "unexpected answer"
         except urllib.error.HTTPError as error:
             last = "HTTP %d" % error.code
         except (OSError, ValueError) as error:
             last = type(error).__name__
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
         time.sleep(min(2, max(0, deadline - time.monotonic())))
     raise Stop("API not ready after %d seconds (last: %s)" % (seconds, last))
 
