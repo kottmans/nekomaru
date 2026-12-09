@@ -81,24 +81,35 @@ secret: given a value on stdin, it says only whether the configuration holds tha
 
 Stop at any step whose check fails, and follow the rollback section.
 
-1. **Close the instance and keep it closed.** Record the restart policies of the client
-   and the server and set both to `no`, so that a reboot or an engine restart cannot
-   start either of them during the window; if your platform starts containers at boot
-   by its own means, turn that off for both as well. Then stop the client, which carries
-   all web and extension traffic, and record when it last started: an unchanged start
-   time later proves that it stayed stopped. If the API server can be reached any other
-   way (a published port, another container), block that too. If your access proxy can
-   admit only you for the window, you may restrict it now and lift the restriction after
-   step 15.
+1. **Close the instance and keep it closed.** Every way in is closed for the whole
+   window, and you record evidence that it stayed closed.
+   - The ways in are the client, which carries all web and extension traffic, and any
+     other container that sends requests to the API. The server itself must publish no
+     ports: `docker port <server>` must print nothing; a published port is a way in this
+     procedure cannot prove closed, so remove it before you start.
+   - Record the full restart policies, retry limits included, of the client, the server
+     and every other way in, then set each to `no`, so that a reboot or an engine restart
+     cannot start them during the window. If an earlier operation in this change has not
+     yet reached step 17, its policies are still `no`: copy its `restart-policies.txt`
+     instead of recording again. If your platform starts containers at boot by its own
+     means, turn that off for them as well.
+   - Stop the client and every other way in, and record their identity and start time.
+     An unchanged identity and start time later prove that they stayed stopped.
 
    ```sh
-   docker inspect --format '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' <client> <server> \
-     > <backup>/restart-policies.txt
+   docker port <server>
+   docker inspect --format \
+     '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
+     <client> <server> > <backup>/restart-policies.txt
    docker update --restart=no <client>
    docker update --restart=no <server>
    docker stop <client>
-   docker inspect --format '{{.State.StartedAt}}' <client> > <backup>/client-started.txt
+   docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <client> > <backup>/ingress.txt
    ```
+
+   Add any other way in to the `restart-policies.txt`, `update`, `stop` and `ingress.txt`
+   commands. If your access proxy can admit only you for the window, you may restrict it
+   now and lift the restriction after step 15.
 
 2. **Record the baseline from the running server**, still under the old secret. The copy
    of the tool inside the server survives stopping and starting it; copy it again if the
@@ -110,21 +121,30 @@ Stop at any step whose check fails, and follow the rollback section.
    docker exec <server> python3 /tmp/secret-rotation.py sample 3 > <backup>/urls-old.txt
    ```
 
-3. **Stop the server**, then confirm that only the database is still running.
+3. **Stop the server**, confirm that only the database is still running, and record the
+   server's identity and start time. From here until step 12 the API process does not
+   run, so nothing can write through any way in.
 
    ```sh
    docker stop <server>
    docker ps
+   docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> > <backup>/server.txt
    ```
 
 4. **Take the recovery point**: a database dump, a complete copy of the media store from
    the host path behind `/data`, and a copy of `config.yaml`. Check that the copies are
    complete, for example by comparing file counts and sizes.
 
+   Then record the database's write counter, which changes if anything writes to the
+   database after the dump, including a writer outside this instance.
+
    ```sh
    docker exec <database> pg_dump -U <database user> <database name> > <backup>/db.sql
    cp -a <host path behind /data> <backup>/media
    cp <config.yaml> <backup>/config.yaml.old
+   docker exec <database> psql -U <database user> -d <database name> -tAc \
+     "SELECT tup_inserted + tup_updated + tup_deleted FROM pg_stat_database
+      WHERE datname = current_database()" > <backup>/db-writes.txt
    ```
 
 5. **Prepare the secrets** as files: a new value, and the old one taken from the saved
@@ -231,76 +251,86 @@ Stop at any step whose check fails, and follow the rollback section.
     `users:edit:self:pass` (granted to regular users by default). Anyone else needs an
     administrator to run `szuru-admin --change-password` for them.
 
-17. **Restore the restart policies** recorded in step 1, and any platform autostart you
-    turned off.
+17. **Return to service: restore the restart policies** recorded in step 1, retry limits
+    included, and any platform autostart you turned off. This is the last step of
+    whichever operation finally reopens the instance.
 
     ```sh
-    docker update --restart=<client's policy from restart-policies.txt> <client>
-    docker update --restart=<server's policy from restart-policies.txt> <server>
+    while read -r name policy count; do
+      if [ "$policy" = on-failure ] && [ "$count" -gt 0 ]; then
+        policy="on-failure:$count"
+      fi
+      docker update --restart="$policy" "${name#/}"
+    done < <backup>/restart-policies.txt
     ```
 
 **Why the instance reopens before the browser check.** Every check that decides whether
 the media is intact (steps 6 to 13) runs while the instance is closed, and so does the
-check of administrator access (step 14). A recovery point is only ever restored before the
-instance reopens after it was taken, so nothing users write after reopening can be
-discarded.
+check of administrator access (step 14). A recovery point is only ever restored before
+step 12, while nothing can have written since it was taken, so nothing users write after
+reopening can be discarded.
 
 ### Rolling back
 
-One rule decides every case: **a recovery point may be restored only while the instance
-has stayed closed since that point was taken.** Once users have been let back in, their
-writes exist only in the live database and media store, so going back means a new closed
-window with its own recovery point.
+The boundary is **step 12, when the server starts again.** Until then the API process has
+not run since step 3, so nothing can have written through any way in, and that can be
+proven. From step 12 on it cannot be proven: the API runs, and something could reach it.
 
-The instance has reopened as soon as the client has started, or traffic has been admitted
-any other way, at any moment since step 1: at step 15, by a person, or by a reboot. Before
-restoring a recovery point, prove that this has not happened. The command must print
-`false` followed by exactly the time saved in `<backup>/client-started.txt`:
+**The closure proof.** Each `diff` must print nothing, `docker port` must print nothing,
+and every container listed must report `false`:
 
 ```sh
-docker inspect --format '{{.State.Running}} {{.State.StartedAt}}' <client>
+docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <client> | diff - <backup>/ingress.txt
+docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> | diff - <backup>/server.txt
+docker inspect --format '{{.Name}} {{.State.Running}}' <client> <server>
+docker port <server>
+docker exec <database> psql -U <database user> -d <database name> -tAc \
+  "SELECT tup_inserted + tup_updated + tup_deleted FROM pg_stat_database
+   WHERE datname = current_database()" | diff - <backup>/db-writes.txt
 ```
 
-If it prints anything else, or the saved time is missing, treat the instance as having
-reopened: restore nothing, keep the current state, and go back with a new operation as
-described under "After reopening".
+Include every other way in from step 1. The proof also fails if the database was
+restarted, because that resets the counter; a failed proof is the safe answer.
 
-**Before reopening (step 15 not yet done).** Nothing has been written since step 4.
+**Before step 12, with the proof.** Choose one, from wherever the operation stopped
+(an interrupted `apply` included):
 
-- *Rename back*, when the media is intact (the inventories match). Stop the server if it
-  is running, put the saved `config.yaml` back, and confirm that
-  `rotate status --expect-stdin < <backup>/old-secret` says `True`. Plan and apply with
-  `<backup>/old-secret` (steps 8 and 9), and check that a new inventory equals
+- *Finish.* Run `plan` and `apply` again with the same target value; a move that
+  stopped half-way is finished. Continue at step 10.
+- *Rename back*, when the media is intact (`rotate inventory` equals
+  `<backup>/inventory-before.txt`). Put the saved `config.yaml` back, confirm that
+  `rotate status --expect-stdin < <backup>/old-secret` says `True`, plan and apply with
+  `<backup>/old-secret`, and check that a new inventory equals
   `<backup>/inventory-before.txt`. Start the server and wait (step 12); `status` with the
-  old value says `True`, and `verify` equals `<backup>/verify-before.txt`. If an
-  administrator password was reset in step 14, it no longer works: reset and check it
-  again (step 14). Reopen. Every link in `<backup>/urls-old.txt` must load, and every
-  link in `<backup>/urls-new.txt` must return 404.
-- *Restore the recovery point*, when the media is not intact: the inventories differ, or
-  `apply` stopped and a new `plan` reports conflicts you cannot explain. First prove that
-  the instance stayed closed (above). Keep the server stopped and restore the database,
-  the media store and `config.yaml` together from step 4. Then `rotate status
-  --expect-stdin < <backup>/old-secret` says `True` and `rotate inventory` equals
+  old value says `True`, and `verify` equals `<backup>/verify-before.txt`. No password
+  has changed. Reopen; every link in `<backup>/urls-old.txt` must load. Then step 17.
+- *Restore the recovery point*, when the media is not intact (the inventories differ, or a
+  new `plan` reports conflicts you cannot explain). Restore the database, the media store
+  and `config.yaml` together from step 4. Then `rotate status --expect-stdin <
+  <backup>/old-secret` says `True` and `rotate inventory` equals
   `<backup>/inventory-before.txt`. Start the server and wait; `verify` equals the
-  baseline; the administrator's old password passes `check-password`. Reopen. Every link
-  in `<backup>/urls-old.txt` must load.
+  baseline; the administrator's old password passes `check-password`. Reopen; every link
+  in `<backup>/urls-old.txt` must load. Then step 17.
 
-**After reopening.** Run the whole procedure again as a new operation, in a new backup
-folder, with the previous old value as the target: in that operation's step 5, copy the
-previous `<backup>/old-secret` to the new folder as `new-secret` instead of generating a
-value, and save the value now in use as `old-secret` as usual. That operation takes its
-own baseline, sample, recovery point and inventories, so its checks describe the media as
-users left it, and if it needs a restore it restores its own recovery point. The first
-operation's recovery point is never restored once the instance has reopened.
+**Before step 12, without the proof.** Something may have written since step 4, so this
+operation's records no longer describe the instance. Change nothing: keep every way in and
+the server stopped, take a new recovery point of the current state (step 4, into a new
+backup folder), and continue as a new operation on a partly renamed store (below).
 
-**If `apply` is interrupted** (a power cut, a closed terminal) in any operation, first
-check whether the instance stayed closed (above); after a reboot, confirm that neither
-the client nor the server was started. Then run `plan` again with the same target value:
-a move that stopped half-way is reported as interrupted, is counted once by `inventory`,
-and is finished by the next `apply`. If a new inventory equals that operation's
-`inventory-before.txt`, finish with `apply`, or rename back as above. Otherwise, restore
-that operation's recovery point only if the instance provably stayed closed; if it did
-not, keep the current state and start a new operation.
+**From step 12 on**, before or after reopening, going back is a new operation in a new
+backup folder, with the old value as its target: in its step 5, copy the previous
+`<backup>/old-secret` to the new folder as `new-secret` instead of generating a value,
+and save the value now in use as `old-secret` as usual. In its step 1, copy the first
+operation's `restart-policies.txt`, because the policies are still `no`. It takes its own
+baseline, sample, recovery point and inventories, so its checks describe the instance as
+it is, and only its own recovery point can be restored, under its own closure proof.
+
+**A new operation on a partly renamed store** follows the same steps with two changes,
+because a store with some files under each name has no meaningful baseline: skip step 2,
+and at step 13 require that `verify` reports nothing left to rename and no more missing
+files than the first operation's `verify-before.txt`, instead of an identical report.
+Its target may be either value: the new one to finish the rotation, the old one to go
+back. At step 15, check only that the newly sampled links load.
 
 ### Rehearsal record
 
@@ -322,10 +352,17 @@ upload, a new operation renaming everything back.
 Afterwards the configuration was byte-for-byte the original, and the smoke test passed
 15 of 15. The one-off container's output reached the terminal with `--log-driver none`.
 
-The closure steps were added after those operations and rehearsed separately: both
-restart policies were set to `no` and later restored from the record, one container per
-command; the proof before a restore held while the client stayed stopped, and failed
-after the client was started and stopped again, as a reboot would.
+The closure steps were added after those operations and rehearsed separately; see the
+closure rehearsal below.
+
+**Closure rehearsal** (development instance, after the operations above): the server
+published no ports; the full restart policies were recorded (the server's with a retry
+limit of 5), set to `no` one container at a time, and later restored from the record with
+the step 17 loop, identical to the record, retry limit included. With the client and
+server stopped and the write counter taken after the dump, the closure proof held at once
+and again after 20 quiet seconds. It failed in each of three negative controls, each run
+from fresh records: the client started and stopped, the server started and stopped, and a
+write made directly to the database. The smoke test passed afterwards.
 
 The tool's tests (`ops/test_secret_rotation.py`, 22 tests on synthetic files, run with the
 server image and no network) cover a forward and inverse run with identical inventories;

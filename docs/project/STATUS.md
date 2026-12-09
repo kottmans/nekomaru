@@ -17,7 +17,7 @@
 
 - [T-013](TASKS.md#t-013) — secret rotation: a conflict-checking rename tool, rehearsed
   with its rollback in the development instance and written up in
-  [OPERATIONS](../OPERATIONS.md#rotate-secret); corrections after the fourth review await
+  [OPERATIONS](../OPERATIONS.md#rotate-secret); corrections after the fifth review await
   re-review.
 
 ## Completed
