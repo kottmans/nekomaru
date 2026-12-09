@@ -46,7 +46,7 @@ heading instead of reading every document. Expand when the task or the evidence 
 | Upstream baseline, sync procedure, upstream issue register | `docs/UPSTREAM.md` |
 | Security policy and known weaknesses | `SECURITY.md` |
 | Setup and commands | `docs/DEVELOPMENT.md` |
-| Procedures for operating an instance | `docs/OPERATIONS.md` |
+| Procedures for operating an instance | `docs/OPERATIONS.md`; the tools they use in `ops/` |
 | Browser-visible behavior of new pages | `docs/WEB_SPEC.md` (created when NEKO-001 design work starts) |
 | HTTP API contract | `doc/API.md` (upstream-owned) and the server routes themselves |
 | Database schema | The Alembic migrations in `server/szurubooru/migrations/` |

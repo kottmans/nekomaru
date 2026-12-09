@@ -15,8 +15,10 @@
 
 ## In progress
 
-- [T-013](TASKS.md#t-013) — secret rotation rehearsed in the development instance and
-  written up in [OPERATIONS](../OPERATIONS.md#rotate-secret); in review.
+- [T-013](TASKS.md#t-013) — secret rotation: a conflict-checking rename tool, rehearsed
+  with its rollback in the development instance and written up in
+  [OPERATIONS](../OPERATIONS.md#rotate-secret); corrections after the first review await
+  re-review.
 
 ## Completed
 
