@@ -76,3 +76,74 @@ checks passed. No runtime checks apply to this documentation-only task.
 **Limits carried forward:** account deletion on a database built by the migrations is
 unverified (ARCHITECTURE §5a); the privacy decisions in REQUIREMENTS §3 remain the
 maintainer's, due before the first Nekomaru deployment.
+
+---
+
+<a id="t-002"></a>
+
+## T-002 — Record the unmodified baseline build and test results
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Implementer
+**Phase:** 0
+**Depends on:** T-001 committed
+**Relevant context:** ARCHITECTURE §8–§9; TESTING §2
+**Risk:** Low — no source change
+**Required checks:** the commands below, run on the baseline tree
+
+### Scope
+
+Run, on `2c4686b8` and without modification: the server test suite as upstream CI runs it;
+the server `release` image build; the client image build; upstream's lint configuration
+where it can run. Record commands, tool versions, results, skipped and failing checks.
+
+### Acceptance criteria
+
+- TESTING records the verified commands and the baseline results, including skipped
+  tests and their reason.
+- Every failure or tool problem is recorded as a known gap, not fixed in passing.
+- STATUS records the baseline state.
+
+### Out of scope
+
+Fixing failures; upgrading tools or dependencies.
+
+### Closure — 2026-12-09
+
+**Outcome:** The unmodified baseline builds and its server suite passes; upstream's lint
+configuration does not run as written, and upstream's tree has existing lint findings.
+Commands are in [TESTING §2](TESTING.md#commands) and the gaps in
+[TESTING §9](TESTING.md#known-gaps).
+
+**Environment:** development workstation, Fedora with rootless podman 5.8.9. Tree:
+`server/` and `client/` identical to `2c4686b8` (later commits change documentation only).
+
+```text
+Server suite (testing stage, 2026-12-09, about 2 min 21 s):
+  1257 passed, 10 skipped, 1 xfailed, 739 warnings; coverage 93 %
+  skipped: the TEST_NET-gated live-network tests in tests/func/test_net.py
+  xfailed: avif-avis format unsupported by pillow-heif >= 1.3.0 (tests/func/test_posts.py)
+  warnings: 34 DeprecationWarning, 9 SAWarning (by category, deduplicated)
+Server release image: built, 692 MB
+  python 3.12.16, alpine 3.22.8, sqlalchemy 2.0.40, alembic 1.20.1,
+  pillow 11.2.1, ffmpeg 6.1.2, yt-dlp 2026.12.06 (unpinned)
+Client image: built, 76.5 MB; builder node:lts resolved to 26.14.0; nginx 1.31.10
+  npm install: 67 vulnerabilities (1 low, 15 moderate, 19 high, 32 critical)
+Image builds warn that DOCKER_REPO, BUILD_DATE and SOURCE_COMMIT build args are unset
+  (they only fill image labels).
+Upstream .pre-commit-config.yaml (pre-commit 4.7.0): fails before running hooks:
+  black hook requires python3.9
+Individual hooks, generic: trailing-whitespace fails on client/css/post-upload.styl;
+  end-of-file-fixer, check-yaml, mixed-line-ending, remove-tabs pass
+black 23.1.0: 14 files would be reformatted, 179 unchanged
+isort 5.12.0: 2 files (szurubooru/func/images.py, szurubooru/func/image_hash.py)
+flake8 6.0.0 + flake8-print: 0 findings
+prettier 2.7.1: 13 files in client/js flagged
+eslint 8.33.0 (extends prettier): 0 problems
+```
+
+**Review:** none required; the task changed documentation only (TESTING §7).
+
+**Not fixed, by scope:** every failure above is recorded as a known gap; no code or tool was
+changed.

@@ -27,7 +27,7 @@ reported as not run, never as passed.
 ## 2. Commands
 
 As upstream CI runs them, from the repository root. Verified results at the baseline are
-recorded by [T-002](TASKS.md#t-002).
+recorded with [T-002](COMPLETED_TASKS.md#t-002).
 
 ```bash
 # Server test suite (builds the Dockerfile's testing stage; needs no internet at test time)
@@ -46,8 +46,31 @@ gate; new download tests must run offline.
 
 **Lint and format.** Upstream configures black (79 columns), isort and flake8 for
 `server/`, and prettier and eslint for `client/js/`, in `.pre-commit-config.yaml`,
-`server/.flake8`, `client/.prettierrc.yml` and `client/.eslintrc.yml`. Changed code
-follows them. Whether that configuration runs as-is is established by T-002.
+`server/.flake8`, `client/.prettierrc.yml` and `client/.eslintrc.yml`. That pre-commit
+configuration does not run as written (its black hook requires Python 3.9), so the tools
+run at upstream's pinned versions in throwaway containers, mounting the tree read-only:
+
+```bash
+# Server: black 23.1.0, isort 5.12.0, flake8 6.0.0 with flake8-print
+podman run --rm --security-opt label=disable -v "$PWD:/src:ro" -w /src \
+  docker.io/library/python:3.11-slim sh -c \
+  'pip install -q "black==23.1.0" "isort==5.12.0" "flake8==6.0.0" flake8-print;
+   (cd server && black --check . ; isort --check-only . --skip szurubooru/migrations/env.py);
+   flake8 --config=server/.flake8 server/szurubooru'
+
+# Client: prettier 2.7.1, eslint 8.33.0 with eslint-config-prettier
+podman run --rm --security-opt label=disable -v "$PWD/client:/src:ro" \
+  docker.io/library/node:lts sh -c \
+  'mkdir /w && cd /w && npm init -y >/dev/null &&
+   npm i -s --no-audit --no-fund prettier@2.7.1 eslint@8.33.0 eslint-config-prettier &&
+   cp -r /src/js /src/.eslintrc.yml /src/.prettierrc.yml . &&
+   npx prettier --check "js/**/*.js"; npx eslint js'
+```
+
+Upstream's tree does not pass all of these (results in
+[T-002](COMPLETED_TASKS.md#t-002)). **Rule:** every file a task changes passes these tools;
+a file that already failed at the baseline must not gain new violations, and is not
+reformatted wholesale, because that would make upstream merges noisy.
 
 <a id="test-conventions"></a>
 
@@ -158,6 +181,16 @@ contain captured evidence.
 
 - The client has no automated tests.
 - The URL downloader has no offline tests at the baseline (ARCHITECTURE §9).
-- `.pre-commit-config.yaml` pins old tool versions (black for Python 3.9); whether it runs
-  is unverified until T-002.
+- Upstream's `.pre-commit-config.yaml` does not run as written (black hook requires Python
+  3.9); the tools run individually as in §2.
+- At the baseline, upstream's own tree fails some checks: black would reformat 14 server
+  files, isort flags 2, prettier flags 13 client files, and one file has trailing
+  whitespace. flake8 and eslint report nothing. These files are left as upstream has them.
+- Builds are not reproducible: the server image installs the latest yt-dlp, and the client
+  builds with the floating `node:lts` image. An image built on 2026-12-09 from the
+  baseline commit contained yt-dlp 2026.12.06, while the production image built from the
+  same commit contains 2026.10.26. Pinning is Phase 5 work (NFR-004).
+- `npm install` in the client build reports 67 known vulnerabilities in the build
+  toolchain (1 low, 15 moderate, 19 high, 32 critical); they are build-time dependencies,
+  not code served to browsers.
 - No CI runs on the fork until T-005.

@@ -15,19 +15,21 @@
 
 ## In progress
 
-- [T-002](TASKS.md#t-002) — baseline build and test record.
+Nothing; [T-003](TASKS.md#t-003) is next.
 
 ## Completed
 
 - [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline
   recorded; independent review approved on round 3 ([record](reviews/T-001.md)).
+- [T-002](COMPLETED_TASKS.md#t-002) — baseline recorded: server suite passes (1257 passed),
+  both images build; upstream's lint configuration does not run as written and its tree
+  has existing lint findings (TESTING §9).
 
 ## Next
 
-1. Push the reviewed commits once the maintainer approves.
-2. Finish T-002, then T-003.
-3. T-004 upstream triage and T-005 CI replacement.
-4. Phase 1 (NEKO-002) starts with T-006.
+1. T-003 isolated development instance, then its review.
+2. T-004 upstream triage and T-005 CI replacement.
+3. Phase 1 (NEKO-002) starts with T-006.
 
 ## Current risks
 

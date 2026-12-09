@@ -13,37 +13,6 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 0 — Repository and environment setup
 
-<a id="t-002"></a>
-
-## T-002 — Record the unmodified baseline build and test results
-
-**Status:** In Progress
-**Owner:** Implementer
-**Phase:** 0
-**Depends on:** T-001 committed
-**Relevant context:** ARCHITECTURE §8–§9; TESTING §2
-**Risk:** Low — no source change
-**Required checks:** the commands below, run on the baseline tree
-
-### Scope
-
-Run, on `2c4686b8` and without modification: the server test suite as upstream CI runs it;
-the server `release` image build; the client image build; upstream's lint configuration
-where it can run. Record commands, tool versions, results, skipped and failing checks.
-
-### Acceptance criteria
-
-- TESTING records the verified commands and the baseline results, including skipped
-  tests and their reason.
-- Every failure or tool problem is recorded as a known gap, not fixed in passing.
-- STATUS records the baseline state.
-
-### Out of scope
-
-Fixing failures; upgrading tools or dependencies.
-
----
-
 <a id="t-003"></a>
 
 ## T-003 — Isolated development instance
