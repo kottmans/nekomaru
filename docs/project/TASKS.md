@@ -13,31 +13,6 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 0 — Repository and environment setup
 
-<a id="t-004"></a>
-
-## T-004 — Triage upstream issues and pull requests at the baseline
-
-**Status:** In Review
-**Owner:** Researcher
-**Phase:** 0
-**Relevant context:** DEC-004; `docs/UPSTREAM.md`
-**Risk:** Low — documentation; proposals only
-
-### Scope
-
-Read every open issue and pull request in `rr-/szurubooru` as of the baseline, check each
-claimed defect against `2c4686b8`, and record a disposition in the register. Propose tasks
-for entries that meet the task-creation threshold.
-
-### Acceptance criteria
-
-- Every open issue (149) and pull request (51) at the baseline has a register entry with
-  a disposition and, where it affects this deployment, a one-line reason.
-- Claims marked "fixed at baseline" or "not applicable" cite the evidence.
-- Proposed tasks are listed for the maintainer's decision; none is created without it.
-
----
-
 <a id="t-005"></a>
 
 ## T-005 — Replace upstream CI workflows and enable Actions
@@ -150,3 +125,96 @@ redirect, and prove time and size limits.
 To be finalized from the approved design. At minimum, offline tests cover recognized and
 rejected URLs, API errors, missing or restricted files, and an end-to-end import verified
 in the development instance, with duplicate detection unchanged.
+
+---
+
+<a id="t-010"></a>
+
+## T-010 — Prevent duplicate posts from concurrent uploads
+
+**Status:** Proposed
+**Owner:** Implementer
+**Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
+**Depends on:** a read-only count of duplicate checksums in the production database,
+written by the agent and run by the maintainer (AGENTS §7)
+**Relevant context:** upstream #539, PR #731 and #498; REQ-003; triage proposal P-1 in
+[UPSTREAM](../UPSTREAM.md#proposed-tasks)
+**Risk:** Medium to high — a schema change, applied automatically when the container
+starts
+
+### Scope
+
+Make lookups by checksum tolerate duplicates that already exist; add a unique index on
+`post.checksum` through an Alembic migration whose pre-check reports existing duplicates;
+report a constraint violation as the existing "already uploaded" error. The same race in
+tag creation (#498) is out of scope.
+
+### Acceptance criteria
+
+- An automated test shows two concurrent uploads of one file producing one post and one
+  "already uploaded" error.
+- Upload and exact reverse search no longer fail with a server error when duplicates
+  already exist.
+- The migration stops with a clear message while duplicates exist, and is tested against a
+  copy of a production database before any deployment (REQ-003); copying that data needs a
+  recorded maintainer decision.
+
+---
+
+<a id="t-011"></a>
+
+## T-011 — Make negated source filters include posts without a source
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
+**Depends on:** Phase 0 complete
+**Relevant context:** upstream #486, the source case of #619 and PR #627; triage proposal
+P-2 in [UPSTREAM](../UPSTREAM.md#proposed-tasks)
+**Risk:** Low — search results change only for negated string filters on columns that can
+be empty
+
+### Scope
+
+Adopt PR #627, which makes a negated string filter also match rows where the column is
+NULL, and add the regression test it lacks. The named-uploader case in #619 is a separate
+defect and out of scope.
+
+### Acceptance criteria
+
+- `-source:*` returns posts without a source, and `-source:x` returns every post whose
+  source does not match, including posts without one; positive filters are unchanged.
+- Server tests cover both cases.
+- Every other filter built on `create_str_filter` is checked for changed results, and the
+  changes are recorded.
+
+
+---
+
+## Phase 5 — Release and deployment
+
+<a id="t-012"></a>
+
+## T-012 — Plan and rehearse a PostgreSQL major-version upgrade
+
+**Status:** Proposed
+**Owner:** Implementer; the maintainer performs every production step
+**Phase:** 5
+**Depends on:** the Phase 5 backup and rollback procedure; a recorded maintainer decision
+before production data is copied for the rehearsal (AGENTS §7)
+**Relevant context:** upstream #612; NFR-005; triage proposal P-3 in
+[UPSTREAM](../UPSTREAM.md#proposed-tasks)
+**Risk:** High — production data
+
+### Scope
+
+Choose the target PostgreSQL version; write a dump-and-restore upgrade with a verified
+backup and a rollback; rehearse it on a restored copy using the development instance; and
+record the result in the Phase 5 operations documentation.
+
+### Acceptance criteria
+
+- The upgrade and rollback procedure is documented and has been rehearsed end to end on a
+  restored copy, with the rehearsal's results recorded.
+- The server test suite passes against the target version.
+- The production upgrade happens only as a maintainer action.

@@ -55,29 +55,28 @@ coordinated with care for users of unpatched instances.
 
 ## Issue and pull-request register
 
-Dispositions: **Fix in fork** (an existing task owns it) · **Proposed** (a task is proposed
-for the maintainer's decision; see [Proposed tasks](#proposed-tasks)) · **Fixed at
+Dispositions: **Fix in fork** (an existing task owns it) · **Proposed** (a task awaits the
+maintainer's decision) · **Fixed at
 baseline** · **Not applicable** · **Watch** (real or plausible, below the bar for a task;
 revisit at a sync or when the area is worked on) · **Feature** (an enhancement request;
 see [Feature candidates](#feature-candidates)) · **Support** (a question or local problem;
 no defect shown) · **Declined** (the maintainer decided against it).
 
-**Triage at the baseline** ([T-004](project/TASKS.md#t-004), 2026-12-09): all 149 open
-issues and 51 open pull requests, read from GitHub on 2026-12-09. The only upstream item
-opened or closed after the baseline commit's timestamp is PR #793, which merged that
-commit into `master`, so the open set equals the set at the baseline. Each claimed defect
-was checked against the code at `2c4686b8`, and file and line references are to that
-commit. Pull-request diffs were read, not run. Statements about "this instance" refer to
-the production privilege policy recorded in the project brief (reproduced in
-`dev/config.yaml.template`), not to an inspection of the live configuration. Statements
-that depend on the access proxy are conditional, because its route coverage is not
-recorded here. Where a disposition depends on a setting the policy does not cover, it is
-listed under [Configuration checks](#configuration-checks).
+**Triage at the baseline** ([T-004](project/COMPLETED_TASKS.md#t-004), 2026-12-09): all
+149 open issues and 51 open pull requests, read from GitHub on 2026-12-09. The only
+upstream item opened or closed after the baseline commit's timestamp is PR #793, which
+merged that commit into `master`, so the open set equals the set at the baseline. Each
+claimed defect was checked against the code at `2c4686b8`, and file and line references
+are to that commit. Pull-request diffs were read, not run. Statements about "this
+instance" refer to the production privilege policy recorded in the project brief
+(reproduced in `dev/config.yaml.template`), not to an inspection of the live
+configuration. Statements that depend on the access proxy are conditional, because its
+route coverage is not recorded here. Where a disposition depends on a setting the policy
+does not cover, it is listed under [Configuration checks](#configuration-checks).
 
 | Disposition | Issues | Pull requests | Total |
 |---|---|---|---|
-| Fix in fork | 2 | 0 | 2 |
-| Proposed | 4 | 1 | 5 |
+| Fix in fork | 6 | 1 | 7 |
 | Fixed at baseline | 10 | 3 | 13 |
 | Not applicable | 8 | 3 | 11 |
 | Watch | 23 | 9 | 32 |
@@ -87,11 +86,15 @@ listed under [Configuration checks](#configuration-checks).
 
 <a id="proposed-tasks"></a>
 
-### Proposed tasks
+### Tasks chosen from the triage
 
-Awaiting the maintainer's decision. None is in TASKS until approved.
+The triage proposed three tasks. On 2026-12-09 all three became tasks, chosen under the
+maintainer's delegation of pending decisions to the Planner: P-1 is
+[T-010](project/TASKS.md#t-010), P-2 is [T-011](project/TASKS.md#t-011) and P-3 is
+[T-012](project/TASKS.md#t-012). The task definitions are canonical; the notes below
+record why each was proposed.
 
-**P-1 — Make post creation safe against concurrent duplicate uploads.** Upstream
+**P-1 — Make post creation safe against concurrent duplicate uploads (T-010).** Upstream
 [#539](https://github.com/rr-/szurubooru/issues/539); related
 [PR #731](https://github.com/rr-/szurubooru/pull/731) and
 [#498](https://github.com/rr-/szurubooru/issues/498).
@@ -114,7 +117,7 @@ Awaiting the maintainer's decision. None is in TASKS until approved.
   by the maintainer (REQ-003).
 - *Risk:* medium to high: a schema change, applied automatically when the container starts.
 
-**P-2 — Adopt the NULL-safe negated source filter.** Upstream
+**P-2 — Adopt the NULL-safe negated source filter (T-011).** Upstream
 [PR #627](https://github.com/rr-/szurubooru/pull/627), fixing
 [#486](https://github.com/rr-/szurubooru/issues/486) and the source case of
 [#619](https://github.com/rr-/szurubooru/issues/619).
@@ -133,7 +136,7 @@ Awaiting the maintainer's decision. None is in TASKS until approved.
   is recorded under #619.
 - *Risk:* low.
 
-**P-3 — Plan and rehearse a PostgreSQL major-version upgrade.** Upstream
+**P-3 — Plan and rehearse a PostgreSQL major-version upgrade (T-012).** Upstream
 [#612](https://github.com/rr-/szurubooru/issues/612).
 
 - *Problem:* production runs PostgreSQL 11, past end of life since November 2023 and
@@ -283,7 +286,7 @@ baseline head.
 | [#481](https://github.com/rr-/szurubooru/issues/481) | Allow changing API's expected port number in Client Docker | Not applicable | Requests a configurable backend port for several instances sharing one network. A single server behind its own client container uses the fixed internal port. Evidence: client/nginx.conf.docker:23 (backend port 6666 fixed); client/docker-start.sh:4 (only BACKEND_HOST is substituted). |
 | [#482](https://github.com/rr-/szurubooru/issues/482) | Add an optional manual review function? | Feature | Requests a review queue that hides regular users' uploads until an administrator approves them. No pending state exists; it would need a schema change. Evidence: server/szurubooru/model/post.py (no review or pending state on Post). |
 | [#483](https://github.com/rr-/szurubooru/issues/483) | Blurry image downscaling in Chrome | Watch | Cosmetic: downscaled images look soft in Chrome. The baseline has no image-rendering rule for post images; behaviour is browser-dependent and unverified on current Chrome. Evidence: client/css/post-content-control.styl:28-29 (post img sets only image-orientation). |
-| [#486](https://github.com/rr-/szurubooru/issues/486) | -source:\* does not work, or: some way to search for posts without sources | Proposed — P-2 | Confirmed: empty sources are stored as NULL and negated string filters use NOT ILIKE, which drops NULL rows, so -source:\* returns nothing and -source:x hides unsourced posts. Evidence: server/szurubooru/func/posts.py:update_post_source (line 442, 'source or None'); server/szurubooru/search/configs/util.py:create_str_filter (lines 142-152); open upstream PR #627 (2 lines, mergeable). |
+| [#486](https://github.com/rr-/szurubooru/issues/486) | -source:\* does not work, or: some way to search for posts without sources | Fix in fork — T-011 | Confirmed: empty sources are stored as NULL and negated string filters use NOT ILIKE, which drops NULL rows, so -source:\* returns nothing and -source:x hides unsourced posts. Evidence: server/szurubooru/func/posts.py:update_post_source (line 442, 'source or None'); server/szurubooru/search/configs/util.py:create_str_filter (lines 142-152); open upstream PR #627 (2 lines, mergeable). |
 | [#494](https://github.com/rr-/szurubooru/issues/494) | "password authentication failed for user "szuru"" when postgres password is too long | Watch | Length limit unverified. The database password is put into the connection URL without percent-encoding, so passwords with URL-reserved characters may fail. The running instance is unaffected. Evidence: server/szurubooru/config.py:36-42 (database URL built by string interpolation of POSTGRES_PASSWORD). |
 | [#495](https://github.com/rr-/szurubooru/issues/495) | .MOV files are an 'unhandled file type' | Fixed at baseline | QuickTime (.mov) upload support was added after the report; the server detects the QuickTime signature as a video and the client accepts it. Evidence: 8a030153 (2022-08-05); server/szurubooru/func/mime.py:get_mime_type ('ftypqt ' -> video/quicktime) and is_video; client/js/views/post_upload_view.js:25,124. |
 | [#498](https://github.com/rr-/szurubooru/issues/498) | Problems with imgbrd-grabber uploading script. 500 Internal Server Error. | Watch | Confirmed race: concurrent requests adding the same new tag both insert it; the loser fails with an unhandled IntegrityError (HTTP 500). No corruption; a retry succeeds. Evidence: server/szurubooru/func/tags.py:get_or_create_tags_by_names (lines 180-204); server/szurubooru/model/tag.py:68 (unique tag name); server/szurubooru/facade.py:153-160 (no SQLAlchemy IntegrityError handler). |
@@ -299,7 +302,7 @@ baseline head.
 | [#535](https://github.com/rr-/szurubooru/issues/535) | Feature request: Mass interrelate posts | Feature | Requests a bulk action to relate a set of posts to each other. Relations are edited per post only. Evidence: server/szurubooru/func/posts.py:update_post_relations; issue discussion. |
 | [#536](https://github.com/rr-/szurubooru/issues/536) | Disable _get_disk_usage or a better way of calculating disk usage | Fixed at baseline | Disk usage is now computed in a background thread and cached for 48 hours, so GET /info no longer blocks while the data directory is walked. Evidence: 50d200e2; server/szurubooru/api/info_api.py:_get_disk_usage (lines 14-22) and _compute_disk_usage (lines 25-38). |
 | [#538](https://github.com/rr-/szurubooru/issues/538) | Fixing up pool name syntax | Feature | Proposes replacing pool aliases with a single name that allows spaces. Needs a schema migration and changes the pool API shape, against upstream client compatibility. Evidence: server/config.yaml.dist:53 (pool_name_regex disallows whitespace); server/szurubooru/model/pool.py:PoolName. |
-| [#539](https://github.com/rr-/szurubooru/issues/539) | sqlalchemy.orm.exc.MultipleResultsFound while POST /posts | Proposed — P-1 | Confirmed: duplicate detection is check-then-insert with no unique constraint, so concurrent uploads of one file can create duplicate posts; later uploads and reverse searches of it return HTTP 500. Evidence: server/szurubooru/func/posts.py:update_post_content (lines 629-641, .one_or_none()) and search_by_image_exact (lines 923-929); server/szurubooru/model/post.py:219 (checksum not unique); migration 336a76ec1338; open PR #731 (tolerates duplicates only, conflicting). |
+| [#539](https://github.com/rr-/szurubooru/issues/539) | sqlalchemy.orm.exc.MultipleResultsFound while POST /posts | Fix in fork — T-010 | Confirmed: duplicate detection is check-then-insert with no unique constraint, so concurrent uploads of one file can create duplicate posts; later uploads and reverse searches of it return HTTP 500. Evidence: server/szurubooru/func/posts.py:update_post_content (lines 629-641, .one_or_none()) and search_by_image_exact (lines 923-929); server/szurubooru/model/post.py:219 (checksum not unique); migration 336a76ec1338; open PR #731 (tolerates duplicates only, conflicting). |
 | [#541](https://github.com/rr-/szurubooru/issues/541) | Support for Flash swf files after flash having support removed from modern browsers | Feature | Flash posts are embedded with an object element that modern browsers no longer play; asks for an emulator such as Ruffle. Evidence: client/html/post_content.tpl (flash branch uses &lt;object>); open upstream PR #644. |
 | [#542](https://github.com/rr-/szurubooru/issues/542) | Markdown parsing of post numbers like @42 breaks if using a different base directory | Watch | Confirmed for a non-root BASE_URL: markdown post, user and tag links are absolute paths that bypass the base href. Only affects deployments not served at '/'. Evidence: client/js/util/markdown.js:EntityPermalinkWrapper (lines 72-74) and SearchPermalinkWrapper (line 83); client/js/router.js:_onClick (lines 300-306). |
 | [#545](https://github.com/rr-/szurubooru/issues/545) | Bulk delete feature introduced mobile-only bug | Fixed at baseline | The unguarded listener that stopped post lists loading is now wrapped in a null check; the bulk-delete editor is only rendered for users with posts:bulk-edit:delete. Evidence: d7d2a151; client/js/controllers/post_list_controller.js:47,56-62. |
@@ -329,10 +332,10 @@ baseline head.
 | [#606](https://github.com/rr-/szurubooru/issues/606) | Feature Request - NSFW Warning for Szurubooru | Feature | Requests an NSFW warning for visitors. Not at baseline; of little use to a private instance without anonymous access. |
 | [#608](https://github.com/rr-/szurubooru/issues/608) | Tag-post counting and storage counter causes slow page loading times | Watch | Tag usage counts are a COUNT subquery on post_tag run for each serialized tag; slow at hundreds of thousands of posts. Disk usage is now computed in the background. Evidence: server/szurubooru/model/tag.py:114-121 (post_count); server/szurubooru/func/posts.py:257; server/szurubooru/api/info_api.py:14-38 (commit 50d200e2). |
 | [#611](https://github.com/rr-/szurubooru/issues/611) | [Windows10] setting up nginx reverse proxy with basic_auth breaks the server | Support | HTTP Basic authentication at a proxy collides with szurubooru's own use of the Authorization header. By design: a proxy in front must authenticate by its own means and pass the application's Authorization header through unchanged (configuration checks). Evidence: server/szurubooru/middleware/authenticator.py:_get_user (lines 28-63); client/js/api.js:410-418. |
-| [#612](https://github.com/rr-/szurubooru/issues/612) | Upgrade to a newer postgres version | Proposed — P-3 | Upstream compose still pins PostgreSQL 11, end of life since November 2023, and this instance runs it in production. Upstream offers no upgrade path. Evidence: docker-compose.yml:40 and docker-compose.dev.yml:44 (postgres:11-alpine); docs/project/STATUS.md (current risks). |
+| [#612](https://github.com/rr-/szurubooru/issues/612) | Upgrade to a newer postgres version | Fix in fork — T-012 | Upstream compose still pins PostgreSQL 11, end of life since November 2023, and this instance runs it in production. Upstream offers no upgrade path. Evidence: docker-compose.yml:40 and docker-compose.dev.yml:44 (postgres:11-alpine); docs/project/STATUS.md (current risks). |
 | [#615](https://github.com/rr-/szurubooru/issues/615) | Instructions for setting up a production reverse proxy are wrong | Watch | The production proxy example sets X-Script-Name /szuru under location /. Neither the client nginx nor the server reads that header, so it is misleading but harmless. Evidence: doc/INSTALL.md:204; client/nginx.conf.docker (no X-Script-Name handling). |
 | [#617](https://github.com/rr-/szurubooru/issues/617) | Concurrent post upload operations sometimes produce invalid thumbnails | Watch | Unverified. Thumbnails are written to paths keyed by post ID and ffmpeg uses unique temporary files; no shared state found. This instance uploads at low concurrency. Evidence: server/szurubooru/func/posts.py:_sync_post_content and generate_post_thumbnail (lines 680-695); server/szurubooru/func/util.py:create_temp_file (mkstemp). |
-| [#619](https://github.com/rr-/szurubooru/issues/619) | Negated source filter excludes posts with no source | Proposed — P-2 (source); Watch (uploader) | Confirmed: a negated source filter drops posts with no source, which is stored as NULL; covered by P-2. A comment reports that a negated named-uploader filter (`-upload:name`) also hides anonymous posts. That is a separate defect: the filter negates an outer membership test on the nullable uploader column, which PR #627 does not change. Expected: every post not uploaded by that user, anonymous posts included. A negated empty filter (`-upload:`) deliberately selects posts that have an uploader. Evidence: server/szurubooru/search/configs/util.py:create_str_filter (lines 141-155) and create_subquery_filter (lines 209-226); post_search_config.py:_user_filter (lines 84-98); server/szurubooru/func/posts.py:update_post_source. |
+| [#619](https://github.com/rr-/szurubooru/issues/619) | Negated source filter excludes posts with no source | Fix in fork — T-011 (source); Watch (uploader) | Confirmed: a negated source filter drops posts with no source, which is stored as NULL; fixed by T-011. A comment reports that a negated named-uploader filter (`-upload:name`) also hides anonymous posts. That is a separate defect: the filter negates an outer membership test on the nullable uploader column, which PR #627 does not change. Expected: every post not uploaded by that user, anonymous posts included. A negated empty filter (`-upload:`) deliberately selects posts that have an uploader. Evidence: server/szurubooru/search/configs/util.py:create_str_filter (lines 141-155) and create_subquery_filter (lines 209-226); post_search_config.py:_user_filter (lines 84-98); server/szurubooru/func/posts.py:update_post_source. |
 | [#620](https://github.com/rr-/szurubooru/issues/620) | "Wrong ownership" / "config.yaml should be a file not a directory" when "docker-compose up" inside a veracrypt container under windows 10 | Support | A data-directory permission failure on the reporter's Windows host with a VeraCrypt volume. A host filesystem problem, not a defect in szurubooru code. Evidence: Issue log (data directory has wrong ownership; chmod not permitted). |
 | [#621](https://github.com/rr-/szurubooru/issues/621) | Add SourceNAO to image reverse-search | Feature | Requests a SauceNAO reverse-search link. The baseline links IQDB, Danbooru (by MD5) and Google Lens. A URL-based service can fetch the media only if the media route is reachable without signing in (configuration checks), and the link sends the media URL to another third party. Evidence: client/html/post_readonly_sidebar.tpl:57-62. |
 | [#622](https://github.com/rr-/szurubooru/issues/622) | Backend using deprecated .dockerenv-file to test if run in container | Fixed at baseline | `_running_inside_container` also accepts the `container` variable that podman sets (`server/szurubooru/config.py`). |
@@ -415,7 +418,7 @@ baseline head.
 | [PR #610](https://github.com/rr-/szurubooru/pull/610) | build(deps-dev): bump browserify-sign from 4.0.4 to 4.2.2 in /client | Not applicable | Dependabot bump of browserify-sign 4.0.4 to 4.2.2 (signature check fix), a build-time dependency of the client. The emitted bundles contain none of its code: neither app.min.js nor vendor.min.js, in a client image built from the baseline, contains any of its identifying strings, while control strings were found. Lockfile only; mergeable. Evidence: client/build.js:172-213 (bundle entry points); client/package-lock.json:1416 (browserify-sign via crypto-browserify); search of the built app.min.js and vendor.min.js, 2026-12-09. |
 | [PR #613](https://github.com/rr-/szurubooru/pull/613) | Add tag blocklist for registered and anonymous users | Feature | Per-user tag blocklist hiding posts from search, with configurable defaults including for anonymous users. Needs a new table migration; conflicts; 446+/11-; testers report a privilege bug. Evidence: PR migration 9ba5e3a6ee7c (down_revision adcd63ff76a2, would branch from baseline head 5b5c940b4e78); PR comments report users:edit:self:blocklist blocking avatar and email edits; upstream #317. |
 | [PR #614](https://github.com/rr-/szurubooru/pull/614) | Respect EXIF orientation | Watch | Baseline ignores EXIF orientation: canvas size comes from raw ffprobe stream dimensions and signatures skip transposition. Draft, conflicting PR swaps ffprobe for exiftool and lacks a migration. Evidence: server/szurubooru/func/images.py:Image.width/height lines 37-43 (ffprobe streams[0]); func/image_hash.py:_preprocess_image line 47 (no exif_transpose); PR draft, CONFLICTING, +155/-36. |
-| [PR #627](https://github.com/rr-/szurubooru/pull/627) | server: make negated string filters include null values | Proposed — P-2 | Negated string filters drop rows whose column is NULL, so `-source:x` hides every post without a source. Two-line mergeable PR makes the match NULL-safe; no migration. Evidence: server/szurubooru/search/configs/util.py:apply_str_criterion_to_column lines 127-131 and create_str_filter line 153 (~expr over NULL); func/posts.py:update_post_source line 442 stores empty source as NULL; upstream issues #619, #486. |
+| [PR #627](https://github.com/rr-/szurubooru/pull/627) | server: make negated string filters include null values | Fix in fork — T-011 | Negated string filters drop rows whose column is NULL, so `-source:x` hides every post without a source. Two-line mergeable PR makes the match NULL-safe; no migration. Evidence: server/szurubooru/search/configs/util.py:apply_str_criterion_to_column lines 127-131 and create_str_filter line 153 (~expr over NULL); func/posts.py:update_post_source line 442 stores empty source as NULL; upstream issues #619, #486. |
 | [PR #638](https://github.com/rr-/szurubooru/pull/638) | Adding option to disable the _get_disk_usage | Fixed at baseline | The slow info endpoint caused by a synchronous disk-usage walk is fixed: baseline computes disk usage in a background thread with a 48-hour cache. PR targets the old code. Evidence: server/szurubooru/api/info_api.py:_get_disk_usage lines 14-22 (background thread); upstream commit 50d200e2; PR CONFLICTING. |
 | [PR #643](https://github.com/rr-/szurubooru/pull/643) | Social embeds with oEmbed and Open Graph | Feature | Adds server-rendered oEmbed/Open Graph tags for post links. Previews need metadata readable without signing in, ruled out here (REQ-011, REQ-013); also relaxes the API Accept-header check. Evidence: PR diff: new server/szurubooru/api/embed_api.py, rest/app.py Accept handling and custom HTML responses, shared client volume in docker-compose.yml; MERGEABLE, +138/-1. |
 | [PR #644](https://github.com/rr-/szurubooru/pull/644) | Flash support in modern browsers | Feature | Adds Ruffle-based Flash playback and SWF thumbnails. Loads Ruffle from a third-party CDN on every page and compiles a nightly Rust toolchain in the server image. Evidence: PR diff: client/html/index.htm (unpkg.com script tag), server/Dockerfile (ruffle exporter build), func/images.py:swf_to_png; review CHANGES_REQUESTED; +51/-8. |

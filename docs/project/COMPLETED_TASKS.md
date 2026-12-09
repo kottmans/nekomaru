@@ -371,3 +371,69 @@ the reviewer ran the live smoke test in round 5 (15 of 15, post count unchanged)
 **Limits carried forward:** no live reload (OPS-001); the smoke test authenticates with
 HTTP Basic only and its URL check needs internet access; the command lock coordinates
 only this tool, not other podman users; podman removes volumes by name.
+
+---
+
+<a id="t-004"></a>
+
+## T-004 — Triage upstream issues and pull requests at the baseline
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Researcher
+**Phase:** 0
+**Relevant context:** DEC-004; `docs/UPSTREAM.md`
+**Risk:** Low — documentation; proposals only
+
+### Scope
+
+Read every open issue and pull request in `rr-/szurubooru` as of the baseline, check each
+claimed defect against `2c4686b8`, and record a disposition in the register. Propose tasks
+for entries that meet the task-creation threshold.
+
+### Acceptance criteria
+
+- Every open issue (149) and pull request (51) at the baseline has a register entry with
+  a disposition and, where it affects this deployment, a one-line reason.
+- Claims marked "fixed at baseline" or "not applicable" cite the evidence.
+- Proposed tasks are listed for the maintainer's decision; none is created without it.
+
+### Closure — 2026-12-09
+
+**Outcome:** All 149 open issues and 51 open pull requests at the baseline have a register
+entry in [UPSTREAM](../UPSTREAM.md#register), with a disposition and the evidence or reason
+for it. The triage produced three tasks (T-010 to T-012), seven
+[configuration checks](../UPSTREAM.md#configuration-checks) for the maintainer and a
+grouping of the 108 feature requests as candidates. It also corrected `SECURITY.md` and
+ARCHITECTURE §6: the URL-fetch weakness is described per route and privilege, with two
+places that keep fetched bytes unchecked (temporary uploads and custom thumbnails);
+password reset is three separate risks; and failed webhook calls log their URL.
+
+**Reviewed range:** `508e2a6e..95a58bab`. Independent review by Codex in fresh sessions,
+three rounds, recorded in [reviews/T-004.md](reviews/T-004.md):
+
+| Round | Head | Verdict |
+|---|---|---|
+| 1 | `c350f6a9` | Changes requested: F001 High, F002 to F005 Medium |
+| 2 | `b397e44b` | Changes requested: F001, F002, F004, F005 resolved; F003 open |
+| 3 | `2522f62b` | Blocked, needs a maintainer decision: F003 open (custom thumbnails) |
+
+The maintainer authorized round 3 under TESTING §7 as the last pass.
+
+**F003 disposition:** correction `95a58bab`, made after the final pass, records custom
+thumbnails as the second unchecked path and describes what each fetching handler does
+with fetched data. On 2026-12-09 the maintainer delegated pending decisions to the
+Planner's recommendation; under that delegation the correction was accepted without a
+further independent review. Confirming each handler's behavior by running it is routed to
+T-006, which exercises the download path in the development instance.
+
+**Tasks chosen:** P-1 became T-010, P-2 became T-011 and P-3 became T-012, chosen under the
+same delegation. This is the maintainer's choice that the Phase 0 exit criteria require.
+
+**Checks:** relative links, `git diff --check` and a private-data scan on every round. The
+reviewer matched all 200 IDs against GitHub's open items and reproduced the bundle search
+behind PR #610's disposition.
+
+**Limits carried forward:** the triage read code and did not run it; the configuration
+checks are unanswered; the access proxy's route coverage is unverified; each fetching
+handler's behavior is to be confirmed in T-006.

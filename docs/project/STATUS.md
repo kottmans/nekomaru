@@ -15,10 +15,7 @@
 
 ## In progress
 
-- [T-004](TASKS.md#t-004) — upstream triage, in review: all 149 open issues and 51 open
-  pull requests are in the [register](../UPSTREAM.md#register), with three proposed tasks
-  and seven configuration checks awaiting the maintainer. Round 1 requested changes
-  ([record](reviews/T-004.md)); the corrections await a focused re-review.
+Nothing in progress.
 
 ## Completed
 
@@ -29,13 +26,18 @@
   has existing lint findings (TESTING §9).
 - [T-003](COMPLETED_TASKS.md#t-003) — isolated development instance (`dev/nekomaru-dev`),
   approved after five review rounds ([record](reviews/T-003.md)).
+- [T-004](COMPLETED_TASKS.md#t-004) — all 149 open upstream issues and 51 pull requests in
+  the [register](../UPSTREAM.md#register); three tasks chosen (T-010 to T-012); seven
+  [configuration checks](../UPSTREAM.md#configuration-checks) for the maintainer. Three
+  review rounds ([record](reviews/T-004.md)); the last finding's correction was accepted
+  under the maintainer's delegation.
 
 ## Next
 
-1. Review of T-004; the maintainer's decisions on proposals P-1 to P-3 and the
-   [configuration checks](../UPSTREAM.md#configuration-checks).
-2. T-005 CI replacement.
-3. Phase 1 (NEKO-002) starts with T-006.
+1. T-005 CI replacement, the last task of Phase 0.
+2. Phase 1 (NEKO-002) starts with T-006; T-010 and T-011 are carried in from the triage.
+3. The configuration checks: production facts the maintainer supplies, needed before the
+   first deployment.
 
 ## Current risks
 
@@ -51,6 +53,6 @@
   [configuration checks](../UPSTREAM.md#configuration-checks).
 - **Automatic migrations** at container start make any schema change a production change
   on deploy.
-- **PostgreSQL 11** in production is past end of life (upgrade proposed as
-  [P-3](../UPSTREAM.md#proposed-tasks)).
+- **PostgreSQL 11** in production is past end of life (upgrade planned as
+  [T-012](TASKS.md#t-012)).
 - **Upstream workflows publish images** if Actions were enabled before T-005.
