@@ -6,7 +6,7 @@ day-to-day commands.
 **Last updated:** 2026-12-09
 **Last verified:** 2026-12-09 on Fedora with rootless podman 5.8.9: `reset --yes`, `init`,
 `up`, `seed` and `smoke` from empty volumes, smoke test 15 of 15 passing, `down` and `up`
-keeping data, plus the safety checks recorded in [T-003](project/TASKS.md#t-003).
+keeping data, plus the safety checks recorded in [T-003](project/COMPLETED_TASKS.md#t-003).
 **Update when:** Prerequisites, commands or the development instance change.
 
 Required checks and review policy are in [TESTING](project/TESTING.md); this file only

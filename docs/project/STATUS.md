@@ -15,9 +15,7 @@
 
 ## In progress
 
-- [T-003](TASKS.md#t-003) — isolated development instance. Review round 4 left only F006
-  ([record](reviews/T-003.md)); its correction awaits the final pass the maintainer
-  authorized.
+Nothing in progress.
 
 ## Completed
 
@@ -26,11 +24,12 @@
 - [T-002](COMPLETED_TASKS.md#t-002) — baseline recorded: server suite passes (1257 passed),
   both images build; upstream's lint configuration does not run as written and its tree
   has existing lint findings (TESTING §9).
+- [T-003](COMPLETED_TASKS.md#t-003) — isolated development instance (`dev/nekomaru-dev`),
+  approved after five review rounds ([record](reviews/T-003.md)).
 
 ## Next
 
-1. Final review pass of T-003 (F006).
-   OPS-001 (release images, podman directly) was accepted by the maintainer.
+1. Push the reviewed commits once the maintainer approves.
 2. T-004 upstream triage and T-005 CI replacement.
 3. Phase 1 (NEKO-002) starts with T-006.
 
