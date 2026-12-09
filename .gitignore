@@ -20,3 +20,6 @@ handoffs/
 
 # Nekomaru: personal tool configuration
 .claude/settings.local.json
+
+# Nekomaru: generated secrets and credentials of the development instance
+/dev/local/

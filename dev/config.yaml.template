@@ -1,0 +1,34 @@
+# Server configuration template for the isolated development instance.
+# `dev/nekomaru-dev init` writes dev/local/config.yaml from it with a generated secret.
+# Values not set here come from server/config.yaml.dist.
+
+name: Nekomaru (development)
+domain: http://127.0.0.1:__PORT__
+secret: __SECRET__
+
+# The production privilege policy, as stated in the project brief: no self-registration,
+# and nothing listed or viewed without a regular account.
+privileges:
+    'users:create:self':     nobody
+    'users:create:any':      administrator
+
+    'posts:list':            regular
+    'posts:view':            regular
+    'posts:view:featured':   regular
+
+    'tags:list':             regular
+    'tags:view':             regular
+    'tag_categories:list':   regular
+    'tag_categories:view':   regular
+
+    'pools:list':            regular
+    'pools:view':            regular
+    'pool_categories:list':  regular
+    'pool_categories:view':  regular
+
+    'comments:create':       regular
+    'comments:list':         regular
+    'comments:view':         regular
+
+    'users:list':            regular
+    'users:view':            regular

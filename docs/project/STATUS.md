@@ -15,7 +15,8 @@
 
 ## In progress
 
-Nothing; [T-003](TASKS.md#t-003) is next.
+- [T-003](TASKS.md#t-003) — isolated development instance; implemented and smoke-tested,
+  awaiting independent review.
 
 ## Completed
 
@@ -27,7 +28,7 @@ Nothing; [T-003](TASKS.md#t-003) is next.
 
 ## Next
 
-1. T-003 isolated development instance, then its review.
+1. Independent review of T-003; maintainer decision on OPS-001.
 2. T-004 upstream triage and T-005 CI replacement.
 3. Phase 1 (NEKO-002) starts with T-006.
 

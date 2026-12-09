@@ -27,6 +27,7 @@ Current navigation, maintained by the Planner.
 | [DEC-002](#dec-002) | Baseline is the production revision `2c4686b8` | Accepted | — |
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
+| [OPS-001](#ops-001) | Development instance runs locally built release images | Proposed | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -253,3 +254,44 @@ is never rebased.
 
 - Each sync checks for new migrations and tests them against a database copy (REQ-003).
 - Generic fixes can be offered upstream from branches of `upstream/master`.
+
+---
+
+<a id="ops-001"></a>
+
+## OPS-001 — Development instance runs locally built release images
+
+**Status:** Proposed · **Date:** 2026-12-09
+
+The Planner's choice while implementing T-003; the maintainer has not yet accepted it.
+
+### Context
+
+T-003 needs an isolated instance on the development workstation, which runs rootless
+podman with SELinux enforcing. Upstream's `docker-compose.dev.yml` builds `development`
+images and bind-mounts `server/` and `client/` for live reload.
+
+### Decision
+
+`dev/compose.yml` builds the `release` images from the checkout and runs them with
+PostgreSQL 11 and named volumes, port bound to `127.0.0.1`. Code changes are picked up by
+rebuilding (`dev/nekomaru-dev up`). Upstream's compose files stay unchanged and unused.
+
+### Rationale
+
+The bind-mount setup needs relabelled source directories under SELinux, user-namespace
+mapping so the server's unprivileged user can use the mounted tree, and a host copy of the
+client's `node_modules`, which the mount otherwise hides. Release images need none of
+that, test what production runs, and rebuild in seconds for server changes.
+
+### Alternatives considered
+
+- Override upstream's development compose with SELinux labels and `keep-id` mapping:
+  more moving parts and a less production-like result.
+- Hand-written `podman` commands without compose: no declared dependencies or health
+  ordering.
+
+### Consequences
+
+- No live reload; client changes need a rebuild of under a minute.
+- The tool works around two rootless-podman behaviors (DEVELOPMENT, Known problems).

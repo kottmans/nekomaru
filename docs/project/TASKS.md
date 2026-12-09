@@ -17,23 +17,29 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-003 — Isolated development instance
 
-**Status:** Ready — `podman-compose` is installed on the development workstation
+**Status:** In Review
 **Owner:** Implementer
 **Phase:** 0
 **Depends on:** T-002
 **Relevant context:** REQ-010, REQ-011; ARCHITECTURE §3, §8; AGENTS §7 (Production
-instance)
+instance); OPS-001
+**Review base:** `main@ac1df3f2`
 **Risk:** Medium — must not be reachable from the network or touch production data
 **Required checks:** instance smoke test; `ss -tlnp` shows only loopback bindings
 
 ### Scope
 
-A compose override on top of upstream's unchanged `docker-compose.dev.yml` for rootless
-podman on Fedora with SELinux enforcing: loopback-only ports, volume labels, PostgreSQL 11
-to match production, named volumes, a generated secret, and a development `config.yaml`
-template carrying the production privilege policy as stated in the project brief (not
-copied from production). A seed script creates an administrator and a regular user and
-uploads synthetic images. `docs/DEVELOPMENT.md` documents setup and teardown.
+A development instance for rootless podman on Fedora with SELinux enforcing:
+loopback-only port, PostgreSQL 11 to match production, named volumes, a generated secret,
+and a development `config.yaml` template carrying the production privilege policy as
+stated in the project brief (not copied from production). A seed command creates an
+administrator and a regular user and uploads synthetic images; a smoke command checks the
+instance. `docs/DEVELOPMENT.md` documents setup and teardown.
+
+**Scope change, 2026-12-09:** the first definition called for an override of upstream's
+`docker-compose.dev.yml`. The implementation uses its own `dev/compose.yml` with locally
+built release images instead, for the reasons in OPS-001 (proposed); upstream's compose
+files are unchanged.
 
 ### Acceptance criteria
 
@@ -49,6 +55,16 @@ uploads synthetic images. `docs/DEVELOPMENT.md` documents setup and teardown.
 ### Out of scope
 
 Production data; upstream compose files themselves.
+
+### Implementation evidence (implementer, 2026-12-09)
+
+Files: `dev/compose.yml`, `dev/config.yaml.template`, `dev/nekomaru-dev`, `.gitignore`
+(`/dev/local/`), `docs/DEVELOPMENT.md`. From empty volumes, `init`, `up`, `seed` and
+`smoke` succeeded; `smoke` passed 15 of 15 checks twice in a row, including signed-out
+refusal for posts, tags, pools, comments and users, and the port listening only on
+`127.0.0.1:8180`. `reset` refuses without `--yes`. `dev/nekomaru-dev` passes black, isort
+and flake8 at 79 columns. Problems found and handled while building it are listed in
+DEVELOPMENT, Known problems. Awaiting independent review.
 
 ---
 

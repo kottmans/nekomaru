@@ -17,6 +17,7 @@ or closed.
 | A migration | Server suite plus an upgrade of a database at the previous head; before deployment, an upgrade of a restored copy of the production database (Phase 5). |
 | Client code, templates or styles | Client image build (§2) and the browser checks in §5 for the affected views. |
 | Dockerfiles, compose files, CI | The affected image builds; for CI, a workflow run on the fork. |
+| Development instance tooling (`dev/`) | `dev/nekomaru-dev reset --yes`, then `init`, `up`, `seed` and `smoke` all succeed; `dev/nekomaru-dev` passes black, isort and flake8 at 79 columns. |
 | Anything heading for a released image | Full server suite, both image builds and the release gate (§6). |
 
 Report what actually ran, its result and its limits. A check that could not run is
@@ -38,6 +39,11 @@ podman run --rm localhost/nekomaru-server-test --color=no \
 # Release images
 podman build --target release -t localhost/nekomaru-server ./server
 podman build -t localhost/nekomaru-client ./client
+```
+
+```bash
+# Development instance smoke test (see DEVELOPMENT)
+dev/nekomaru-dev up && dev/nekomaru-dev seed && dev/nekomaru-dev smoke
 ```
 
 `TEST_NET=1` enables upstream's live-internet tests of the URL downloader
@@ -194,3 +200,5 @@ contain captured evidence.
   toolchain (1 low, 15 moderate, 19 high, 32 critical); they are build-time dependencies,
   not code served to browsers.
 - No CI runs on the fork until T-005.
+- The smoke test's URL upload fetches a small file from GitHub, so it needs internet
+  access and fails if that host is unreachable.

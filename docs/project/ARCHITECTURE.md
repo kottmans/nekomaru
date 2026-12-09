@@ -148,7 +148,7 @@ featured post from `GET /info`.
 
 | Environment | Description |
 |---|---|
-| Local development | An isolated instance on the development workstation with its own database and media volume, run with rootless podman. Defined by `T-003`. |
+| Local development | An isolated instance on the development workstation: release images built from the checkout, PostgreSQL 11, its own named volumes, port bound to `127.0.0.1` (`dev/compose.yml`, `dev/nekomaru-dev`; [DEVELOPMENT](../DEVELOPMENT.md); OPS-001). |
 | Production | One self-hosted instance running upstream's published `latest` images built from the baseline commit. Changing it is a maintainer action (AGENTS §7). |
 
 Upstream CI (`.github/workflows/`) runs the server test suite and publishes images to

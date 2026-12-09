@@ -23,8 +23,8 @@ Planned, not implemented:
 ## Running it
 
 Nekomaru publishes no images yet. Its code is upstream's at the baseline, so upstream's
-[installation guide](doc/INSTALL.md) applies. Development setup will be documented in
-`docs/DEVELOPMENT.md` (task T-003).
+[installation guide](doc/INSTALL.md) applies. To run an isolated development instance
+from a checkout, see [DEVELOPMENT](docs/DEVELOPMENT.md).
 
 ## Repository layout
 
@@ -33,12 +33,14 @@ Nekomaru publishes no images yet. Its code is upstream's at the baseline, so ups
 | `server/` | Python API server (waitress, SQLAlchemy, Alembic) |
 | `client/` | Browser client, built with browserify and served by nginx |
 | `doc/` | Upstream documentation: [installation](doc/INSTALL.md), [REST API](doc/API.md) |
+| `dev/` | Isolated development instance ([DEVELOPMENT](docs/DEVELOPMENT.md)) |
 | `docs/` | Nekomaru documentation |
 
 ## Documentation
 
 | Question | Where |
 |---|---|
+| How do I run and change it locally? | [Development](docs/DEVELOPMENT.md) |
 | What must it do? | [Requirements](docs/project/REQUIREMENTS.md) |
 | How is it built? | [Architecture](docs/project/ARCHITECTURE.md) |
 | Why was it built this way? | [Decisions](docs/project/DECISIONS.md) |

@@ -1,0 +1,68 @@
+# Isolated development instance of Nekomaru. See docs/DEVELOPMENT.md.
+#
+# Runs release images built from this checkout, PostgreSQL 11 to match production, and its
+# own named volumes. The web port is bound to the loopback address only. Secrets and
+# credentials are generated into dev/local/ by `dev/nekomaru-dev init` and never committed.
+name: nekomaru-dev
+
+services:
+  sql:
+    image: docker.io/library/postgres:11-alpine
+    env_file: local/db.env
+    volumes:
+      - sql:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ../server
+      target: release
+    image: localhost/nekomaru-server:dev
+    # The server runs migrations at start and exits if the database is not ready, so it
+    # waits for the database's health check.
+    depends_on:
+      sql:
+        condition: service_healthy
+    env_file: local/db.env
+    environment:
+      POSTGRES_HOST: sql
+      THREADS: "4"
+    volumes:
+      # Owned by the server's unprivileged user; `dev/nekomaru-dev up` sets this, because
+      # podman-compose drops the :U volume option.
+      - data:/data
+      - ./local/config.yaml:/opt/app/config.yaml:ro,z
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:6666/info', headers={'Accept': 'application/json'}), timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    restart: on-failure
+
+  client:
+    build:
+      context: ../client
+    image: localhost/nekomaru-client:dev
+    # nginx resolves the server's address once at start, so the client starts only after
+    # the server is healthy. If the server container is recreated or restarted later,
+    # restart the client too (docs/DEVELOPMENT.md).
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      BACKEND_HOST: server
+      BASE_URL: /
+    volumes:
+      - data:/data:ro
+    ports:
+      - "127.0.0.1:${NEKOMARU_DEV_PORT:-8180}:80"
+    restart: unless-stopped
+
+volumes:
+  data:
+  sql:
