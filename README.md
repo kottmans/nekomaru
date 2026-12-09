@@ -1,50 +1,58 @@
-# szurubooru
+# Nekomaru
 
-Szurubooru is an image board engine inspired by services such as Danbooru,
-Gelbooru and Moebooru dedicated for small and medium communities. Its name [has
-its roots in Polish language and has onomatopeic meaning of scraping or
-scrubbing](https://sjp.pwn.pl/sjp/;2527372). It is pronounced as *shoorubooru*.
+Nekomaru is a self-hosted image board for a small private collection, built on
+[szurubooru](https://github.com/rr-/szurubooru). It keeps everything szurubooru does
+(tagging, search, pools, duplicate detection, comments, a privilege system and a JSON REST
+API) and adds the features its own instance needs.
 
-## Features
+## Status
 
-- Post content: images (JPG, PNG, GIF, animated GIF), videos (MP4, WEBM), Flash animations
-- Ability to retrieve web video content using [yt-dlp](https://github.com/yt-dlp/yt-dlp)
-- Post comments
-- Post notes / annotations, including arbitrary polygons
-- Rich JSON REST API ([see documentation](doc/API.md))
-- Token based authentication for clients
-- Rich search system
-- Rich privilege system
-- Autocomplete in search and while editing tags
-- Tag categories
-- Tag suggestions
-- Tag implications (adding a tag automatically adds another)
-- Tag aliases
-- Pools and pool categories
-- Duplicate detection
-- Post rating and favoriting; comment rating
-- Polished UI
-- Browser configurable endless paging
-- Browser configurable backdrop grid for transparent images
+**Early setup. Nekomaru currently behaves exactly like upstream szurubooru** at commit
+`2c4686b8`; the work so far is documentation, a recorded baseline and development tooling.
+Current state and active work: [STATUS](docs/project/STATUS.md).
 
-## Installation
+Planned, not implemented:
 
-It is recommended that you use Docker for deployment.
-[See installation instructions.](doc/INSTALL.md)
+- **URL import from Danbooru.** Pasting a Danbooru post URL on the upload page fails
+  upstream because the page is behind anti-bot protection. Nekomaru will resolve such URLs
+  through Danbooru's official API and protect every server-side download against reaching
+  internal network resources (upstream issue
+  [#792](https://github.com/rr-/szurubooru/issues/792)).
+- **Its own homepage and visual identity**, within the existing client architecture.
 
-More installation resources, as well as related projects can be found on the
-[GitHub project Wiki](https://github.com/rr-/szurubooru/wiki)
+## Running it
 
-## Screenshots
+Nekomaru publishes no images yet. Its code is upstream's at the baseline, so upstream's
+[installation guide](doc/INSTALL.md) applies. Development setup will be documented in
+`docs/DEVELOPMENT.md` (task T-003).
 
-Post list:
+## Repository layout
 
-![20160908_180032_fsk](https://cloud.githubusercontent.com/assets/1045476/18356730/3f1123d6-75ee-11e6-85dd-88a7615243a0.png)
+| Path | Contents |
+|---|---|
+| `server/` | Python API server (waitress, SQLAlchemy, Alembic) |
+| `client/` | Browser client, built with browserify and served by nginx |
+| `doc/` | Upstream documentation: [installation](doc/INSTALL.md), [REST API](doc/API.md) |
+| `docs/` | Nekomaru documentation |
 
-Post view:
+## Documentation
 
-![20160908_180429_lmp](https://cloud.githubusercontent.com/assets/1045476/18356731/3f1566ee-75ee-11e6-9594-e86ca7347b0f.png)
+| Question | Where |
+|---|---|
+| What must it do? | [Requirements](docs/project/REQUIREMENTS.md) |
+| How is it built? | [Architecture](docs/project/ARCHITECTURE.md) |
+| Why was it built this way? | [Decisions](docs/project/DECISIONS.md) |
+| What is underway? | [Status](docs/project/STATUS.md), [tasks](docs/project/TASKS.md), [plan](docs/project/IMPLEMENTATION_PLAN.md) |
+| How is it tested and reviewed? | [Testing](docs/project/TESTING.md) |
+| How does it relate to upstream? | [Upstream](docs/UPSTREAM.md) |
+| How do I report a vulnerability? | [Security](SECURITY.md) |
 
-## License
+The companion browser extension is
+[nekomaru-importer](https://github.com/kottmans/nekomaru-importer).
 
-[GPLv3](LICENSE.md).
+## License and credits
+
+Nekomaru is a modified version of szurubooru, © the szurubooru contributors, and is
+distributed under the [GNU General Public License v3](LICENSE.md). Modifications by Sean
+Kottman began on 2026-12-09; the commit history and [docs/UPSTREAM.md](docs/UPSTREAM.md)
+identify every change relative to upstream.

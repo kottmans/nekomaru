@@ -1,0 +1,141 @@
+# REQUIREMENTS.md — Nekomaru
+
+**Purpose:** What the product must do, for whom, and within which constraints.
+**Owner:** Planner · **Maintainer:** Sean Kottman
+**Last updated:** 2026-12-09
+**Update when:** Scope, a requirement, an acceptance criterion or a constraint changes.
+
+How the system meets these requirements is in [ARCHITECTURE](ARCHITECTURE.md); why a
+direction was chosen is in [DECISIONS](DECISIONS.md).
+
+<a id="req-provenance"></a>
+
+**Provenance.** Each requirement names its source. **Brief** means the maintainer's
+project brief of 2026-12-09. **Planner** means an elaboration proposed while writing this
+file that the maintainer has not yet accepted one by one; it is the working definition
+until then.
+
+<a id="req-product"></a>
+
+## 1. Product
+
+Nekomaru is a self-hosted image board, based on szurubooru, for one small private
+collection (about 15,000 posts at the baseline) shared between the maintainer and a few
+invited users. It should feel like a polished application with its own identity rather
+than an unmodified szurubooru installation, while keeping everything szurubooru already
+does.
+
+**Users.**
+
+| User | Description |
+|---|---|
+| Maintainer | Administrator. Uploads, curates, manages users and deploys. |
+| Invited user | A known person with an account of `regular` rank. Browses, searches, uploads and comments. |
+| Anonymous visitor | Not a supported audience. Sees nothing beyond what the deployment's privilege configuration allows. |
+
+<a id="req-baseline"></a>
+
+## 2. Preserved behavior
+
+| ID | Requirement | Source |
+|---|---|---|
+| REQ-001 | Existing szurubooru functionality keeps working: search, tag management, pools, post browsing, uploads, user accounts, content preferences, administration, permissions and the REST API. | Brief |
+| REQ-002 | The REST API stays compatible with upstream clients, including the companion extension. New behavior is additive. | Brief |
+| REQ-003 | An existing production database at the baseline migration upgrades without data loss. Any schema change ships as an Alembic migration that has been tested against a copy of a production-sized database before deployment. | Brief |
+| REQ-004 | Customizations survive container recreation and image updates; they are built into images, not edited into running containers. | Brief |
+
+<a id="req-access"></a>
+
+## 3. Access and privacy
+
+| ID | Requirement | Source |
+|---|---|---|
+| REQ-010 | Features work with self-registration disabled and anonymous access to posts, tags, pools, comments and users restricted by privilege configuration. | Brief |
+| REQ-011 | No feature requires an anonymous API bypass, a public media endpoint, a privilege downgrade or an exclusion from an authenticating access proxy in front of the instance. | Brief |
+| REQ-012 | Content shown by any new view respects the viewer's privileges and their content-safety preferences, enforced by the server. | Brief |
+| REQ-013 | Nothing private is exposed to a visitor who is not signed in, beyond what upstream szurubooru already exposes with the same configuration. | Brief |
+
+<a id="req-url-import"></a>
+
+## 4. URL import — workstream NEKO-002
+
+Submitting a Danbooru post page (for example `https://danbooru.donmai.us/posts/<id>?q=…`)
+on the upload page currently fails with "Could not extract content location from URL."
+
+| ID | Requirement | Source |
+|---|---|---|
+| REQ-020 | A supported Danbooru post URL resolves to the post's original media through Danbooru's official JSON API, and that media is imported through the existing upload pipeline. | Brief |
+| REQ-021 | Only exact Danbooru host names are recognized. The numeric post ID is extracted and validated; query parameters such as search terms are ignored. | Brief |
+| REQ-022 | Direct media URLs and sources supported by yt-dlp keep their current behavior. | Brief |
+| REQ-023 | Duplicate detection behaves exactly as for any other upload. | Brief |
+| REQ-024 | API failures, deleted or restricted posts and posts without an accessible original file produce a specific, meaningful error. The feature is not reported as working until a full end-to-end import has been verified. | Brief |
+| REQ-025 | Danbooru's rate limits, authentication requirements and access restrictions are respected; anti-bot protections are never circumvented. | Brief |
+| REQ-026 | URL import cannot be used to reach internal resources. The scheme is restricted to HTTP(S); loopback, private, link-local, multicast and cloud-metadata destinations are refused for IPv4 and IPv6, including after DNS resolution and on every redirect; credentials embedded in URLs are refused; subprocess arguments cannot be interpreted as options; requests have time and size limits. | Brief |
+| REQ-027 | A URL or media location returned by a remote service is validated with the same rules as one typed by a user. | Brief |
+| REQ-028 | Logs and error messages never contain credentials or tokens. | Brief |
+
+**Future scope (not committed).** Optional import of Danbooru metadata (tags by
+category, rating, source attribution) through an explicit, documented mapping that the
+user can review and that never overwrites local metadata unexpectedly; further sources
+such as Gelbooru or Pixiv; an evaluation of gallery-dl against dedicated API integrations.
+Source: Brief.
+
+<a id="req-homepage"></a>
+
+## 5. Homepage and visual identity — workstream NEKO-001
+
+| ID | Requirement | Source |
+|---|---|---|
+| REQ-040 | The homepage has a distinct, cohesive Nekomaru identity, including a custom logo and favicon. | Brief |
+| REQ-041 | Design concepts are presented to and approved by the maintainer before a final visual identity is implemented. | Brief |
+| REQ-042 | The homepage offers prominent search, featured artwork, recently uploaded images, collection statistics obtained from the server, and quick navigation to the main areas. | Brief |
+| REQ-043 | The homepage works on desktop and mobile widths, and both light and dark themes remain usable. | Brief |
+| REQ-044 | Existing search and navigation keep working. | Brief |
+| REQ-045 | The redesign uses the existing client architecture; no new frontend framework is introduced for it. | Brief |
+
+Detailed browser-visible behavior will be specified in `docs/WEB_SPEC.md` once concepts
+are approved. **Potential additions (not committed):** random image shortcut, popular
+tags, featured pools, favorites, recently updated collections, personalized discovery,
+configurable sections. Source: Brief.
+
+<a id="req-nfr"></a>
+
+## 6. Non-functional requirements
+
+| ID | Requirement | Source |
+|---|---|---|
+| NFR-001 | Changes are minimal and maintainable and follow upstream conventions, so that upstream fixes can still be merged. | Brief |
+| NFR-002 | No new dependency without a stated reason. | Brief |
+| NFR-003 | Behavior changes carry automated tests covering success, failure, malformed input and, where relevant, security cases. | Brief |
+| NFR-004 | Released images are versioned and reproducible; production does not depend only on a mutable `latest` tag. | Brief |
+| NFR-005 | Every release has a tested upgrade and rollback procedure, including database backup. | Brief |
+
+<a id="req-environments"></a>
+
+## 7. Supported environments
+
+- **Server and client:** Linux containers built from this repository's Dockerfiles, with
+  PostgreSQL. Production currently runs PostgreSQL 11; compatibility with it is required
+  until a database upgrade is decided. Source: Brief.
+- **Browsers:** current Firefox is the primary browser. Other current desktop and mobile
+  browsers that upstream szurubooru supports should keep working. Source: Planner.
+
+<a id="req-exclusions"></a>
+
+## 8. Out of scope
+
+- Changes to the production host, its containers, database, network or access proxy
+  during development. Source: Brief.
+- Weakening any access control (REQ-011). Source: Brief.
+- A new frontend framework (REQ-045). Source: Brief.
+- Extension behavior, which belongs to nekomaru-importer. Source: Planner.
+
+<a id="req-open"></a>
+
+## 9. Open questions
+
+- Which ranks may use URL import with the Danbooru resolver. Upstream lets any user with
+  `uploads:create` download from a URL; yt-dlp is limited to `uploads:use_downloader`.
+- Whether to pursue the upstream weakness in media file naming (`SECURITY.md`, upstream
+  PR #580) and when.
+- Image registry and version scheme for released images (Phase 5).

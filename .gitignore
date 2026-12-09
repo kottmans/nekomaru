@@ -13,3 +13,10 @@ server/**/lib/
 server/**/bin/
 server/**/pyvenv.cfg
 __pycache__/
+
+# Nekomaru: handoffs and review requests are messages, not records (AGENTS.md §6)
+handoffs/
+*.handoff.md
+
+# Nekomaru: personal tool configuration
+.claude/settings.local.json

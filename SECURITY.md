@@ -1,0 +1,66 @@
+# Security policy — Nekomaru
+
+**Purpose:** Vulnerability reporting, security expectations and known weaknesses.
+**Owner:** Planner · **Maintainer:** Sean Kottman
+**Last updated:** 2026-12-09
+**Update when:** A weakness is found or fixed, a reporting route changes, or a release
+changes the supported versions.
+
+## Supported versions
+
+Nekomaru has no release yet. Only `main` is maintained. Until Nekomaru publishes images,
+deployments run upstream szurubooru, and upstream's security status applies.
+
+## Reporting a vulnerability
+
+Please do not open a public issue or pull request. Report privately through GitHub's
+**Security → Report a vulnerability** form on this repository. Include the affected
+commit, steps to reproduce and the impact you observed.
+
+A weakness that also exists in upstream szurubooru affects other instances. Upstream has
+no private reporting channel; tell us in the report whether you have contacted upstream,
+so disclosure can be coordinated.
+
+## Security model
+
+Nekomaru is built for a private instance with a small number of known accounts, reached
+through an authenticating access proxy. The code must still be safe without that proxy:
+accounts are trusted with content, not with the server's network position or files.
+
+- Authorization is enforced by the server on every endpoint
+  ([ARCHITECTURE §4](docs/project/ARCHITECTURE.md#arch-trust)). The client is never an
+  enforcement point.
+- No feature may add an anonymous bypass, a public data endpoint or a proxy exclusion
+  (`docs/project/REQUIREMENTS.md` REQ-011).
+- Any URL the server fetches, whether typed by a user or returned by another service, is
+  validated before connecting (REQ-026, REQ-027).
+
+## Known weaknesses at the baseline
+
+These exist in upstream szurubooru at `2c4686b8` and therefore in the current production
+deployment.
+
+| Weakness | Impact | Status |
+|---|---|---|
+| Server-side request forgery through `contentUrl` and other `…Url` upload parameters ([upstream #792](https://github.com/rr-/szurubooru/issues/792)) | Any account that can upload can make the server request arbitrary URLs: loopback and private-network addresses, cloud metadata, any scheme `urllib` supports (including `file:`), with redirects followed. Differing errors allow probing the internal network. | NEKO-002 (T-008) |
+| No time limit on URL downloads or on the yt-dlp subprocess | A slow or endless response ties up a server worker. | NEKO-002 (T-008) |
+| URL passed to yt-dlp without a `--` separator | A value beginning with `-` is read as a yt-dlp option. | NEKO-002 (T-008) |
+| Media files are served without authentication; their names derive from the server secret ([upstream PR #580](https://github.com/rr-/szurubooru/pull/580)) | Anyone who can reach `/data/` and knows a file name can fetch it. Every image URL reveals an HMAC of a known value under the secret, so a weak secret can be recovered offline; the secret then yields every media URL and removes its protection of password hashes. | Open; depends on secret strength. Changing the secret renames every media file and invalidates every password, so it needs a planned migration. |
+| `GET /info` needs no authentication | Exposes post count, disk usage, instance name and the privilege map; the featured post only with `posts:view:featured`. | Accepted upstream behavior; must not grow (REQ-013). |
+| Password reset issues new passwords from a non-cryptographic generator | Generated passwords are weaker than they look. Reset requires e-mail delivery to be configured. | To triage (T-004). |
+
+## Secrets and private data
+
+- The server `secret` must be long and randomly generated. It is never committed, logged
+  or shared.
+- `config.yaml`, `.env` files, database dumps, media and tokens are never committed
+  (`.gitignore` covers `config.yaml` and `.env`).
+- Documentation and tests use placeholders and synthetic data; no production host name,
+  domain, address, path, account name or e-mail appears in the repository.
+- Logs and error messages must not contain passwords, tokens or credentials embedded in
+  URLs.
+
+## Dependencies
+
+Released images pin their dependencies, including yt-dlp, which upstream installs unpinned.
+Updates are deliberate changes with a stated reason and the full test suite.
