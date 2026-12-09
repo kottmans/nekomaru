@@ -46,6 +46,7 @@ heading instead of reading every document. Expand when the task or the evidence 
 | Upstream baseline, sync procedure, upstream issue register | `docs/UPSTREAM.md` |
 | Security policy and known weaknesses | `SECURITY.md` |
 | Setup and commands | `docs/DEVELOPMENT.md` |
+| Procedures for operating an instance | `docs/OPERATIONS.md` |
 | Browser-visible behavior of new pages | `docs/WEB_SPEC.md` (created when NEKO-001 design work starts) |
 | HTTP API contract | `doc/API.md` (upstream-owned) and the server routes themselves |
 | Database schema | The Alembic migrations in `server/szurubooru/migrations/` |
@@ -74,7 +75,7 @@ Integrator are not defined until there is a release process or parallel work.
 
 | Role | May update | Must not update without explicit instruction |
 |---|---|---|
-| Planner | `AGENTS.md`, `SECURITY.md`, `docs/UPSTREAM.md`, `docs/WEB_SPEC.md`, and in `docs/project/`: REQUIREMENTS, ARCHITECTURE, DECISIONS, IMPLEMENTATION_PLAN, TASKS, COMPLETED_TASKS, STATUS | Source, tests, dependency manifests, build and CI configuration |
+| Planner | `AGENTS.md`, `SECURITY.md`, `docs/UPSTREAM.md`, `docs/OPERATIONS.md`, `docs/WEB_SPEC.md`, and in `docs/project/`: REQUIREMENTS, ARCHITECTURE, DECISIONS, IMPLEMENTATION_PLAN, TASKS, COMPLETED_TASKS, STATUS | Source, tests, dependency manifests, build and CI configuration |
 | Researcher | `docs/UPSTREAM.md` (the issue register); its own task's entry in TASKS, COMPLETED_TASKS and STATUS | Source; REQUIREMENTS, ARCHITECTURE, DECISIONS |
 | Implementer | Source, tests, scripts, migrations, dependency manifests, build, compose and CI configuration, TASKS, COMPLETED_TASKS, STATUS; TESTING and DEVELOPMENT for the checks, commands and prerequisites the change introduces | REQUIREMENTS, ARCHITECTURE, DECISIONS, IMPLEMENTATION_PLAN |
 | Reviewer | The assigned review record and its index link, `docs/project/TESTING.md`, test files, TASKS (approved follow-ups only) | Reviewed source, unless asked to fix findings |

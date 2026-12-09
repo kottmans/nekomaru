@@ -189,6 +189,37 @@ defect and out of scope.
   changes are recorded.
 
 
+
+---
+
+## Operations
+
+<a id="t-013"></a>
+
+## T-013 — Rehearse and document rotating the server secret
+
+**Status:** In Review
+**Owner:** Implementer; the maintainer performs every production step
+**Phase:** 5 (operations), brought forward under the maintainer's delegation of
+2026-12-09
+**Depends on:** T-003 (development instance)
+**Relevant context:** `SECURITY.md` (media names, password hashes and reset tokens derive
+from the secret); PR #580; [configuration checks](../UPSTREAM.md#configuration-checks)
+**Risk:** Medium — the procedure renames every media file and invalidates every password
+
+### Scope
+
+Rehearse a secret rotation in the development instance with the tools the images already
+contain, record the procedure and its rollback in `docs/OPERATIONS.md`, and correct
+`SECURITY.md`, which said no code renames the stored files.
+
+### Acceptance criteria
+
+- The rehearsal shows media served under the new names, the old names returning 404,
+  login tokens surviving, and password sign-in restored by an administrator reset.
+- The rollback is rehearsed and restores the original names.
+- `docs/OPERATIONS.md` contains no production values.
+
 ---
 
 ## Phase 5 — Release and deployment
