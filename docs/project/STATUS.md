@@ -15,20 +15,17 @@
 
 ## In progress
 
-- [T-001](TASKS.md#t-001) — documentation set and decisions. Round 2 of the review
-  ([record](reviews/T-001.md)) left F002 (privacy inventory) open; its correction awaits
-  the third focused pass the maintainer authorized.
 - [T-002](TASKS.md#t-002) — baseline build and test record.
 
-## Blocked
+## Completed
 
-- [T-003](TASKS.md#t-003) — needs `podman-compose` installed on the development
-  workstation by the maintainer.
+- [T-001](COMPLETED_TASKS.md#t-001) — documentation convention adopted and fork baseline
+  recorded; independent review approved on round 3 ([record](reviews/T-001.md)).
 
 ## Next
 
-1. Third focused review pass of T-001, limited to F002.
-2. Finish T-002, then T-003 once unblocked.
+1. Push the reviewed commits once the maintainer approves.
+2. Finish T-002, then T-003.
 3. T-004 upstream triage and T-005 CI replacement.
 4. Phase 1 (NEKO-002) starts with T-006.
 

@@ -39,7 +39,7 @@ heading instead of reading every document. Expand when the task or the evidence 
 | Why a direction was chosen | `docs/project/DECISIONS.md` |
 | Phases and exit criteria | `docs/project/IMPLEMENTATION_PLAN.md` |
 | Unfinished work | `docs/project/TASKS.md` |
-| Closed work | `docs/project/COMPLETED_TASKS.md` (created when the first task closes) |
+| Closed work | `docs/project/COMPLETED_TASKS.md` |
 | Current state, blockers, unverified items | `docs/project/STATUS.md` |
 | Required checks and review policy | `docs/project/TESTING.md` |
 | Review records | `docs/project/REVIEWS.md` and `docs/project/reviews/` (created with the first formal review) |

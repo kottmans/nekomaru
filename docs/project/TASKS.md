@@ -5,50 +5,13 @@
 **Last updated:** 2026-12-09
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
-Closed tasks move to `COMPLETED_TASKS.md` in the same update that closes them (created
-when the first task closes). Statuses: Proposed · Ready · In Progress · Blocked · In
+Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
+them. Statuses: Proposed · Ready · In Progress · Blocked · In
 Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-policy).
 
 ---
 
 ## Phase 0 — Repository and environment setup
-
-<a id="t-001"></a>
-
-## T-001 — Adopt the documentation convention and record the fork baseline
-
-**Status:** In Review
-**Owner:** Planner
-**Phase:** 0
-**Relevant context:** DOC-001, DEC-001 to DEC-004
-**Review base:** `main@2c4686b8`
-**Review record:** [reviews/T-001.md](reviews/T-001.md) — round 1 (head `91e9afbb`):
-Changes requested; round 2 (head `309e776f`): Blocked on F002 pending a maintainer
-decision. On 2026-12-09 the maintainer authorized a third focused pass after F002 is
-corrected.
-**Risk:** Low — documentation only; no code, build or behavior change
-**Required checks:** relative links and anchors resolve; no production details or secrets
-in the diff
-
-### Scope
-
-Create AGENTS, README, SECURITY, `docs/UPSTREAM.md` and the `docs/project/` set; record
-the adoption, fork and baseline decisions; ignore handoff files.
-
-### Acceptance criteria
-
-- A fresh session can find the purpose, current phase, next task, canonical sources,
-  role boundaries, required checks and Git rules from the repository alone.
-- No upstream-owned file other than `README.md` and `.gitignore` changes.
-- The diff contains no hostname, domain, address, path, email or credential belonging to
-  the production deployment.
-- An independent review of the project definition records no open blocking finding.
-
-### Out of scope
-
-Code, build or CI changes; running anything against production.
-
----
 
 <a id="t-002"></a>
 
@@ -85,7 +48,7 @@ Fixing failures; upgrading tools or dependencies.
 
 ## T-003 — Isolated development instance
 
-**Status:** Blocked — needs `podman-compose` installed by the maintainer (requires sudo)
+**Status:** Ready — `podman-compose` is installed on the development workstation
 **Owner:** Implementer
 **Phase:** 0
 **Depends on:** T-002
