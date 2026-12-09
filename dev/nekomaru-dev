@@ -905,15 +905,15 @@ def smoke_checks(target, admin, user, check, created: list) -> None:
         created.append(payload["id"])
 
 
-def cleanup(target: Target, admin: dict, created: list, check) -> None:
+def cleanup(target, admin, created: list, check, stopped=None) -> None:
     """Delete this run's posts; always report any that remain.
 
     A failure of one request is recorded and the next post is still
     attempted. When the target can no longer be trusted, no further request
-    is sent, and every remaining post is reported as not attempted.
+    is sent, and every remaining post is reported as not attempted. A stop
+    reason from the checks (stopped) applies from the first post.
     """
     unresolved = []
-    stopped = None
     for post_id in created:
         name = f"cleanup: delete post {post_id}"
         if stopped:
@@ -956,17 +956,24 @@ def cmd_smoke() -> None:
     def check(name: str, ok: bool, detail: str = "") -> None:
         results.append((name, ok, detail))
 
+    # A refusal, exit or interrupt during the checks means no further request
+    # may be sent, so cleanup only reports this run's posts. After an ordinary
+    # error the target is still verified, and cleanup is attempted.
+    stopped = None
     try:
         smoke_checks(target, admin, user, check, created)
     except Refusal as refusal:
+        stopped = f"the checks were refused: {refusal}"
         check("smoke run completed", False, f"refused: {refusal}")
     except KeyboardInterrupt:
+        stopped = "the run was interrupted"
         check("smoke run completed", False, "interrupted")
     except SystemExit:
+        stopped = "the run stopped; see the error above"
         check("smoke run completed", False, "stopped; see the error above")
     except Exception as error:
         check("smoke run completed", False, f"{type(error).__name__}: {error}")
-    cleanup(target, admin, created, check)
+    cleanup(target, admin, created, check, stopped)
 
     width = max(len(name) for name, _, _ in results)
     for name, ok, detail in results:

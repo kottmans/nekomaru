@@ -90,9 +90,10 @@ later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain`
 loopback only; signed-out requests for posts, tags, pools, comments and users are refused;
 the regular user's API request authenticates and lists posts; a file upload succeeds and
 its media is served; an exact duplicate is rejected; a direct media URL upload succeeds;
-and every post it created in this run is deleted afterwards, even when a check fails. A
-failed deletion does not stop the others; if the target can no longer be trusted, no
-further request is sent. The summary always lists any post of the run that remains. Its
+and every post it created in this run is deleted afterwards, even when a check fails with
+an ordinary error. A failed deletion does not stop the others. If the target can no
+longer be trusted (a refusal), or the run is interrupted or stopped, no further request
+is sent, including deletions. The summary always lists any post of the run that remains. Its
 upload images are random, so they never collide with seeded or earlier posts. Its posts
 carry the source `nekomaru-dev smoke run <id>` so they are recognizable; that label is
 never used to decide a deletion. If a post with the fixture image already exists (for

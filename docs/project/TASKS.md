@@ -29,7 +29,8 @@ Changes requested (F001 Critical, F002 High, F003 to F006 Medium, F007 Low); rou
 (head `98c49285`): Changes requested (F004, F007 resolved; F001, F002 open; F008 High
 new; F003, F005, F006 Medium open); round 3 (head `dbb1c1f5`, maintainer-authorized for
 the Medium findings): Changes requested (F002, F003, F005 resolved; F001, F008 open;
-F006 Medium open)
+F006 Medium open); round 4 (head `3dd1082f`, maintainer-authorized for F006): Blocked on
+F006 (F001, F008 resolved); the maintainer authorized a fifth pass, the last
 **Risk:** Medium — must not be reachable from the network or touch production data
 **Required checks:** instance smoke test; `ss -tlnp` shows only loopback bindings
 
@@ -185,7 +186,21 @@ black, isort and flake8 at 79 columns.
 
 Gate: `reset --yes`, `init`, `up` (server restart count 0, media owned by the server
 user), `seed`, `smoke` 15 of 15. `dev/nekomaru-dev` passes black, isort and flake8 at 79
-columns. Awaiting the next focused review.
+columns.
+
+### Correction for review round 4 (implementer, 2026-12-09)
+
+- **F006:** a refusal, exit or interrupt during the smoke checks now sets the stop reason
+  that `cleanup()` starts with, so no request is sent after it and every tracked post is
+  reported as not attempted and remaining. After an ordinary error the target is still
+  verified and cleanup proceeds. Checked with temporary copies of the tool that flag any
+  HTTP request after the injected stop: a refusal and an interrupt after the first upload
+  sent no further request and reported the post as remaining (deleted by hand
+  afterwards); an ordinary error after the first upload still deleted the post.
+
+Gate: `reset --yes`, `init`, `up` (server restart count 0), `seed`, `smoke` 15 of 15.
+`dev/nekomaru-dev` passes black, isort and flake8 at 79 columns. Awaiting the final focused
+review.
 
 ---
 

@@ -15,8 +15,9 @@
 
 ## In progress
 
-- [T-003](TASKS.md#t-003) — isolated development instance. Review round 3 requested
-  changes ([record](reviews/T-003.md)); corrections await a fourth focused pass.
+- [T-003](TASKS.md#t-003) — isolated development instance. Review round 4 left only F006
+  ([record](reviews/T-003.md)); its correction awaits the final pass the maintainer
+  authorized.
 
 ## Completed
 
@@ -28,7 +29,7 @@
 
 ## Next
 
-1. Fourth review pass of T-003 (F001, F008; F006 needs the maintainer's authorization).
+1. Final review pass of T-003 (F006).
    OPS-001 (release images, podman directly) was accepted by the maintainer.
 2. T-004 upstream triage and T-005 CI replacement.
 3. Phase 1 (NEKO-002) starts with T-006.
