@@ -12,3 +12,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 |---|---|---|
 | T-001 | Documentation convention and fork baseline | [T-001 review](reviews/T-001.md) |
 | T-003 | Isolated development instance | [T-003 review](reviews/T-003.md) |
+| T-004 | Triage upstream issues and pull requests at the baseline | [T-004 review](reviews/T-004.md) |
