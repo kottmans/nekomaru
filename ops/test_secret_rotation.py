@@ -120,6 +120,26 @@ class PlanAndApply(MediaStore):
         )
         self.assertEqual(self.inventory(), before)
 
+    def test_mixed_names_are_reconciled_under_one_secret(self):
+        self.fill()
+        before = self.inventory()
+        # Half the files under the new names, as a restored mid-run point.
+        src = os.path.join(self.root, "posts/", self.name(1, "png", OLD))
+        tool.move_without_replacing(
+            src, os.path.join(self.root, "posts/", self.name(1, "png", NEW))
+        )
+        src = os.path.join(self.root, "posts/custom-thumbnails/")
+        tool.move_without_replacing(
+            src + self.name(2, "dat", OLD), src + self.name(2, "dat", NEW)
+        )
+        _, out, _ = self.run_cmd("plan", ["--secret-stdin"], OLD)
+        self.assertIn("conflicts: 0", out)
+        code, out, _ = self.run_cmd("apply", ["--secret-stdin"], OLD)
+        self.assertEqual(code, 0)
+        self.assertIn("renamed: 2 of 2", out)
+        self.assertIn("left to rename: 0", out)
+        self.assertEqual(self.inventory(), before)
+
     def test_secret_never_printed(self):
         self.fill()
         _, out, err = self.run_cmd("apply", ["--secret-stdin"], NEW)

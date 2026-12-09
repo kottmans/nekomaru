@@ -41,20 +41,25 @@ secret: given a value on stdin, it says only whether the configuration holds tha
 ### Before you start
 
 - Plan a maintenance window. From step 1 until step 15 nobody uses the instance, and from
-  step 3 until step 12 the API server is stopped, so its background jobs (the
-  temporary-upload purge and the checks it starts at boot) cannot touch the media store.
+  step 3 until step 12 the API server and the database are stopped, so nothing can write
+  to the database or the media store: neither the API's background jobs (the
+  temporary-upload purge and the checks it starts at boot) nor any direct writer.
+- The database server must serve only this instance. If it also holds other
+  applications' databases, stopping it stops them too; do not use this procedure as
+  written.
 - Copy `ops/secret-rotation.py` to the host. It is public code; leave it readable by
   everyone (mode 644), because the container user must be able to read it.
 - Know the names of the server, client and database containers, the exact image the
   server runs (by ID, so a retagged image cannot be picked up by mistake), and the host
-  paths behind its mounts:
+  paths behind the server's mounts and behind the database's data directory:
 
   ```sh
   docker inspect --format '{{.Image}}' <server>
   docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' <server>
+  docker inspect --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}' <database>
   ```
 
-- Have room for a full copy of the database and of the media store.
+- Have room for a full copy of the database's data directory and of the media store.
 - Work in a protected session, so that every file you write is readable only by you. The
   database dump, the media copy, the secrets, the inventories and the sampled links are
   all private. When reporting results to anyone, share only the summary count lines.
@@ -87,22 +92,23 @@ Stop at any step whose check fails, and follow the rollback section.
      other container that sends requests to the API. The server itself must publish no
      ports: `docker port <server>` must print nothing; a published port is a way in this
      procedure cannot prove closed, so remove it before you start.
-   - Record the full restart policies, retry limits included, of the client, the server
-     and every other way in, then set each to `no`, so that a reboot or an engine restart
-     cannot start them during the window. If an earlier operation in this change has not
-     yet reached step 17, its policies are still `no`: copy its `restart-policies.txt`
-     instead of recording again. If your platform starts containers at boot by its own
-     means, turn that off for them as well.
-   - Stop the client and every other way in, and record their identity and start time.
-     An unchanged identity and start time later prove that they stayed stopped.
+   - Record the full restart policies, retry limits included, of the client, the server,
+     the database and every other way in, then set each to `no`, so that a reboot or an
+     engine restart cannot start them during the window. If an earlier operation in this
+     change has not yet reached step 17, its policies are still `no`: copy its
+     `restart-policies.txt` instead of recording again. If your platform starts containers
+     at boot by its own means, turn that off for them as well.
+   - Stop the client and every other way in, and record their identity and start time. An
+     unchanged identity and start time later prove that they stayed stopped.
 
    ```sh
    docker port <server>
    docker inspect --format \
      '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
-     <client> <server> > <backup>/restart-policies.txt
+     <client> <server> <database> > <backup>/restart-policies.txt
    docker update --restart=no <client>
    docker update --restart=no <server>
+   docker update --restart=no <database>
    docker stop <client>
    docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <client> > <backup>/ingress.txt
    ```
@@ -121,30 +127,34 @@ Stop at any step whose check fails, and follow the rollback section.
    docker exec <server> python3 /tmp/secret-rotation.py sample 3 > <backup>/urls-old.txt
    ```
 
-3. **Stop the server**, confirm that only the database is still running, and record the
-   server's identity and start time. From here until step 12 the API process does not
-   run, so nothing can write through any way in.
+3. **Stop the server, then the database.** Confirm that none of the instance's containers
+   is running, and record the identity and start time of both. Then check that no other
+   container mounts the media store or the database's data directory: the last command
+   must list only the instance's own containers. From here until step 12 neither the API
+   nor the database runs, so nothing can write to either store; on the host, make sure
+   no other process writes there either.
 
    ```sh
    docker stop <server>
+   docker stop <database>
    docker ps
-   docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> > <backup>/server.txt
+   docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> <database> \
+     > <backup>/stopped.txt
+   docker ps -aq | xargs docker inspect --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' \
+     | grep -F -e '<host path behind /data>' -e '<host path behind the database data>'
    ```
 
-4. **Take the recovery point**: a database dump, a complete copy of the media store from
-   the host path behind `/data`, and a copy of `config.yaml`. Check that the copies are
-   complete, for example by comparing file counts and sizes.
-
-   Then record the database's write counter, which changes if anything writes to the
-   database after the dump, including a writer outside this instance.
+4. **Take the recovery point**: a copy of the database's data directory, a complete copy
+   of the media store from the host path behind `/data`, and a copy of `config.yaml`.
+   Because the database is stopped, its data directory is a consistent physical backup;
+   it restores with the same PostgreSQL version, which the unchanged database image
+   provides. Check that the copies are complete, for example by comparing file counts and
+   sizes.
 
    ```sh
-   docker exec <database> pg_dump -U <database user> <database name> > <backup>/db.sql
+   cp -a <host path behind the database data> <backup>/database
    cp -a <host path behind /data> <backup>/media
    cp <config.yaml> <backup>/config.yaml.old
-   docker exec <database> psql -U <database user> -d <database name> -tAc \
-     "SELECT tup_inserted + tup_updated + tup_deleted FROM pg_stat_database
-      WHERE datname = current_database()" > <backup>/db-writes.txt
    ```
 
 5. **Prepare the secrets** as files: a new value, and the old one taken from the saved
@@ -208,10 +218,13 @@ Stop at any step whose check fails, and follow the rollback section.
     rotate status --expect-stdin < <backup>/new-secret
     ```
 
-12. **Start the server and wait for it.** The wait gives up after the seconds given and
-    names the last answer; do not go on if it fails, but read `docker logs <server>`.
+12. **Start the database, then the server, and wait for each.** Both waits give up after
+    two minutes; do not go on if either fails, but read that container's logs.
 
     ```sh
+    docker start <database>
+    for i in $(seq 1 60); do docker exec <database> pg_isready -q && break; sleep 2; done
+    docker exec <database> pg_isready
     docker start <server>
     docker exec <server> python3 /tmp/secret-rotation.py wait-ready 120
     ```
@@ -272,25 +285,26 @@ reopening can be discarded.
 
 ### Rolling back
 
-The boundary is **step 12, when the server starts again.** Until then the API process has
-not run since step 3, so nothing can have written through any way in, and that can be
-proven. From step 12 on it cannot be proven: the API runs, and something could reach it.
+The boundary is **step 12, when the database and the server start again.** Until then
+neither has run since step 3, so nothing can have written to the database or the media
+store, and that can be proven. From step 12 on it cannot be proven: the API runs, and
+something could reach it.
 
-**The closure proof.** Each `diff` must print nothing, `docker port` must print nothing,
-and every container listed must report `false`:
+**The closure proof.** The two `diff` commands must print nothing, every container must
+report `false`, `docker port` must print nothing, and the last command must list only the
+instance's own containers:
 
 ```sh
 docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <client> | diff - <backup>/ingress.txt
-docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> | diff - <backup>/server.txt
-docker inspect --format '{{.Name}} {{.State.Running}}' <client> <server>
+docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> <database> \
+  | diff - <backup>/stopped.txt
+docker inspect --format '{{.Name}} {{.State.Running}}' <client> <server> <database>
 docker port <server>
-docker exec <database> psql -U <database user> -d <database name> -tAc \
-  "SELECT tup_inserted + tup_updated + tup_deleted FROM pg_stat_database
-   WHERE datname = current_database()" | diff - <backup>/db-writes.txt
+docker ps -aq | xargs docker inspect --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' \
+  | grep -F -e '<host path behind /data>' -e '<host path behind the database data>'
 ```
 
-Include every other way in from step 1. The proof also fails if the database was
-restarted, because that resets the counter; a failed proof is the safe answer.
+Include every other way in from step 1. A failed proof is the safe answer.
 
 **Before step 12, with the proof.** Choose one, from wherever the operation stopped
 (an interrupted `apply` included):
@@ -301,21 +315,32 @@ restarted, because that resets the counter; a failed proof is the safe answer.
   `<backup>/inventory-before.txt`). Put the saved `config.yaml` back, confirm that
   `rotate status --expect-stdin < <backup>/old-secret` says `True`, plan and apply with
   `<backup>/old-secret`, and check that a new inventory equals
-  `<backup>/inventory-before.txt`. Start the server and wait (step 12); `status` with the
-  old value says `True`, and `verify` equals `<backup>/verify-before.txt`. No password
-  has changed. Reopen; every link in `<backup>/urls-old.txt` must load. Then step 17.
+  `<backup>/inventory-before.txt`. Then follow *Reopen after going back* below.
 - *Restore the recovery point*, when the media is not intact (the inventories differ, or a
-  new `plan` reports conflicts you cannot explain). Restore the database, the media store
-  and `config.yaml` together from step 4. Then `rotate status --expect-stdin <
-  <backup>/old-secret` says `True` and `rotate inventory` equals
-  `<backup>/inventory-before.txt`. Start the server and wait; `verify` equals the
-  baseline; the administrator's old password passes `check-password`. Reopen; every link
-  in `<backup>/urls-old.txt` must load. Then step 17.
+  new `plan` reports conflicts you cannot explain). Restore the database's data
+  directory, the media store and `config.yaml` together from step 4, then reconcile and
+  check the names before anything starts: `rotate status --expect-stdin <
+  <backup>/old-secret` says `True`; `rotate plan` and, if it lists renames,
+  `rotate apply` with `<backup>/old-secret` leave nothing to rename (a recovery point
+  taken on a partly renamed store has files under both names until this step); and
+  `rotate inventory` equals `<backup>/inventory-before.txt`. Then follow *Reopen after
+  going back*.
+
+*Reopen after going back.* Start the database and the server (step 12). `status` with the
+old value says `True`. `verify` must match the operation's reference: its own
+`verify-before.txt` if it has one; for an operation on a partly renamed store, which has
+none, it must report nothing left to rename and no more missing files than the first
+operation's `verify-before.txt`. Check the administrator: after a restore, the password
+from before the operation passes `check-password`; after a rename back, no password has
+changed. Reopen. The links to check are the operation's own `urls-old.txt` when it has
+one, which must load; otherwise sample now (`sample 3`) and check that those load. Then
+step 17.
 
 **Before step 12, without the proof.** Something may have written since step 4, so this
-operation's records no longer describe the instance. Change nothing: keep every way in and
-the server stopped, take a new recovery point of the current state (step 4, into a new
-backup folder), and continue as a new operation on a partly renamed store (below).
+operation's records no longer describe the instance. Change nothing: keep every way in,
+the server and the database stopped, take a new recovery point of the current state
+(step 4, into a new backup folder), and continue as a new operation on a partly renamed
+store (below).
 
 **From step 12 on**, before or after reopening, going back is a new operation in a new
 backup folder, with the old value as its target: in its step 5, copy the previous
@@ -325,12 +350,13 @@ operation's `restart-policies.txt`, because the policies are still `no`. It take
 baseline, sample, recovery point and inventories, so its checks describe the instance as
 it is, and only its own recovery point can be restored, under its own closure proof.
 
-**A new operation on a partly renamed store** follows the same steps with two changes,
-because a store with some files under each name has no meaningful baseline: skip step 2,
-and at step 13 require that `verify` reports nothing left to rename and no more missing
-files than the first operation's `verify-before.txt`, instead of an identical report.
-Its target may be either value: the new one to finish the rotation, the old one to go
-back. At step 15, check only that the newly sampled links load.
+**A new operation on a partly renamed store** follows the same steps with these changes,
+because a store with some files under each name has no meaningful baseline. Skip step 2;
+its references are its own step 7 inventory and the first operation's
+`verify-before.txt`. At step 13, require that `verify` reports nothing left to rename and
+no more missing files than that file, instead of an identical report. Its target may be
+either value: the new one to finish the rotation, the old one to go back. At step 15,
+check only that links sampled after step 12 load.
 
 ### Rehearsal record
 
@@ -358,21 +384,29 @@ closure rehearsal below.
 **Closure rehearsal** (development instance, after the operations above): the server
 published no ports; the full restart policies were recorded (the server's with a retry
 limit of 5), set to `no` one container at a time, and later restored from the record with
-the step 17 loop, identical to the record, retry limit included. With the client and
-server stopped and the write counter taken after the dump, the closure proof held at once
-and again after 20 quiet seconds. It failed in each of three negative controls, each run
-from fresh records: the client started and stopped, the server started and stopped, and a
-write made directly to the database. The smoke test passed afterwards.
+the step 17 loop, identical to the record, retry limit included. Only the instance's own
+three containers mounted the media store and the database's data directory. The proof held
+while the containers stayed stopped and failed when the client, the server and,
+separately, the database was started and stopped again. An earlier version of the proof
+relied on the database's write counter; it was replaced by stopping the database, because
+a counter cannot prove that no write happened.
 
-The tool's tests (`ops/test_secret_rotation.py`, 22 tests on synthetic files, run with the
-server image and no network) cover a forward and inverse run with identical inventories;
-an occupied target refused before any rename; a target that appears during the run left
-untouched, with the source kept; a link at the target not mistaken for an interrupted
-move; two files converging on one name; an interrupted move counted once by the inventory
-and finished by `apply`, while distinct entries sharing an inode keep their own rows, so
-removing one changes the inventory; a linked directory and a linked entry refused; no
-secret in any output; the tool's hash and user reported by `status`; error text withheld;
-and the readiness wait refusing redirects, a success status other than 200, wrong answers
-including a JSON array, answers after its deadline, and a slow response held past it. Not
-rehearsed: Docker on a production host, and restoring a recovery point, which uses the
+**Recovery-point rehearsal** (development instance): with the client, the server and the
+database stopped, the database's data directory was copied, unpacked into a separate
+scratch volume and started there as its own PostgreSQL 11 server without network; it
+held the same 7 posts as the live database. The scratch server and volume were then
+removed and the instance started again.
+
+The tool's tests (`ops/test_secret_rotation.py`, 23 tests on synthetic files, run with the
+server image and no network) cover a forward and inverse run with identical inventories; a
+store with files under both names reconciled under one secret; an occupied target refused
+before any rename; a target that appears during the run left untouched, with the source
+kept; a link at the target not mistaken for an interrupted move; two files converging on
+one name; an interrupted move counted once by the inventory and finished by `apply`, while
+distinct entries sharing an inode keep their own rows, so removing one changes the
+inventory; a linked directory and a linked entry refused; no secret in any output; the
+tool's hash and user reported by `status`; error text withheld; and the readiness wait
+refusing redirects, a success status other than 200, wrong answers including a JSON array,
+answers after its deadline, and a slow response held past it. Not rehearsed: Docker on a
+production host, and swapping a recovery point back into the live instance, which uses the
 instance's own backup method.
