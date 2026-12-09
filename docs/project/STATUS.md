@@ -15,8 +15,8 @@
 
 ## In progress
 
-- [T-003](TASKS.md#t-003) — isolated development instance. Review round 2 requested
-  changes ([record](reviews/T-003.md)); corrections await a third focused pass.
+- [T-003](TASKS.md#t-003) — isolated development instance. Review round 3 requested
+  changes ([record](reviews/T-003.md)); corrections await a fourth focused pass.
 
 ## Completed
 
@@ -28,8 +28,7 @@
 
 ## Next
 
-1. Third review pass of T-003 (Critical and High findings; the Medium findings need the
-   maintainer's authorization); maintainer decision on OPS-001.
+1. Fourth review pass of T-003 (F001, F008; F006 needs the maintainer's authorization).
 2. T-004 upstream triage and T-005 CI replacement.
 3. Phase 1 (NEKO-002) starts with T-006.
 

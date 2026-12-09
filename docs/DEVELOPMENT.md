@@ -73,9 +73,15 @@ later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain`
 - Before changing anything, each command checks every expected name: a container,
   volume or network that exists under one of those names without this checkout's labels,
   or a container labelled for the project under another name, stops the command. Volumes
-  must also be local volumes without options at podman's own storage path. Removals use
-  the verified IDs, and `reset` proves both volumes before deleting either.
-- One command runs at a time per checkout (a lock in `dev/local/`).
+  must also be local volumes without options at podman's own storage path. Only podman's
+  "does not exist" answer counts as absent; any other error from a lookup stops the
+  command.
+- Containers join the network and mount volumes by name, so `up` proves the network and
+  both volumes exist and are this checkout's immediately before starting each container.
+- Containers and the network are removed by their verified IDs. Podman removes volumes
+  only by name: `reset` proves both volumes in one check before deleting either.
+- One command of this tool runs at a time per checkout (a lock in `dev/local/`). The lock
+  does not stop other programs from using podman meanwhile.
 - `seed` and `smoke` fix the verified client container and port at the start, recheck
   both before every request that carries credentials, and stop if either changed. They
   never follow HTTP redirects.
@@ -84,12 +90,14 @@ later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain`
 loopback only; signed-out requests for posts, tags, pools, comments and users are refused;
 the regular user's API request authenticates and lists posts; a file upload succeeds and
 its media is served; an exact duplicate is rejected; a direct media URL upload succeeds;
-and every post it created is deleted afterwards, each deletion attempted even if another
-fails or a check fails. Its upload images are random, so they never collide with seeded or
-earlier posts. Every post it creates carries the source `nekomaru-dev smoke run <id>`;
-only a URL-fixture post with that marker, left by an interrupted run, is deleted before
-retrying. Any other post with the fixture image is left untouched and the URL check fails,
-naming it.
+and every post it created in this run is deleted afterwards, even when a check fails. A
+failed deletion does not stop the others; if the target can no longer be trusted, no
+further request is sent. The summary always lists any post of the run that remains. Its
+upload images are random, so they never collide with seeded or earlier posts. Its posts
+carry the source `nekomaru-dev smoke run <id>` so they are recognizable; that label is
+never used to decide a deletion. If a post with the fixture image already exists (for
+example, left by an interrupted run), smoke leaves it untouched and the URL check fails,
+naming the post: delete it or run `reset --yes`, then retry.
 
 **What it does not check:** authentication uses HTTP Basic on API requests; the browser
 sign-in form and the login-token lifecycle are not exercised. The URL upload makes the

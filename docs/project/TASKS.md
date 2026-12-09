@@ -27,7 +27,9 @@ instance); OPS-001
 **Review record:** [reviews/T-003.md](reviews/T-003.md) — round 1 (head `2e476646`):
 Changes requested (F001 Critical, F002 High, F003 to F006 Medium, F007 Low); round 2
 (head `98c49285`): Changes requested (F004, F007 resolved; F001, F002 open; F008 High
-new; F003, F005, F006 Medium open)
+new; F003, F005, F006 Medium open); round 3 (head `dbb1c1f5`, maintainer-authorized for
+the Medium findings): Changes requested (F002, F003, F005 resolved; F001, F008 open;
+F006 Medium open)
 **Risk:** Medium — must not be reachable from the network or touch production data
 **Required checks:** instance smoke test; `ss -tlnp` shows only loopback bindings
 
@@ -157,7 +159,33 @@ after their labels were checked.
 
 Final gate: `reset --yes`, `init`, `up` (server restart count 0), `seed`, `smoke` 15 of 15;
 then `down`, `up`, `seed` (6 already present), `smoke` 15 of 15. `dev/nekomaru-dev` passes
-black, isort and flake8 at 79 columns. Awaiting the next focused review.
+black, isort and flake8 at 79 columns.
+
+### Corrections for review round 3 (implementer, 2026-12-09)
+
+- **F001:** `exists()` treats only podman's exit 1 as absent and stops on any other exit
+  status. `require_shared()` requires the network and both volumes to be present and
+  proved this checkout's; `up` runs it with a fresh preflight immediately before starting
+  each of the three containers, including after the database wait. DEVELOPMENT documents
+  that volumes are removed by name and that the lock coordinates only this tool.
+  Checked: a stand-in podman returning exit 125 for one volume lookup stopped `status`
+  and `reset`; `require_shared()` refused a missing volume and a missing network; an
+  unlabelled container with an expected name still stopped `up`.
+- **F006:** request-path refusals (target recheck, redirect) raise `Refusal` instead of
+  exiting. `cleanup()` records each deletion, continues after an ordinary failure, stops
+  sending requests after a refusal or exit, marks the rest as not attempted, and always
+  reports the remaining post IDs before the summary. Checked: with the first deletion
+  refused, the second was not attempted, the summary printed and named both remaining
+  posts, which were then deleted by hand.
+- **F008:** smoke never deletes a post it did not create in the current run; a fixture
+  conflict fails the URL check with instructions. The source label remains, described as
+  not used for deletion. Checked: an ordinary fixture post and one carrying the smoke label
+  were both left untouched, each with the URL check failing and naming the post; both were
+  then deleted by hand.
+
+Gate: `reset --yes`, `init`, `up` (server restart count 0, media owned by the server
+user), `seed`, `smoke` 15 of 15. `dev/nekomaru-dev` passes black, isort and flake8 at 79
+columns. Awaiting the next focused review.
 
 ---
 
