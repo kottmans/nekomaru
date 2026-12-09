@@ -1,0 +1,13 @@
+# REVIEWS.md — Nekomaru
+
+**Purpose:** Navigation to canonical independent review records.
+**Owner:** Reviewer
+**Last updated:** 2026-12-09
+**Update when:** A task receives its first formal review or its canonical record moves.
+
+Review policy is in [TESTING §7](TESTING.md#review-policy). Each linked record holds its
+reviewed commits, rounds, findings, checks, limits and dispositions.
+
+| Task | Scope | Canonical record |
+|---|---|---|
+| T-001 | Documentation convention and fork baseline | [T-001 review](reviews/T-001.md) |
