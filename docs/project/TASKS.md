@@ -22,6 +22,8 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 **Phase:** 0
 **Relevant context:** DOC-001, DEC-001 to DEC-004
 **Review base:** `main@2c4686b8`
+**Review record:** [reviews/T-001.md](reviews/T-001.md) — round 1 (head `91e9afbb`):
+Changes requested
 **Risk:** Low — documentation only; no code, build or behavior change
 **Required checks:** relative links and anchors resolve; no production details or secrets
 in the diff

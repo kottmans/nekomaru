@@ -22,7 +22,7 @@ Current navigation, maintained by the Planner.
 
 | ID | Subject | Status | Amendments |
 |---|---|---|---|
-| [DOC-001](#doc-001) | Documentation convention: Web Standard plus Operational/service | Accepted | — |
+| [DOC-001](#doc-001) | Documentation convention: Web Standard plus Operational/service | Accepted | [Privacy and accessibility homes](#doc-001-privacy) |
 | [DEC-001](#dec-001) | Public GitHub fork named `nekomaru` | Accepted | — |
 | [DEC-002](#dec-002) | Baseline is the production revision `2c4686b8` | Accepted | — |
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
@@ -104,6 +104,24 @@ review evidence proportional to risk; no prompt library; no required roadmap.
 (first release); `docs/DATA_SOURCES.md` (Danbooru metadata mapping); `docs/MIGRATIONS.md`
 (only if Nekomaru changes the schema); `CONTRIBUTING.md` (public release). Release Manager
 and Coordinator / Integrator roles are not defined, and parallel work is not open.
+
+<a id="doc-001-privacy"></a>
+
+### Amendment — 2026-12-09: privacy and accessibility homes
+
+Recorded in response to review findings
+[T-001-F002](reviews/T-001.md#t-001-f002) and [T-001-F003](reviews/T-001.md#t-001-f003).
+
+- The web profile's privacy subjects are documented in existing files rather than a
+  separate `PRIVACY.md`: baseline data handling in
+  [ARCHITECTURE §5a](ARCHITECTURE.md#arch-personal-data), the constraint on new data flows
+  in REQ-014, and the open privacy decisions, with the maintainer as owner and a
+  milestone, in [REQUIREMENTS](REQUIREMENTS.md#req-privacy-decisions). A `PRIVACY.md` or
+  user-facing notice is created only if the maintainer decides one is needed.
+- The accessibility target is selected by the maintainer during Phase 3 design (REQ-046)
+  and then specified in `docs/WEB_SPEC.md`.
+
+This amendment is the Planner's; the maintainer has not yet reviewed it.
 
 ---
 

@@ -54,6 +54,20 @@ does.
 | REQ-011 | No feature requires an anonymous API bypass, a public media endpoint, a privilege downgrade or an exclusion from an authenticating access proxy in front of the instance. | Brief |
 | REQ-012 | Content shown by any new view respects the viewer's privileges and their content-safety preferences, enforced by the server. | Brief |
 | REQ-013 | Nothing private is exposed to a visitor who is not signed in, beyond what upstream szurubooru already exposes with the same configuration. | Brief |
+| REQ-014 | No change adds a new recipient of users' personal data, a new tracking mechanism, or new browser storage of credentials without a recorded maintainer decision. The data the baseline already handles is described in [ARCHITECTURE §5a](ARCHITECTURE.md#arch-personal-data). | Planner |
+
+<a id="req-privacy-decisions"></a>
+
+**Privacy decisions pending.** Owner: Maintainer. Milestone: decided before the first
+deployment of a Nekomaru image (Phase 5) or before inviting further users, whichever comes
+first. Until then the baseline behavior continues unchanged. Source: Planner.
+
+- Whether to keep Gravatar as the default avatar source, which sends a hash of each
+  user's e-mail or name to a third party from every viewer's browser.
+- Retention of server and nginx logs, which record user names, requested URLs and client
+  addresses, and of backups; these are deployment settings not recorded in this repository.
+- What deleting an account should remove, compared with what it removes today.
+- Whether invited users receive a written privacy notice, and where it lives.
 
 <a id="req-url-import"></a>
 
@@ -92,6 +106,7 @@ Source: Brief.
 | REQ-043 | The homepage works on desktop and mobile widths, and both light and dark themes remain usable. | Brief |
 | REQ-044 | Existing search and navigation keep working. | Brief |
 | REQ-045 | The redesign uses the existing client architecture; no new frontend framework is introduced for it. | Brief |
+| REQ-046 | New and changed views meet an accessibility target that the maintainer selects during Phase 3 design, before implementation and verification criteria are final. The Planner proposes WCAG 2.2 level AA for those views, with keyboard operation, visible focus, sufficient contrast in both themes, and text alternatives for meaningful images; this proposal is not yet accepted. | Planner |
 
 Detailed browser-visible behavior will be specified in `docs/WEB_SPEC.md` once concepts
 are approved. **Potential additions (not committed):** random image shortcut, popular

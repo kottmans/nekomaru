@@ -68,11 +68,12 @@ behavior.
 
 **Prerequisites:** Phase 0 complete. Independent of Phase 1 in code, but scheduled after it.
 
-**Deliverables:** design concepts for maintainer approval; logo and favicon;
+**Deliverables:** design concepts for maintainer approval; the maintainer's choice of
+accessibility target (REQ-046), made before implementation; logo and favicon;
 `docs/WEB_SPEC.md`; the implemented homepage and theme; responsive and accessibility
-checks.
+checks against that target.
 
-**Exit criteria:** REQ-040 to REQ-045 are met, the browser matrix in TESTING passes, no new
+**Exit criteria:** REQ-040 to REQ-046 are met, the browser matrix in TESTING passes, no new
 information reaches signed-out visitors, and the work has an independent review.
 
 <a id="phase-4"></a>

@@ -85,6 +85,29 @@ Duplicate detection compares a checksum of the content and, for images, a percep
 signature used by reverse search (`server/szurubooru/func/posts.py`,
 `server/szurubooru/func/image_hash.py`).
 
+<a id="arch-personal-data"></a>
+
+## 5a. Personal data and browser storage (baseline)
+
+What the unchanged baseline collects, stores and sends. Decisions about it are listed in
+[REQUIREMENTS](REQUIREMENTS.md#req-privacy-decisions).
+
+| Subject | Baseline behavior | Source |
+|---|---|---|
+| Account record | User name, optional e-mail, password hash and salt, rank, avatar style, creation time and last login time | `server/szurubooru/model/user.py` |
+| Attribution | Posts, comments, scores, favorites and edit snapshots record the acting user | `server/szurubooru/model/` |
+| Browser storage | An `auth` cookie holding user name and token, set by script (so readable by page scripts), kept for the session or 365 days when "remember me" is chosen; `localStorage` holds display settings | `client/js/api.js`, `client/js/models/settings.js` |
+| Gravatar | The default avatar style for new accounts. Every viewer's browser requests `gravatar.com/avatar/<MD5 of e-mail, or of user name>`, giving Gravatar the viewer's address and a stable hash of the user | `server/szurubooru/func/users.py` (`get_avatar_url`) |
+| URL downloads | The remote site receives the server's address, the configured user agent and a `Referer` equal to the URL | `server/szurubooru/func/net.py` |
+| Webhooks | Each configured webhook receives every snapshot, including the acting user's serialized data | `server/szurubooru/func/snapshots.py` |
+| Server log | One line per request with method, URL and user name, to standard output | `server/szurubooru/middleware/request_logger.py` |
+| nginx log | Client address, request line and status for every request, to standard output | `client/nginx.conf.docker` |
+| Account deletion | Allowed for the account itself (`users:delete:self`, `regular`) and administrators. Posts, comments and snapshots stay with the author cleared (`ON DELETE SET NULL`); the user's tokens are deleted. Handling of the user's scores and favorites is not verified. | `server/szurubooru/api/user_api.py`, model foreign keys |
+
+**Unknown here, set by the deployment:** container log retention, database and media
+backups and their retention, logs kept by the access proxy, and any SMTP configuration
+(password reset by e-mail is unavailable without it).
+
 <a id="arch-url-download"></a>
 
 ## 6. URL download path (current)

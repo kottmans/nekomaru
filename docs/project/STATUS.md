@@ -15,7 +15,8 @@
 
 ## In progress
 
-- [T-001](TASKS.md#t-001) — documentation set and decisions; awaiting independent review.
+- [T-001](TASKS.md#t-001) — documentation set and decisions. Review round 1 requested
+  changes ([record](reviews/T-001.md)); corrections await the focused re-review.
 - [T-002](TASKS.md#t-002) — baseline build and test record.
 
 ## Blocked
@@ -25,9 +26,10 @@
 
 ## Next
 
-1. Finish T-002, then T-003 once unblocked.
-2. T-004 upstream triage and T-005 CI replacement.
-3. Request the independent review of the project definition (T-001).
+1. Focused re-review of the T-001 corrections, after private vulnerability reporting is
+   enabled on the repository.
+2. Finish T-002, then T-003 once unblocked.
+3. T-004 upstream triage and T-005 CI replacement.
 4. Phase 1 (NEKO-002) starts with T-006.
 
 ## Current risks
