@@ -23,7 +23,9 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 **Relevant context:** DOC-001, DEC-001 to DEC-004
 **Review base:** `main@2c4686b8`
 **Review record:** [reviews/T-001.md](reviews/T-001.md) — round 1 (head `91e9afbb`):
-Changes requested
+Changes requested; round 2 (head `309e776f`): Blocked on F002 pending a maintainer
+decision. On 2026-12-09 the maintainer authorized a third focused pass after F002 is
+corrected.
 **Risk:** Low — documentation only; no code, build or behavior change
 **Required checks:** relative links and anchors resolve; no production details or secrets
 in the diff

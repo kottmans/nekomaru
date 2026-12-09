@@ -64,8 +64,11 @@ first. Until then the baseline behavior continues unchanged. Source: Planner.
 
 - Whether to keep Gravatar as the default avatar source, which sends a hash of each
   user's e-mail or name to a third party from every viewer's browser.
-- Retention of server and nginx logs, which record user names, requested URLs and client
-  addresses, and of backups; these are deployment settings not recorded in this repository.
+- Retention of server and nginx logs, which record user names, requested paths, search
+  terms and client addresses, and of backups; these are deployment settings not recorded
+  in this repository.
+- Whether web-login tokens created without "remember me" should expire; today they never
+  do (ARCHITECTURE §5a).
 - What deleting an account should remove, compared with what it removes today.
 - Whether invited users receive a written privacy notice, and where it lives.
 

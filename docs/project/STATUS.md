@@ -15,8 +15,9 @@
 
 ## In progress
 
-- [T-001](TASKS.md#t-001) — documentation set and decisions. Review round 1 requested
-  changes ([record](reviews/T-001.md)); corrections await the focused re-review.
+- [T-001](TASKS.md#t-001) — documentation set and decisions. Round 2 of the review
+  ([record](reviews/T-001.md)) left F002 (privacy inventory) open; its correction awaits
+  the third focused pass the maintainer authorized.
 - [T-002](TASKS.md#t-002) — baseline build and test record.
 
 ## Blocked
@@ -26,8 +27,7 @@
 
 ## Next
 
-1. Focused re-review of the T-001 corrections, after private vulnerability reporting is
-   enabled on the repository.
+1. Third focused review pass of T-001, limited to F002.
 2. Finish T-002, then T-003 once unblocked.
 3. T-004 upstream triage and T-005 CI replacement.
 4. Phase 1 (NEKO-002) starts with T-006.
