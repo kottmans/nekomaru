@@ -17,7 +17,7 @@ or closed.
 | A migration | Server suite plus an upgrade of a database at the previous head; before deployment, an upgrade of a restored copy of the production database (Phase 5). |
 | Client code, templates or styles | Client image build (§2) and the browser checks in §5 for the affected views. |
 | Dockerfiles, compose files, CI | The affected image builds; for CI, a workflow run on the fork. |
-| Development instance tooling (`dev/`) | `dev/nekomaru-dev reset --yes`, then `init`, `up`, `seed` and `smoke` all succeed; `dev/nekomaru-dev` passes black, isort and flake8 at 79 columns. |
+| Development instance tooling (`dev/`) | `dev/nekomaru-dev reset --yes`, then `init`, `up`, `seed` and `smoke` all succeed; changes to its safeguards are exercised with a negative case; `dev/nekomaru-dev` passes black, isort and flake8 at 79 columns. |
 | Anything heading for a released image | Full server suite, both image builds and the release gate (§6). |
 
 Report what actually ran, its result and its limits. A check that could not run is
@@ -85,7 +85,9 @@ reformatted wholesale, because that would make upstream merges noisy.
 - Server tests live in `server/szurubooru/tests/`, mirroring the package layout, and use
   the fixtures in `tests/conftest.py`.
 - Tests never reach the internet or the production instance. Network behavior is tested
-  against local servers, stubs or injected resolvers.
+  against local servers, stubs or injected resolvers. The one exception is the
+  development instance's smoke test, whose URL upload downloads a pinned public file from
+  GitHub (§9).
 - Fixtures and media are synthetic or freely licensed; no production content.
 
 <a id="mocking"></a>

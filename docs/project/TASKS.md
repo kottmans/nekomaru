@@ -24,6 +24,8 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 **Relevant context:** REQ-010, REQ-011; ARCHITECTURE §3, §8; AGENTS §7 (Production
 instance); OPS-001
 **Review base:** `main@ac1df3f2`
+**Review record:** [reviews/T-003.md](reviews/T-003.md) — round 1 (head `2e476646`):
+Changes requested (F001 Critical, F002 High, F003 to F006 Medium, F007 Low)
 **Risk:** Medium — must not be reachable from the network or touch production data
 **Required checks:** instance smoke test; `ss -tlnp` shows only loopback bindings
 
@@ -64,7 +66,50 @@ Files: `dev/compose.yml`, `dev/config.yaml.template`, `dev/nekomaru-dev`, `.giti
 refusal for posts, tags, pools, comments and users, and the port listening only on
 `127.0.0.1:8180`. `reset` refuses without `--yes`. `dev/nekomaru-dev` passes black, isort
 and flake8 at 79 columns. Problems found and handled while building it are listed in
-DEVELOPMENT, Known problems. Awaiting independent review.
+DEVELOPMENT, Known problems.
+
+### Corrections for review round 1 (implementer, 2026-12-09)
+
+Each blocking finding was reproduced or confirmed in source before correcting it.
+
+- **F001:** one project per checkout (`nekomaru-dev-<hash of the dev/ path>`), passed to
+  podman-compose with `-p`; `COMPOSE_*` and remote-engine variables removed from child
+  processes; every podman call forced local with `--remote=false`, including
+  podman-compose's through `dev/podman-local` (its `--podman-args` are placed after the
+  subcommand, where podman rejects them). Containers are verified by their compose labels
+  for this checkout before any action; `reset` deletes only `<project>_data` and
+  `<project>_sql` after checking their labels, driver, options and mountpoint; the
+  ownership change requires the server's `/data` mount to be that volume.
+  Checked: `reset --yes` with `COMPOSE_PROJECT_NAME` set to a decoy project deleted only
+  this project's two volumes and kept the decoy volume; a decoy container claiming this
+  project from another path made `reset` refuse before deleting anything; a same-named
+  volume with foreign labels was refused; `CONTAINER_HOST` pointing to a remote address
+  was ignored.
+- **F002:** redirects are refused; the port must be an integer from 1024 to 65535; seed
+  and smoke first verify that this checkout's client publishes `127.0.0.1:<port>` and that
+  the API reports this instance's name. Checked: a redirect to another address made the
+  helper stop; a tampered port value and an absent stack were refused before any request.
+- **F003:** `dev/local` must be a real directory owned by the user with mode 0700, or every
+  command refuses; files are created exclusively with their final modes and without
+  following links; `init --port` sets the port on first use. Checked: mode 0755 and a
+  symlinked directory refused; fresh modes 0700, 0644 (config.yaml) and 0600.
+- **F004:** `up` recreates all containers and verifies that server and client run the
+  images just built. Checked: a source-only change produced a new server image that the
+  running container used, with the seeded posts kept; removing it reverted the image.
+- **F005:** the database health check probes TCP (`pg_isready -h 127.0.0.1`); `up` waits a
+  bounded time for each service and fails with a pointer to the logs. Checked: from empty
+  volumes the server started with zero restarts.
+- **F006:** smoke images are random 48x48 PNGs, distinct from the 64x64 seed images and
+  earlier runs; every created post, including an unexpectedly accepted duplicate, is
+  deleted in a `finally` block; a leftover URL fixture is deleted first. Checked: an
+  injected failure after the first upload still deleted that post; a planted leftover
+  fixture was removed and the run passed.
+- **F007:** DEVELOPMENT states that authentication uses HTTP Basic and that the URL
+  upload is the only check leaving the workstation; TESTING §3 names that exception.
+
+Fresh gate after the corrections: `reset --yes`, `init`, `up`, `seed`, `smoke` from empty
+volumes, 15 of 15 passing. `dev/nekomaru-dev` passes black, isort and flake8 at 79
+columns. Awaiting focused re-review.
 
 ---
 
