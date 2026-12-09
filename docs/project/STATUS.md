@@ -41,8 +41,9 @@
 
 - **Server-side request forgery** through URL uploads exists in the code production runs
   (upstream #792; `SECURITY.md`): every route that fetches a `…Url` parameter, under its
-  own privilege. An account with `uploads:create` that can reach `/data/` can also read
-  the fetched data back, including local files the server can read.
+  own privilege. Temporary uploads and custom post thumbnails keep fetched bytes
+  unchecked, so an account allowed to use either that can reach `/data/` can read the
+  fetched data back, including local files the server can read.
   Mitigated only by trusted accounts and the access proxy, whose route coverage is
   unverified, until NEKO-002.
 - **Server secret strength is unverified.** It protects media URLs and password hashes

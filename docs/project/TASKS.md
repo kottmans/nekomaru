@@ -73,7 +73,9 @@ change is pushed with the maintainer's approval.
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-003
-**Relevant context:** REQ-020 to REQ-028; ARCHITECTURE §6; `SECURITY.md`
+**Relevant context:** REQ-020 to REQ-028; ARCHITECTURE §6; `SECURITY.md`; T-004 review
+finding F003: record what each of the six fetching handlers keeps, including custom
+thumbnails that stay stored when processing fails
 
 ### Scope
 

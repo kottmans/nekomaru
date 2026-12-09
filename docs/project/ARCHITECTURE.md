@@ -115,11 +115,13 @@ proxy.
 
 ## 6. URL download path (current)
 
-Any upload parameter named `<field>Url` (for example `contentUrl`) is downloaded by the
-server instead of being read from the request (`Context.get_file` in
-`server/szurubooru/rest/context.py`). The caller needs only the privilege of the endpoint
-itself (`uploads:create`, `posts:create:*`). `net.download`
-(`server/szurubooru/func/net.py`):
+Any upload parameter named `<field>Url` (for example `contentUrl`, `thumbnailUrl` or
+`avatarUrl`) is downloaded by the server instead of being read from the request
+(`Context.get_file` in `server/szurubooru/rest/context.py`). Six handlers call it, each
+checking only its own privilege: temporary uploads (`uploads:create`), post creation
+(`posts:create:*`), post update (`posts:edit:content`, `posts:edit:thumbnail`), reverse
+search (`posts:reverse_search`), user creation and avatar changes (`users:create:*`,
+`users:edit:*:avatar`). `net.download` (`server/szurubooru/func/net.py`):
 
 1. If the caller has `uploads:use_downloader`, runs `yt-dlp --get-url` on the URL and, on
    success, downloads the URL it prints instead. On failure it remembers the error.
@@ -128,16 +130,22 @@ itself (`uploads:create`, `posts:create:*`). `net.download`
 3. If yt-dlp failed and the result is not a recognized media type, raises the yt-dlp
    error: "Could not extract content location from URL."
 
-For post creation and update, the result enters the normal upload pipeline (type
-detection, duplicate check, thumbnail generation). `POST /api/uploads` does not: it stores
-the bytes unchecked as a temporary upload (`server/szurubooru/func/file_uploads.py`) at
-`/data/temporary-uploads/<sha1>.dat`, which the shipped nginx configuration serves without
-an application check, and returns the SHA-1 as the token. Who can reach that path in a
-deployment also depends on any access proxy in front. The content is checked only when a
-later request uses the token. Known weaknesses of this path at the baseline (no scheme
-or destination checks, unvalidated redirects, no timeouts, no `--` before the yt-dlp URL,
-fetched content readable back through the temporary upload) are listed in `SECURITY.md`
-and are the subject of NEKO-002.
+What happens to the result depends on the handler. Post content enters the normal upload
+pipeline (type detection, duplicate check, thumbnail generation). A custom thumbnail is
+saved as received under `posts/custom-thumbnails/` before a thumbnail is generated from
+it, and stays there when generation fails and a placeholder is used instead
+(`_sync_post_content` and `generate_post_thumbnail` in `server/szurubooru/func/posts.py`).
+Reverse search falls back to exact matching when image processing fails. A manual avatar
+is converted to PNG before it is stored; a Gravatar change discards the fetched bytes.
+`POST /api/uploads` stores the bytes unchecked as a temporary upload
+(`server/szurubooru/func/file_uploads.py`) at `/data/temporary-uploads/<sha1>.dat` and
+returns the SHA-1 as the token; the content is checked only when a later request uses the
+token. The shipped nginx configuration serves `/data/`, custom thumbnails and temporary
+uploads included, without an application check; who can reach it in a deployment also
+depends on any access proxy in front. Known weaknesses of this path at the baseline (no
+scheme or destination checks, unvalidated redirects, no timeouts, no `--` before the
+yt-dlp URL, fetched data kept unchecked where it can be read back) are listed in
+`SECURITY.md` and are the subject of NEKO-002.
 
 <a id="arch-homepage"></a>
 
