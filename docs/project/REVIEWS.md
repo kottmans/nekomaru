@@ -11,3 +11,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | Task | Scope | Canonical record |
 |---|---|---|
 | T-001 | Documentation convention and fork baseline | [T-001 review](reviews/T-001.md) |
+| T-003 | Isolated development instance | [T-003 review](reviews/T-003.md) |
