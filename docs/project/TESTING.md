@@ -17,7 +17,7 @@ or closed.
 | A migration | Server suite plus an upgrade of a database at the previous head; before deployment, an upgrade of a restored copy of the production database (Phase 5). |
 | Client code, templates or styles | Client image build (§2) and the browser checks in §5 for the affected views. |
 | Dockerfiles, compose files, CI | The affected image builds; for CI, a workflow run on the fork. |
-| Operations tools (`ops/`) | Each procedure that uses the tool is rehearsed end to end in the development instance, including its refusal paths and its rollback, and the results are recorded with the procedure in `docs/OPERATIONS.md`; the tool passes black, isort and flake8 at 79 columns. |
+| Operations tools (`ops/`) | The tool's tests pass with the server image and no network (`podman run --rm --network none --user 0 -v "$PWD/ops:/ops:ro" --entrypoint python3 <server image> -m unittest discover -s /ops`); each procedure that uses the tool is rehearsed end to end in the development instance, including its refusal paths and its rollback, with the results recorded in `docs/OPERATIONS.md`; the tool and tests pass black, isort and flake8 at 79 columns. |
 | Development instance tooling (`dev/`) | `dev/nekomaru-dev reset --yes`, then `init`, `up`, `seed` and `smoke` all succeed; changes to its safeguards are exercised with a negative case; `dev/nekomaru-dev` passes black, isort and flake8 at 79 columns. |
 | Anything heading for a released image | Full server suite, both image builds and the release gate (§6). |
 

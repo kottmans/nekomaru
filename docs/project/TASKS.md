@@ -209,17 +209,19 @@ from the secret); PR #580; [configuration checks](../UPSTREAM.md#configuration-c
 
 ### Scope
 
-Provide a rotation tool (`ops/secret-rotation.py`) that plans every rename, refuses on
-conflicts, renames only into free names and verifies the result against the database,
-because `szuru-admin --reset-filenames` can overwrite files. Rehearse the rotation and its
-rollback in the development instance, record the procedure in `docs/OPERATIONS.md`, and
-correct `SECURITY.md`, which said no code renames the stored files.
+Provide a rotation tool (`ops/secret-rotation.py`) with tests that plans every rename,
+refuses on conflicts, moves files without ever replacing one and verifies the result
+against the database, because `szuru-admin --reset-filenames` can overwrite files.
+Rehearse the rotation and its rollback in the development instance with the API stopped
+and the instance closed, record the procedure in `docs/OPERATIONS.md`, and correct
+`SECURITY.md`, which said no code renames the stored files.
 
 ### Acceptance criteria
 
 - The rehearsal shows media served under the new names, the old names returning 404,
   login tokens surviving, and password sign-in restored by an administrator reset.
-- The tool refuses a planted rename conflict without renaming anything.
+- The tool refuses a planted rename conflict without renaming anything, and its tests
+  show that a target appearing during the run is never replaced.
 - The rollback is rehearsed and restores the original names and bytes.
 - `docs/OPERATIONS.md` and the tool's output contain no production values.
 

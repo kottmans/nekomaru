@@ -1,32 +1,45 @@
 #!/usr/bin/env python3
-"""Rename secret-derived media files safely after a server-secret change.
+"""Rename secret-derived media files safely during a server-secret change.
 
-Run inside the API server container, which has the application, its
-configuration and the media store mounted:
+Runs with the server image. Commands that touch only files run in a one-off
+container that borrows the stopped server's mounts and has no network:
 
-    docker cp ops/secret-rotation.py <server>:/tmp/secret-rotation.py
+    docker run --rm -i --network none --volumes-from <server> \\
+      -v <host copy of this file>:/opt/secret-rotation.py:ro \\
+      --entrypoint python3 <server image> /opt/secret-rotation.py <command>
+
+Commands that need the database run in the started server container:
+
     docker exec <server> python3 /tmp/secret-rotation.py <command>
 
 Commands:
-    status                 effective secret fingerprint, media directory
-    plan                   check every rename; exit 1 on any conflict
-    apply                  plan, then rename only where the target is free
-    verify                 check every post's files under the current secret
-    inventory              print size and SHA-256 per file (slow; optional)
-    wait-ready [SECONDS]   wait until the API answers (default 120 seconds)
-    check-password USER    prompt for USER's password and test it (needs -it)
+    status [--expect-stdin]  effective secret checks and media store identity
+    plan --secret-stdin      check every rename; exit 1 on any conflict
+    apply --secret-stdin     plan, then move each file without replacement
+    inventory                size and SHA-256 per file, sorted, name-free
+    verify                   check every post's files (needs the database)
+    sample COUNT             media paths of COUNT posts (needs the database)
+    wait-ready [SECONDS]     wait for the local API (default 120 seconds)
+    check-password USER      prompt for USER's password and test it (-it)
 
-Output is aggregate counts only: no secret values and no file names. The
-procedure that uses this tool is docs/OPERATIONS.md#rotate-secret.
+A secret given on stdin is one line, as written by `openssl rand -hex 32`.
+Output contains no secret values. Conflict lines name a directory and post;
+inventory and sample output are private diagnostics. Errors are reported by
+type only, because their text can include configuration values or paths.
+The procedure is docs/OPERATIONS.md#rotate-secret.
 """
 
+import errno
 import getpass
 import hashlib
+import json
 import os
 import re
+import stat
 import sys
 import time
 import types
+import urllib.error
 import urllib.request
 
 APP = "/opt/app"
@@ -36,56 +49,91 @@ NAME = re.compile(r"(\d+)_[0-9a-f]{16}\.(\S+)$")
 EXAMPLE_SECRETS = {"", "change"}
 
 
-def fail(message):
-    print("error: " + message, file=sys.stderr)
-    sys.exit(1)
+class Stop(Exception):
+    """An expected refusal; its message is safe to print."""
 
 
-def load_app():
+def load_app(secret=None):
+    # Config loading otherwise requires the database variables, which the
+    # file-only commands neither have nor need. This flag skips only that
+    # check (server/szurubooru/config.py).
+    os.environ.setdefault("TEST_ENVIRONMENT", "1")
     os.chdir(APP)
     sys.path.insert(0, APP)
     from szurubooru import config
     from szurubooru.func import posts
 
+    if secret is not None:
+        config.config["secret"] = secret
     return config.config, posts
 
 
-def fingerprint(secret):
-    return hashlib.sha256(secret.encode("utf8")).hexdigest()[:12]
+def read_secret():
+    value = sys.stdin.readline().strip()
+    if not value or any(c.isspace() for c in value):
+        raise Stop("stdin must hold the secret on one line")
+    return value
 
 
-def cmd_status():
-    config, _ = load_app()
-    secret = str(config["secret"] or "")
-    print("secret fingerprint:", fingerprint(secret))
-    print("secret length:", len(secret))
-    print("secret is the example value:", secret in EXAMPLE_SECRETS)
-    print("media directory:", config["data_dir"])
-    return 0
+def take_secret(args):
+    if args != ["--secret-stdin"]:
+        raise Stop("give the target secret on stdin with --secret-stdin")
+    return read_secret()
+
+
+def media_root(config):
+    return os.path.realpath(config["data_dir"])
+
+
+def check_dir(root, rel):
+    """Return a problem with a media directory, or None."""
+    path = os.path.join(root, rel)
+    try:
+        info = os.lstat(path.rstrip("/"))
+    except FileNotFoundError:
+        return "missing"
+    if stat.S_ISLNK(info.st_mode):
+        return "is a link"
+    if not stat.S_ISDIR(info.st_mode):
+        return "is not a directory"
+    if os.path.realpath(path) != os.path.join(root, rel.rstrip("/")):
+        return "resolves outside the media directory"
+    if not os.access(path, os.W_OK | os.X_OK):
+        return "is not writable by this user"
+    return None
+
+
+def scan(root, rel):
+    """Yield (entry, post_id, ext, lstat) for matching names in rel."""
+    path = os.path.join(root, rel)
+    for entry in sorted(os.listdir(path)):
+        found = NAME.match(entry)
+        if found:
+            info = os.lstat(os.path.join(path, entry))
+            yield entry, int(found.group(1)), found.group(2), info
 
 
 def build_plan(config, posts):
-    """Return (moves, report, problems) for the current secret."""
-    data = config["data_dir"]
+    """Return (moves, report, problems) for the configured secret."""
+    root = media_root(config)
     moves, report, problems = [], [], []
-    claimed = {}
     for rel in DIRS:
-        path = os.path.join(data, rel)
-        if not os.path.isdir(path):
-            if rel == "posts/custom-thumbnails/":
-                report.append((rel, "missing; apply creates it", 0, 0, 0))
-                continue
-            problems.append(rel + " is missing")
+        trouble = check_dir(root, rel)
+        if trouble == "missing" and rel == "posts/custom-thumbnails/":
+            report.append((rel, "missing; apply creates it", 0, 0, 0))
             continue
-        if not os.access(path, os.W_OK | os.X_OK):
-            problems.append(rel + " is not writable by this user")
+        if trouble:
+            problems.append("%s %s" % (rel, trouble))
+            continue
+        claimed = set()
         matched = canonical = 0
-        for entry in sorted(os.listdir(path)):
-            found = NAME.match(entry)
-            if not found or not os.path.isfile(os.path.join(path, entry)):
-                continue
+        for entry, post_id, ext, info in scan(root, rel):
             matched += 1
-            post_id, ext = int(found.group(1)), found.group(2)
+            if not stat.S_ISREG(info.st_mode):
+                problems.append(
+                    "%s: post %d entry is not a regular file" % (rel, post_id)
+                )
+                continue
             target = "%d_%s.%s" % (
                 post_id,
                 posts.get_post_security_hash(post_id),
@@ -93,22 +141,33 @@ def build_plan(config, posts):
             )
             if target == entry:
                 canonical += 1
-                claimed.setdefault((rel, target), entry)
                 continue
-            key = (rel, target)
-            if key in claimed and claimed[key] != entry:
+            src = os.path.join(root, rel, entry)
+            dst = os.path.join(root, rel, target)
+            if os.path.lexists(dst):
+                # The same file under both names is a move that stopped
+                # after linking; apply finishes it. Anything else is taken.
+                if not same_file(src, dst):
+                    problems.append(
+                        "%s: target name already taken (post %d)"
+                        % (rel, post_id)
+                    )
+            elif target in claimed:
                 problems.append(
                     "%s: two files would get the same name (post %d)"
                     % (rel, post_id)
                 )
-            elif os.path.lexists(os.path.join(path, target)):
-                problems.append(
-                    "%s: target name already taken (post %d)" % (rel, post_id)
-                )
-            claimed[key] = entry
+            claimed.add(target)
             moves.append((rel, entry, target))
         report.append((rel, "ok", matched, canonical, matched - canonical))
     return moves, report, problems
+
+
+def same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def print_plan(report, problems):
@@ -122,59 +181,121 @@ def print_plan(report, problems):
     print("conflicts:", len(problems))
 
 
-def cmd_plan():
-    config, posts = load_app()
-    moves, report, problems = build_plan(config, posts)
+def move_without_replacing(src, dst):
+    """Give src the name dst; the kernel refuses if dst exists."""
+    if os.path.lexists(dst) and same_file(src, dst):
+        os.unlink(src)  # finish a move that was interrupted after linking
+        return
+    os.link(src, dst, follow_symlinks=False)
+    if not same_file(src, dst):
+        raise Stop("a new name does not point at the moved file")
+    os.unlink(src)
+
+
+def cmd_status(args):
+    expect = None
+    if args == ["--expect-stdin"]:
+        expect = read_secret()
+    elif args:
+        raise Stop("status takes only --expect-stdin")
+    config, _ = load_app()
+    secret = str(config["secret"] or "")
+    if expect is not None:
+        print("secret in config matches the value given:", secret == expect)
+    print("secret is the example value:", secret in EXAMPLE_SECRETS)
+    root = media_root(config)
+    info = os.stat(root)
+    print("media directory:", config["data_dir"])
+    print("media store identity: %d:%d" % (info.st_dev, info.st_ino))
+    return 0
+
+
+def cmd_plan(args):
+    config, posts = load_app(take_secret(args))
+    _, report, problems = build_plan(config, posts)
     print_plan(report, problems)
     return 1 if problems else 0
 
 
-def cmd_apply():
-    config, posts = load_app()
+def cmd_apply(args):
+    config, posts = load_app(take_secret(args))
     moves, report, problems = build_plan(config, posts)
     print_plan(report, problems)
     if problems:
-        fail("nothing renamed: resolve the conflicts first")
-    data = config["data_dir"]
-    os.makedirs(os.path.join(data, "posts/custom-thumbnails"), exist_ok=True)
+        raise Stop("nothing renamed: resolve the conflicts first")
+    root = media_root(config)
+    custom = os.path.join(root, "posts/custom-thumbnails")
+    if not os.path.lexists(custom):
+        os.mkdir(custom)
     done = 0
     for rel, entry, target in moves:
-        src = os.path.join(data, rel, entry)
-        dst = os.path.join(data, rel, target)
+        src = os.path.join(root, rel, entry)
+        dst = os.path.join(root, rel, target)
         before = os.lstat(src)
-        if os.path.lexists(dst):
-            fail(
-                "stopped after %d of %d renames: a target appeared "
-                "during the run" % (done, len(moves))
+        try:
+            move_without_replacing(src, dst)
+        except FileExistsError:
+            raise Stop(
+                "stopped after %d of %d renames: a target name appeared "
+                "during the run; nothing was replaced" % (done, len(moves))
             )
-        os.rename(src, dst)
         after = os.lstat(dst)
         if (after.st_size, after.st_mtime_ns) != (
             before.st_size,
             before.st_mtime_ns,
         ):
-            fail(
-                "stopped after %d of %d renames: a renamed file changed"
+            raise Stop(
+                "stopped after %d of %d renames: a moved file changed"
                 % (done + 1, len(moves))
             )
         done += 1
     print("renamed:", done, "of", len(moves))
-    moves, report, problems = build_plan(config, posts)
+    _, report, problems = build_plan(config, posts)
     pending = sum(row[4] for row in report)
     print("left to rename:", pending, "conflicts:", len(problems))
     return 0 if not pending and not problems else 1
 
 
-def cmd_verify():
-    config, posts = load_app()
+def cmd_inventory(args):
+    config, _ = load_app()
+    root = media_root(config)
+    rows = []
+    for rel in DIRS:
+        trouble = check_dir(root, rel)
+        if trouble == "missing":
+            continue
+        if trouble:
+            raise Stop("%s %s" % (rel, trouble))
+        for entry, post_id, ext, info in scan(root, rel):
+            if not stat.S_ISREG(info.st_mode):
+                raise Stop(
+                    "%s: post %d entry is not a regular file" % (rel, post_id)
+                )
+            digest = hashlib.sha256()
+            with open(os.path.join(root, rel, entry), "rb") as handle:
+                for block in iter(lambda: handle.read(1 << 20), b""):
+                    digest.update(block)
+            rows.append((rel, post_id, ext, info.st_size, digest.hexdigest()))
+    for row in sorted(rows):
+        print(*row)
+    return 0
+
+
+def post_rows():
     from szurubooru import db, model
+
+    query = db.session.query(model.Post.post_id, model.Post.mime_type)
+    for post_id, mime_type in query.order_by(model.Post.post_id):
+        # The path functions read only post_id and mime_type.
+        yield types.SimpleNamespace(post_id=post_id, mime_type=mime_type)
+
+
+def cmd_verify(args):
+    config, posts = load_app()
     from szurubooru.func import files
 
     total = missing_content = missing_thumb = custom = 0
-    # The path functions read only post_id and mime_type; stream just those.
-    rows = db.session.query(model.Post.post_id, model.Post.mime_type)
-    for post_id, mime_type in rows.yield_per(1000):
-        post = types.SimpleNamespace(post_id=post_id, mime_type=mime_type)
+    for post in post_rows():
         total += 1
         if not files.has(posts.get_post_content_path(post)):
             missing_content += 1
@@ -192,79 +313,106 @@ def cmd_verify():
     return 0 if not missing_content and not pending and not problems else 1
 
 
-def cmd_inventory():
-    config, _ = load_app()
-    data = config["data_dir"]
-    for rel in DIRS:
-        path = os.path.join(data, rel)
-        if not os.path.isdir(path):
-            continue
-        for entry in sorted(os.listdir(path)):
-            found = NAME.match(entry)
-            full = os.path.join(path, entry)
-            if not found or not os.path.isfile(full):
-                continue
-            digest = hashlib.sha256()
-            with open(full, "rb") as handle:
-                for block in iter(lambda: handle.read(1 << 20), b""):
-                    digest.update(block)
-            print(
-                rel,
-                found.group(1),
-                found.group(2),
-                os.path.getsize(full),
-                digest.hexdigest(),
-            )
+def cmd_sample(args):
+    count = int(args[0]) if args else 3
+    _, posts = load_app()
+    for index, post in enumerate(post_rows()):
+        if index >= count:
+            break
+        print("data/" + posts.get_post_content_path(post))
+        print("data/" + posts.get_post_thumbnail_path(post))
     return 0
 
 
-def cmd_wait_ready(seconds="120"):
-    deadline = time.monotonic() + int(seconds)
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def cmd_wait_ready(args):
+    seconds = int(args[0]) if args else 120
+    deadline = time.monotonic() + seconds
     url = "http://127.0.0.1:%s/info" % os.environ.get("PORT", "6666")
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), NoRedirect()
+    )
     request = urllib.request.Request(
         url, headers={"Accept": "application/json"}
     )
     last = "no response"
-    while time.monotonic() < deadline:
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         try:
-            with urllib.request.urlopen(request, timeout=5) as response:
-                if response.status == 200:
+            with opener.open(request, timeout=min(5, remaining)) as response:
+                body = json.loads(response.read())
+                if time.monotonic() > deadline:
+                    last = "answered after the deadline"
+                    break
+                if response.status == 200 and "postCount" in body:
                     print("API ready")
                     return 0
-                last = "HTTP %d" % response.status
-        except OSError as error:
-            last = str(error)
-        time.sleep(2)
-    fail(
-        "API not ready after %s seconds (last: %s); check its logs"
-        % (seconds, last)
-    )
+                last = "unexpected answer"
+        except urllib.error.HTTPError as error:
+            last = "HTTP %d" % error.code
+        except (OSError, ValueError) as error:
+            last = type(error).__name__
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
+    raise Stop("API not ready after %d seconds (last: %s)" % (seconds, last))
 
 
-def cmd_check_password(user_name):
+def cmd_check_password(args):
+    if len(args) != 1:
+        raise Stop("check-password takes one user name")
     load_app()
     from szurubooru.func import auth, users
 
-    user = users.get_user_by_name_or_email(user_name)
+    user = users.get_user_by_name_or_email(args[0])
     password = getpass.getpass("Password for %s: " % user.name)
     if auth.is_valid_password(user, password):
         print("password valid")
         return 0
-    fail("password not valid")
+    raise Stop("password not valid")
 
 
 COMMANDS = {
     "status": cmd_status,
     "plan": cmd_plan,
     "apply": cmd_apply,
-    "verify": cmd_verify,
     "inventory": cmd_inventory,
+    "verify": cmd_verify,
+    "sample": cmd_sample,
     "wait-ready": cmd_wait_ready,
     "check-password": cmd_check_password,
 }
 
-if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in COMMANDS:
         print(__doc__, file=sys.stderr)
-        sys.exit(2)
-    sys.exit(COMMANDS[sys.argv[1]](*sys.argv[2:]))
+        return 2
+    try:
+        return COMMANDS[argv[1]](argv[2:])
+    except Stop as stop:
+        print("error: %s" % stop, file=sys.stderr)
+    except KeyboardInterrupt:
+        print("error: interrupted", file=sys.stderr)
+    except OSError as error:
+        name = errno.errorcode.get(error.errno, "unknown")
+        print(
+            "error: %s (%s) during %s; details withheld"
+            % (type(error).__name__, name, argv[1]),
+            file=sys.stderr,
+        )
+    except Exception as error:
+        print(
+            "error: %s during %s; details withheld because they can "
+            "include configuration values" % (type(error).__name__, argv[1]),
+            file=sys.stderr,
+        )
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
