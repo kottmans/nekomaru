@@ -29,6 +29,7 @@
 ## Next
 
 1. Fourth review pass of T-003 (F001, F008; F006 needs the maintainer's authorization).
+   OPS-001 (release images, podman directly) was accepted by the maintainer.
 2. T-004 upstream triage and T-005 CI replacement.
 3. Phase 1 (NEKO-002) starts with T-006.
 

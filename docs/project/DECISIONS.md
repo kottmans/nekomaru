@@ -27,7 +27,7 @@ Current navigation, maintained by the Planner.
 | [DEC-002](#dec-002) | Baseline is the production revision `2c4686b8` | Accepted | — |
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
-| [OPS-001](#ops-001) | Development instance runs locally built release images | Proposed | [Podman directly, without compose](#ops-001-podman) |
+| [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -46,6 +46,9 @@ upstream issues in `docs/UPSTREAM.md` (`DEC-004`); keeping GitHub Issues off in 
 
 **Verified by the maintainer:** the production revision and database migration recorded
 in `DEC-002`.
+
+**Accepted by the maintainer later on 2026-12-09:** `OPS-001` with its amendment
+([record](#ops-001-accepted)).
 
 **Still the Planner's elaboration, not put to the maintainer one by one:** the role table
 in AGENTS §3; the document deferrals and file-ownership table in `DOC-001`; requirements
@@ -261,9 +264,10 @@ is never rebased.
 
 ## OPS-001 — Development instance runs locally built release images
 
-**Status:** Proposed · **Date:** 2026-12-09
+**Status:** Accepted ([acceptance](#ops-001-accepted)) · **Date:** 2026-12-09
 
-The Planner's choice while implementing T-003; the maintainer has not yet accepted it.
+The Planner's choice while implementing T-003. As first recorded it was not yet accepted;
+the maintainer accepted it later the same day (see Acceptance below).
 
 ### Context
 
@@ -310,3 +314,14 @@ where podman rejects `--remote`. Calling podman directly lets the tool prove the
 of every named resource before acting, act on verified IDs, and bound every wait. The
 decision itself, release images instead of a live-reload setup, is unchanged and still
 Proposed. This amendment is the Planner's; the maintainer has not yet reviewed it.
+
+<a id="ops-001-accepted"></a>
+
+### Acceptance — 2026-12-09
+
+The maintainer accepted OPS-001, including the amendment above, on the Planner's
+recommendation: release images in place of a live-reload setup, with podman driven
+directly. The recommendation named the cost for the homepage work (NEKO-001): each
+client change needs a rebuild of under a minute. If that proves too slow, a client-only
+fast-reload option is to be proposed as a separate decision rather than by reopening
+this one. Status: Accepted.
