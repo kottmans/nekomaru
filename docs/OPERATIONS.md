@@ -81,13 +81,23 @@ secret: given a value on stdin, it says only whether the configuration holds tha
 
 Stop at any step whose check fails, and follow the rollback section.
 
-1. **Close the instance.** Stop the client, which carries all web and extension traffic.
-   If the API server can be reached any other way (a published port, another container),
-   block that as well. If your access proxy can admit only you for the window, you may
-   restrict it now and lift the restriction after step 15.
+1. **Close the instance and keep it closed.** Record the restart policies of the client
+   and the server and set both to `no`, so that a reboot or an engine restart cannot
+   start either of them during the window; if your platform starts containers at boot
+   by its own means, turn that off for both as well. Then stop the client, which carries
+   all web and extension traffic, and record when it last started: an unchanged start
+   time later proves that it stayed stopped. If the API server can be reached any other
+   way (a published port, another container), block that too. If your access proxy can
+   admit only you for the window, you may restrict it now and lift the restriction after
+   step 15.
 
    ```sh
+   docker inspect --format '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' <client> <server> \
+     > <backup>/restart-policies.txt
+   docker update --restart=no <client>
+   docker update --restart=no <server>
    docker stop <client>
+   docker inspect --format '{{.State.StartedAt}}' <client> > <backup>/client-started.txt
    ```
 
 2. **Record the baseline from the running server**, still under the old secret. The copy
@@ -205,7 +215,8 @@ Stop at any step whose check fails, and follow the rollback section.
     docker exec -it <server> python3 /tmp/secret-rotation.py check-password <administrator>
     ```
 
-15. **Reopen and check through the access proxy.** Start the client. In a fresh private
+15. **Reopen and check through the access proxy.** Starting the client reopens the
+    instance, whether or not the rest of this step completes. In a fresh private
     window, sign in as the administrator with the new password and open several posts.
     Every link in `<backup>/urls-old.txt` must now return 404, and every link in
     `<backup>/urls-new.txt` must load; both list paths relative to the site's address.
@@ -220,6 +231,14 @@ Stop at any step whose check fails, and follow the rollback section.
     `users:edit:self:pass` (granted to regular users by default). Anyone else needs an
     administrator to run `szuru-admin --change-password` for them.
 
+17. **Restore the restart policies** recorded in step 1, and any platform autostart you
+    turned off.
+
+    ```sh
+    docker update --restart=<client's policy from restart-policies.txt> <client>
+    docker update --restart=<server's policy from restart-policies.txt> <server>
+    ```
+
 **Why the instance reopens before the browser check.** Every check that decides whether
 the media is intact (steps 6 to 13) runs while the instance is closed, and so does the
 check of administrator access (step 14). A recovery point is only ever restored before the
@@ -233,6 +252,19 @@ has stayed closed since that point was taken.** Once users have been let back in
 writes exist only in the live database and media store, so going back means a new closed
 window with its own recovery point.
 
+The instance has reopened as soon as the client has started, or traffic has been admitted
+any other way, at any moment since step 1: at step 15, by a person, or by a reboot. Before
+restoring a recovery point, prove that this has not happened. The command must print
+`false` followed by exactly the time saved in `<backup>/client-started.txt`:
+
+```sh
+docker inspect --format '{{.State.Running}} {{.State.StartedAt}}' <client>
+```
+
+If it prints anything else, or the saved time is missing, treat the instance as having
+reopened: restore nothing, keep the current state, and go back with a new operation as
+described under "After reopening".
+
 **Before reopening (step 15 not yet done).** Nothing has been written since step 4.
 
 - *Rename back*, when the media is intact (the inventories match). Stop the server if it
@@ -245,27 +277,30 @@ window with its own recovery point.
   again (step 14). Reopen. Every link in `<backup>/urls-old.txt` must load, and every
   link in `<backup>/urls-new.txt` must return 404.
 - *Restore the recovery point*, when the media is not intact: the inventories differ, or
-  `apply` stopped and a new `plan` reports conflicts you cannot explain. Keep the server
-  stopped and restore the database, the media store and `config.yaml` together from
-  step 4. Then `rotate status --expect-stdin < <backup>/old-secret` says `True` and
-  `rotate inventory` equals `<backup>/inventory-before.txt`. Start the server and wait;
-  `verify` equals the baseline; the administrator's old password passes `check-password`.
-  Reopen. Every link in `<backup>/urls-old.txt` must load.
+  `apply` stopped and a new `plan` reports conflicts you cannot explain. First prove that
+  the instance stayed closed (above). Keep the server stopped and restore the database,
+  the media store and `config.yaml` together from step 4. Then `rotate status
+  --expect-stdin < <backup>/old-secret` says `True` and `rotate inventory` equals
+  `<backup>/inventory-before.txt`. Start the server and wait; `verify` equals the
+  baseline; the administrator's old password passes `check-password`. Reopen. Every link
+  in `<backup>/urls-old.txt` must load.
 
 **After reopening.** Run the whole procedure again as a new operation, in a new backup
-folder, with the previous old value as the target: copy the previous `<backup>/old-secret`
-to the new folder as `new-secret`, and let step 5 save the value now in use as
-`old-secret`. That operation takes its own baseline, sample, recovery point and
-inventories, so its checks describe the media as users left it, and if it needs a
-restore it restores its own recovery point. The first operation's recovery point is
-never restored once the instance has reopened.
+folder, with the previous old value as the target: in that operation's step 5, copy the
+previous `<backup>/old-secret` to the new folder as `new-secret` instead of generating a
+value, and save the value now in use as `old-secret` as usual. That operation takes its
+own baseline, sample, recovery point and inventories, so its checks describe the media as
+users left it, and if it needs a restore it restores its own recovery point. The first
+operation's recovery point is never restored once the instance has reopened.
 
-**If `apply` is interrupted** (a power cut, a closed terminal) in any operation, the
-instance is still closed. Run `plan` again with the same target value: a move that
-stopped half-way is reported as interrupted, is counted once by `inventory`, and is
-finished by the next `apply`. If a new inventory equals that operation's
-`inventory-before.txt`, finish with `apply`, or rename back as above. Otherwise restore
-that operation's recovery point, taken since the instance last closed.
+**If `apply` is interrupted** (a power cut, a closed terminal) in any operation, first
+check whether the instance stayed closed (above); after a reboot, confirm that neither
+the client nor the server was started. Then run `plan` again with the same target value:
+a move that stopped half-way is reported as interrupted, is counted once by `inventory`,
+and is finished by the next `apply`. If a new inventory equals that operation's
+`inventory-before.txt`, finish with `apply`, or rename back as above. Otherwise, restore
+that operation's recovery point only if the instance provably stayed closed; if it did
+not, keep the current state and start a new operation.
 
 ### Rehearsal record
 
@@ -287,14 +322,20 @@ upload, a new operation renaming everything back.
 Afterwards the configuration was byte-for-byte the original, and the smoke test passed
 15 of 15. The one-off container's output reached the terminal with `--log-driver none`.
 
-The tool's tests (`ops/test_secret_rotation.py`, 20 tests on synthetic files, run with
-the server image and no network) cover a forward and inverse run with identical
-inventories; an occupied target refused before any rename; a target that appears during
-the run left untouched, with the source kept; a link at the target not mistaken for an
-interrupted move; two files converging on one name; an interrupted move counted once by
-the inventory and finished by `apply`; a linked directory and a linked entry refused; no
+The closure steps were added after those operations and rehearsed separately: both
+restart policies were set to `no` and later restored from the record, one container per
+command; the proof before a restore held while the client stayed stopped, and failed
+after the client was started and stopped again, as a reboot would.
+
+The tool's tests (`ops/test_secret_rotation.py`, 22 tests on synthetic files, run with the
+server image and no network) cover a forward and inverse run with identical inventories;
+an occupied target refused before any rename; a target that appears during the run left
+untouched, with the source kept; a link at the target not mistaken for an interrupted
+move; two files converging on one name; an interrupted move counted once by the inventory
+and finished by `apply`, while distinct entries sharing an inode keep their own rows, so
+removing one changes the inventory; a linked directory and a linked entry refused; no
 secret in any output; the tool's hash and user reported by `status`; error text withheld;
-and the readiness wait refusing redirects, wrong answers including a JSON array, answers
-after its deadline, and a slow response held past it. Not rehearsed: Docker on a
-production host, and restoring a recovery point, which uses the instance's own backup
-method.
+and the readiness wait refusing redirects, a success status other than 200, wrong answers
+including a JSON array, answers after its deadline, and a slow response held past it. Not
+rehearsed: Docker on a production host, and restoring a recovery point, which uses the
+instance's own backup method.

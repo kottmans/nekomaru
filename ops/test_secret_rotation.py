@@ -217,6 +217,17 @@ class PlanAndApply(MediaStore):
         _, out, _ = self.run_cmd("plan", ["--secret-stdin"], NEW)
         self.assertIn("1 interrupted", out)
 
+    def test_inventory_keeps_distinct_entries_sharing_an_inode(self):
+        self.fill()
+        first = os.path.join(self.root, "generated-thumbnails/")
+        a = os.path.join(first, self.name(1, "jpg", OLD))
+        b = os.path.join(first, self.name(2, "jpg", OLD))
+        os.link(a, b)  # post 2 thumbnail shares post 1's inode
+        before = self.inventory()
+        self.assertEqual(len(before.splitlines()), 5)
+        os.unlink(b)
+        self.assertNotEqual(self.inventory(), before)
+
     def test_status_reports_identity_without_secret(self):
         self.config["secret"] = OLD
         _, out, _ = self.run_cmd("status", ["--expect-stdin"], OLD)
@@ -316,7 +327,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         bodies = {"other": b"{}", "array": b'["postCount"]'}
         body = bodies.get(self.mode, b'{"postCount": 1}')
-        self.send_response(200)
+        self.send_response(201 if self.mode == "created" else 200)
         self.end_headers()
         self.wfile.write(body)
 
@@ -359,6 +370,12 @@ class WaitReady(unittest.TestCase):
         self.serve("slow")
         code, _ = self.wait(1)
         self.assertEqual(code, 1)
+
+    def test_other_success_status_is_not_ready(self):
+        self.serve("created")
+        code, text = self.wait(3)
+        self.assertEqual(code, 1)
+        self.assertIn("HTTP 201", text)
 
     def test_array_is_not_the_api(self):
         self.serve("array")

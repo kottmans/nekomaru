@@ -298,10 +298,13 @@ def cmd_inventory(args):
                 raise Stop(
                     "%s: post %d entry is not a regular file" % (rel, post_id)
                 )
-            # Both names of an interrupted move are one file: count it once.
-            if (info.st_dev, info.st_ino) in seen:
+            # The old and new names of one post's file in one directory are
+            # an interrupted move: count that file once. Entries with any
+            # other directory, post or extension keep their own rows.
+            alias = (rel, post_id, ext, info.st_dev, info.st_ino)
+            if alias in seen:
                 continue
-            seen.add((info.st_dev, info.st_ino))
+            seen.add(alias)
             digest = hashlib.sha256()
             with open(os.path.join(root, rel, entry), "rb") as handle:
                 for block in iter(lambda: handle.read(1 << 20), b""):
@@ -384,16 +387,23 @@ def cmd_wait_ready(args):
         signal.setitimer(signal.ITIMER_REAL, remaining)
         try:
             with opener.open(request, timeout=min(5, remaining)) as response:
+                status = response.status
                 raw = response.read(1 << 16)
-            body = json.loads(raw)
-            count = body.get("postCount") if isinstance(body, dict) else None
-            if time.monotonic() > deadline:
-                last = "answered after the deadline"
-                break
-            if type(count) is int and count >= 0:
-                print("API ready")
-                return 0
-            last = "unexpected answer"
+            if status != 200:
+                last = "HTTP %d" % status
+            else:
+                body = json.loads(raw)
+                if isinstance(body, dict):
+                    count = body.get("postCount")
+                else:
+                    count = None
+                if time.monotonic() > deadline:
+                    last = "answered after the deadline"
+                    break
+                if type(count) is int and count >= 0:
+                    print("API ready")
+                    return 0
+                last = "unexpected answer"
         except urllib.error.HTTPError as error:
             last = "HTTP %d" % error.code
         except (OSError, ValueError) as error:
