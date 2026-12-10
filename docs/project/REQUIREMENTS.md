@@ -79,6 +79,8 @@ first. Until then the baseline behavior continues unchanged. Source: Planner.
 
 Submitting a Danbooru post page (for example `https://danbooru.donmai.us/posts/<id>?q=…`)
 on the upload page currently fails with "Could not extract content location from URL."
+The maintainer requires the same for the other major boorus he imports from: yande.re,
+Gelbooru and Zerochan (REQ-029).
 
 | ID | Requirement | Source |
 |---|---|---|
@@ -91,6 +93,7 @@ on the upload page currently fails with "Could not extract content location from
 | REQ-026 | URL import cannot be used to reach internal resources. The scheme is restricted to HTTP(S); loopback, private, link-local, multicast and cloud-metadata destinations are refused for IPv4 and IPv6, including after DNS resolution and on every redirect; credentials embedded in URLs are refused; subprocess arguments cannot be interpreted as options; requests have time and size limits. | Brief |
 | REQ-027 | A URL or media location returned by a remote service is validated with the same rules as one typed by a user. | Brief |
 | REQ-028 | Logs and error messages never contain credentials or tokens. | Brief |
+| REQ-029 | Post page URLs from yande.re, Gelbooru and Zerochan resolve to the post's original media through each site's official API, as REQ-020 requires for Danbooru; REQ-021 and REQ-023 to REQ-028 apply to each of these sites in the same way. | Maintainer (2026-12-10) |
 
 **Future scope (not committed).** Optional import of Danbooru metadata (tags by
 category, rating, source attribution) through an explicit, documented mapping that the
