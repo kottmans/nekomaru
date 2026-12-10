@@ -40,6 +40,9 @@ Nothing; T-007's correction to F002 awaits verification.
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
+- [T-008](TASKS.md#t-008) — download protections implemented and verified in the
+  development instance, except the source rules awaiting the F002 verification; not
+  pushed.
 - [T-011](COMPLETED_TASKS.md#t-011) — negated string filters include posts without a value,
   so `-source:*` works; awaits the combined review, not pushed.
 - [T-006](COMPLETED_TASKS.md#t-006) — the URL download path characterized in the

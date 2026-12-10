@@ -401,3 +401,17 @@ def read_asset():
             return handle.read()
 
     return get
+
+
+@pytest.fixture
+def fake_web(monkeypatch):
+    """Loopback fixture servers reachable through the guarded fetch."""
+    from szurubooru.func import fetch
+    from szurubooru.tests.fake_web import FakeWeb
+
+    web = FakeWeb()
+    monkeypatch.setattr(fetch, "resolver", web.resolve)
+    monkeypatch.setattr(fetch, "connector", web.connect)
+    monkeypatch.setattr(fetch, "tls_context", web.tls_context)
+    yield web
+    web.close()

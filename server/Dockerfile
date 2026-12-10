@@ -14,6 +14,8 @@ RUN apk --no-cache add \
         libavif \
         libavif-dev \
         ffmpeg \
+        # sandbox for yt-dlp (SEC-001); without it yt-dlp is disabled: \
+        bubblewrap \
         # from requirements.txt: \
         py3-yaml \
         py3-psycopg2 \

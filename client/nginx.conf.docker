@@ -58,6 +58,16 @@ http {
             error_page 500 502 503 504 @badproxy;
         }
 
+        # Staged uploads and custom thumbnails hold fetched bytes that no client
+        # reads; the server reads them from disk (SEC-001).
+        location /data/temporary-uploads/ {
+            return 404;
+        }
+
+        location /data/posts/custom-thumbnails/ {
+            return 404;
+        }
+
         location /data/ {
             rewrite ^/data/(.*) /$1 break;
             root /data;

@@ -1,0 +1,3 @@
+Synthetic TLS fixtures for the guarded fetch tests (test_fetch.py). A throwaway CA,
+whose key was discarded, signed certificates for media.test and other.test. They
+protect nothing and are trusted only by those tests.

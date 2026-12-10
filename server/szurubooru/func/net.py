@@ -1,84 +1,49 @@
 import json
 import logging
-import subprocess
 import urllib.error
 import urllib.request
 from threading import Thread
 from typing import Any, Dict, List
 
-from szurubooru import config, errors
-from szurubooru.func import mime
+from szurubooru import config
+from szurubooru.func import fetch, mime, video_downloader
 
 logger = logging.getLogger(__name__)
-_dl_chunk_size = 2 ** 15
 
-
-class DownloadError(errors.ProcessingError):
-    pass
-
-
-class DownloadTooLargeError(DownloadError):
-    pass
+# The download errors live with the guarded fetch; the names stay here.
+DownloadError = fetch.DownloadError
+DownloadTooLargeError = fetch.DownloadTooLargeError
 
 
 def download(url: str, use_video_downloader: bool = False) -> bytes:
+    """Download a URL through the guarded fetch (SEC-001).
+
+    With the downloader privilege, yt-dlp runs first, in its sandbox, and the
+    URL it prints is fetched instead. If yt-dlp fails or is unavailable, the
+    URL itself is fetched; when that gives no recognized media, the yt-dlp
+    failure is reported.
+    """
     assert url
-    youtube_dl_error = None
+    downloader_error = None
+    target = url
     if use_video_downloader:
         try:
-            url = _get_youtube_dl_content_url(url) or url
-        except errors.ThirdPartyError as ex:
-            youtube_dl_error = ex
+            target = video_downloader.extract_url(url) or url
+        except (
+            video_downloader.ExtractionError,
+            video_downloader.Unavailable,
+        ) as ex:
+            downloader_error = ex
 
-    request = urllib.request.Request(url)
-    if config.config["user_agent"]:
-        request.add_header("User-Agent", config.config["user_agent"])
-    request.add_header("Referer", url)
-
-    content_buffer = b""
-    length_tally = 0
-    try:
-        with urllib.request.urlopen(request) as handle:
-            while chunk := handle.read(_dl_chunk_size):
-                length_tally += len(chunk)
-                if length_tally > config.config["max_dl_filesize"]:
-                    raise DownloadTooLargeError(
-                        "Download target exceeds maximum. (%d)"
-                        % (config.config["max_dl_filesize"]),
-                        extra_fields={"URL": url},
-                    )
-                content_buffer += chunk
-    except urllib.error.HTTPError as ex:
-        raise DownloadError(
-            "Download target returned HTTP %d. (%s)" % (ex.code, ex.reason),
-            extra_fields={"URL": url},
-        ) from ex
+    content = fetch.fetch(target).content
 
     if (
-        youtube_dl_error
-        and mime.get_mime_type(content_buffer) == "application/octet-stream"
+        downloader_error
+        and mime.get_mime_type(content) == "application/octet-stream"
     ):
-        raise youtube_dl_error
+        raise downloader_error
 
-    return content_buffer
-
-
-def _get_youtube_dl_content_url(url: str) -> str:
-    cmd = ["yt-dlp", "--format", "best", "--no-playlist"]
-    if config.config["user_agent"]:
-        cmd.extend(["--user-agent", config.config["user_agent"]])
-    cmd.extend(["--get-url", url])
-    try:
-        return (
-            subprocess.run(cmd, text=True, capture_output=True, check=True)
-            .stdout.split("\n")[0]
-            .strip()
-        )
-    except subprocess.CalledProcessError:
-        raise errors.ThirdPartyError(
-            "Could not extract content location from URL.",
-            extra_fields={"URL": url},
-        ) from None
+    return content
 
 
 def post_to_webhooks(payload: Dict[str, Any]) -> List[Thread]:

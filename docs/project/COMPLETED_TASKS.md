@@ -824,3 +824,33 @@ isort 5.12.0 and flake8 6.0.0 are clean on the changed files.
 
 **Review:** part of the maintainer's combined review, chosen on 2026-12-09.
 
+---
+
+<a id="t-018"></a>
+
+## T-018 — Reconcile the offline fetch regression checks with redacted errors
+
+**Status:** Complete; part of the maintainer's combined review
+**Completed:** 2026-12-09
+**Owner:** Implementer
+**Phase:** 1
+**Related task:** T-008
+**Source:** [Combined review round 2, F004](reviews/T-007.md#round-2)
+
+### Acceptance criteria
+
+- Update the two T-006 error assertions that expect a URL in `extra_fields`.
+  Keep checks for the error class, HTTP status or file-size limit as applicable,
+  and assert that diagnostics contain no submitted URL.
+- Account for these assertion changes in the T-008 regression gate alongside
+  the referrer and extraction-error changes. Run the cases through the guarded
+  fetch with its offline resolver and connector fixtures.
+
+### Closure — 2026-12-09
+
+Done within T-008: `server/szurubooru/tests/func/test_net_download.py` runs the T-006
+cases through the guarded fetch with the injected resolver and connector. The oversize
+and HTTP-error cases assert their error class and message, no `extra_fields` and no URL
+in the message; the `Referer` case expects the origin; the yt-dlp failure cases expect a
+`DownloadError`.
+

@@ -14,6 +14,7 @@ or closed.
 |---|---|
 | Documentation only (Markdown, comments) that no build reads | Relative links and anchors resolve; no private data in the diff. No test run. |
 | Server code, migrations or server dependencies | Full server suite (§2). New behavior has new tests; security-relevant code has negative tests. |
+| Server-side downloads (`func/fetch.py`, `func/net.py`, `func/video_downloader.py`) | Full server suite with the network disabled, run under rootless podman so the real-sandbox tests in `test_video_downloader.py` run; they skip where bubblewrap cannot create namespaces (as under Docker's default seccomp profile, so CI skips them). Then the T-006 cases in the development instance, where `videoDownloader` in `GET /api/info` must be `true`. |
 | A migration | Server suite plus an upgrade of a database at the previous head; before deployment, an upgrade of a restored copy of the production database (Phase 5). |
 | Client code, templates or styles | Client image build (§2) and the browser checks in §5 for the affected views. |
 | Dockerfiles, compose files, CI | The affected image builds; for CI, a workflow run on the fork. |

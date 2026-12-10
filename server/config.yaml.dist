@@ -23,6 +23,13 @@ thumbnails:
 user_agent:
 max_dl_filesize: 25.0E+6 # maximum filesize limit in bytes
 
+# URL import (Nekomaru). Every server-side download is checked: only http and
+# https, only public addresses, after DNS and on every redirect, within time
+# and size limits. List further networks to refuse here, for example the
+# host's own public address if it reaches internal services.
+url_import:
+    refused_networks: []
+
 # automatically convert animated GIF uploads to video formats
 convert:
    gif:

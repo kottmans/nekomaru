@@ -70,6 +70,7 @@ def test_info_api(
             "posts:view:featured": "regular",
         },
         "canSendMails": True,
+        "videoDownloader": False,
     }
 
     with fake_datetime("2016-01-01 13:00"):

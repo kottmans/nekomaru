@@ -2,7 +2,6 @@ import os
 
 import pytest
 
-from szurubooru import errors
 from szurubooru.func import net
 from szurubooru.func.util import get_sha1
 
@@ -112,7 +111,7 @@ def test_content_download(url, expected_sha1):
 )
 def test_bad_content_downlaod():
     url = "http://info.cern.ch/hypertext/WWW/TheProject.html"
-    with pytest.raises(errors.ThirdPartyError):
+    with pytest.raises(net.DownloadError):
         net.download(url, use_video_downloader=True)
 
 

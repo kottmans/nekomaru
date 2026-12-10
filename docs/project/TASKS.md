@@ -17,7 +17,8 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-008 — Implement fetch protections for server-side downloads
 
-**Status:** Ready
+**Status:** Implemented except the source rules, which await the F002 verification;
+review deferred to the maintainer's combined review
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-007
@@ -89,6 +90,36 @@ From [SEC-001](DECISIONS.md#sec-001) as amended and [ARCHITECTURE §6a](ARCHITEC
   local fixture could use is one the protections refuse, and an override for testing
   would be a bypass in production code.
 - `SECURITY.md` and ARCHITECTURE §6 describe the implemented protections.
+
+### Implementation record — 2026-12-09
+
+**Done:** the guarded fetch (`server/szurubooru/func/fetch.py`) with every refusal, the
+pinned connection and TLS identity, redirects, deadlines, the bounded DNS pool and size
+limits; `net.download` on it; yt-dlp in the bubblewrap sandbox with the downloader proxy
+and the fail-closed probe (`func/video_downloader.py`, `func/sandbox_relay.py`,
+`bubblewrap` in the image); `videoDownloader` in `GET /api/info`; network failures and
+yt-dlp failures as `DownloadError` naming at most the host; the nginx refusals; the
+`url_import.refused_networks` setting; the T-006 tests carried onto the injected resolver
+and connector, which is T-018. The sandbox's `/dev` holds only `null`, `zero`, `random`
+and `urandom`, because a rootless container refuses to mount devpts.
+
+**Not done yet:** the source rules (no fetch URL as source, per-upload tokens, the fetch
+chain filter), which wait for the F002 verification of SEC-001's latest amendment.
+
+**Tests:** `test_fetch.py` (74), `test_video_downloader.py` (30, including the real
+sandbox's probe and kill limit), `test_net_download.py` (13), and the info test. The
+full server suite passes offline under rootless podman: 1380 passed, 10 skipped, 1
+xfailed before the Host header fix below, which added 4 tests.
+
+**Development instance** (rebuilt from this checkout): `videoDownloader` is true; the
+temporary-upload and custom-thumbnail paths return 404 through nginx; the yt-dlp page
+imports its MP4 through the sandbox; the direct image, the redirect and the oversized file
+behave as recorded in T-006; the unresolvable host is a `DownloadError` (HTTP 400) and
+`192.0.2.1` is refused at once, where T-006 recorded a bare 500 and a worker held for
+136 s. YouTube and Danbooru pages still fail with "Could not extract content location
+from URL.", now as HTTP 400. The first run found the guarded fetch sending
+`Host: <host>:443` on https, which a CDN refused with 403; the connection now names a
+port only when it is not the default, with a test.
 
 ---
 
@@ -264,27 +295,6 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - Every Zerochan API request counts in the limiter, and a 429 starts the shared cooldown.
 - A Zerochan post imports end to end in the development instance with its tags under the
   tag rules, and importing it again is refused as a duplicate.
-
----
-
-<a id="t-018"></a>
-
-## T-018 — Reconcile the offline fetch regression checks with redacted errors
-
-**Status:** Proposed · **Priority:** Before T-008 verification
-**Owner:** Implementer
-**Phase:** 1
-**Related task:** T-008
-**Source:** [Combined review round 2, F004](reviews/T-007.md#round-2)
-
-### Acceptance criteria
-
-- Update the two T-006 error assertions that expect a URL in `extra_fields`.
-  Keep checks for the error class, HTTP status or file-size limit as applicable,
-  and assert that diagnostics contain no submitted URL.
-- Account for these assertion changes in the T-008 regression gate alongside
-  the referrer and extraction-error changes. Run the cases through the guarded
-  fetch with its offline resolver and connector fixtures.
 
 ---
 
