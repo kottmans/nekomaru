@@ -4,7 +4,7 @@
 **Overall state:** Phase 1 implemented and verified in the development instance except the
 Zerochan end-to-end import; Gelbooru import is on hold. Every task the combined review
 approved is pushed, up to `d34e4f52` (2026-12-10, CI passing). T-022, which closes the
-three High findings it left open, is in review and local.
+three High findings it left open, is approved and local.
 **Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-10 (`main` at `9be48805`, local; `origin/main` at `d34e4f52`)
 **Owner:** Planner; task owners update their own entries
@@ -20,15 +20,7 @@ three High findings it left open, is in review and local.
 
 ## In progress
 
-- [T-022](TASKS.md#t-022) — the three High findings round 2 of the combined review left
-  open, closed: a sandbox start that runs out of time before its marker disables yt-dlp,
-  only a complete library scan is kept, `fec0::/10` is refused, and aliases take the
-  first known type in submission order. Review round 1 left one finding,
-  [T-022-F001](reviews/T-022.md#round-1): the library scan could be kept with a sibling
-  library the sandbox lacks. Round 2 found two path cases still open. Corrected:
-  every library path ldd gives must open the same file in the sandbox. Awaiting
-  re-review, not pushed. Round 3 found later mounts applied only to the final file.
-  Corrected: they now apply to traversed directories, covered siblings and binds.
+None.
 
 ## Completed
 
@@ -82,12 +74,15 @@ three High findings it left open, is in review and local.
   [T-020](COMPLETED_TASKS.md#t-020) — the design review's accepted limits followed up:
   offline fetch checks against redacted errors, yande.re's visibility filter, and tag
   import serialized with default-category changes; pushed.
+- [T-022](COMPLETED_TASKS.md#t-022) — the three High findings round 2 of the combined
+  review left open are closed. A sandbox start that runs out of time disables yt-dlp. A
+  library scan is kept only when every library path opens alike in the sandbox.
+  `fec0::/10` is refused, and aliases take the first known type. Approved in round 4, the
+  final pass, with one accepted Medium limit; not pushed.
 
 ## Next
 
-1. The re-review of [T-022](TASKS.md#t-022)'s round 3 correction, the final pass. T-022
-   closes the three High findings round 2 of the combined review left open, none of them
-   blocking.
+1. A push of [T-022](COMPLETED_TASKS.md#t-022), after the maintainer's approval.
 2. T-016's end-to-end import needs a Zerochan username in the development instance's
    configuration.
 3. T-015 is on hold by the maintainer's decision (2026-12-10): server-side Gelbooru import
