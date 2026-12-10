@@ -17,7 +17,9 @@
 
 ## In progress
 
-Nothing in progress.
+- [T-006](TASKS.md#t-006) — the URL download path characterized in the development
+  instance, for each case, route and privilege, with offline tests that pin what the
+  redesign must keep; in review.
 
 ## Completed
 
