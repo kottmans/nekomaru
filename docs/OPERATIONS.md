@@ -47,6 +47,9 @@ secret: given a value on stdin, it says only whether the configuration holds tha
 - The database server must serve only this instance. If it also holds other
   applications' databases, stopping it stops them too; do not use this procedure as
   written.
+- The database's data directory must be self-contained: no tablespace or write-ahead log
+  stored elsewhere. Step 4 checks this; if it fails, the copy would miss data, so do not
+  use this procedure as written.
 - Copy `ops/secret-rotation.py` to the host. It is public code; leave it readable by
   everyone (mode 644), because the container user must be able to read it.
 - Know the names of the server, client and database containers, the exact image the
@@ -67,6 +70,29 @@ secret: given a value on stdin, it says only whether the configuration holds tha
   ```sh
   umask 077
   mkdir -m 700 <backup>
+  ```
+
+- Define the overlap check. It lists every container with a mount that is one of the two
+  stores, contains one (a parent directory), or lies inside one, comparing canonical
+  paths. Its output must name only the instance's own containers.
+
+  ```sh
+  overlap() {
+    media=$(readlink -m '<host path behind /data>')
+    data=$(readlink -m '<host path behind the database data>')
+    for id in $(docker ps -aq); do
+      name=$(docker inspect --format '{{.Name}}' "$id")
+      docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$id" |
+      while read -r src; do
+        [ -n "$src" ] || continue
+        src=$(readlink -m "$src")
+        for store in "$media" "$data"; do
+          case "$store/" in "${src%/}/"*) echo "$name" ;; esac
+          case "$src/" in "${store%/}/"*) echo "$name" ;; esac
+        done
+      done
+    done | sort -u
+  }
   ```
 
 - Define the one-off command for the steps that run while the server is stopped. It
@@ -129,8 +155,8 @@ Stop at any step whose check fails, and follow the rollback section.
 
 3. **Stop the server, then the database.** Confirm that none of the instance's containers
    is running, and record the identity and start time of both. Then check that no other
-   container mounts the media store or the database's data directory: the last command
-   must list only the instance's own containers. From here until step 12 neither the API
+   container can reach the media store or the database's data directory: `overlap` must
+   name only the instance's own containers. From here until step 12 neither the API
    nor the database runs, so nothing can write to either store; on the host, make sure
    no other process writes there either.
 
@@ -140,19 +166,24 @@ Stop at any step whose check fails, and follow the rollback section.
    docker ps
    docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> <database> \
      > <backup>/stopped.txt
-   docker ps -aq | xargs docker inspect --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' \
-     | grep -F -e '<host path behind /data>' -e '<host path behind the database data>'
+   overlap
    ```
 
 4. **Take the recovery point**: a copy of the database's data directory, a complete copy
    of the media store from the host path behind `/data`, and a copy of `config.yaml`.
    Because the database is stopped, its data directory is a consistent physical backup;
    it restores with the same PostgreSQL version, which the unchanged database image
-   provides. Check that the copies are complete, for example by comparing file counts and
-   sizes.
+   provides. First confirm that the data directory is self-contained: `PG_VERSION` names
+   the major version, and `find` must print nothing, because a tablespace or a relocated
+   write-ahead log appears as a link to files the copy would not include. Then copy, run
+   the same `find` on the copy, and check that the copies are complete, for example by
+   comparing file counts and sizes.
 
    ```sh
+   cat '<host path behind the database data>/PG_VERSION'
+   find '<host path behind the database data>' -type l
    cp -a <host path behind the database data> <backup>/database
+   find <backup>/database -type l
    cp -a <host path behind /data> <backup>/media
    cp <config.yaml> <backup>/config.yaml.old
    ```
@@ -291,7 +322,7 @@ store, and that can be proven. From step 12 on it cannot be proven: the API runs
 something could reach it.
 
 **The closure proof.** The two `diff` commands must print nothing, every container must
-report `false`, `docker port` must print nothing, and the last command must list only the
+report `false`, `docker port` must print nothing, and `overlap` must name only the
 instance's own containers:
 
 ```sh
@@ -300,8 +331,7 @@ docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <server> <datab
   | diff - <backup>/stopped.txt
 docker inspect --format '{{.Name}} {{.State.Running}}' <client> <server> <database>
 docker port <server>
-docker ps -aq | xargs docker inspect --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' \
-  | grep -F -e '<host path behind /data>' -e '<host path behind the database data>'
+overlap
 ```
 
 Include every other way in from step 1. A failed proof is the safe answer.
@@ -318,8 +348,9 @@ Include every other way in from step 1. A failed proof is the safe answer.
   `<backup>/inventory-before.txt`. Then follow *Reopen after going back* below.
 - *Restore the recovery point*, when the media is not intact (the inventories differ, or a
   new `plan` reports conflicts you cannot explain). Restore the database's data
-  directory, the media store and `config.yaml` together from step 4, then reconcile and
-  check the names before anything starts: `rotate status --expect-stdin <
+  directory, the media store and `config.yaml` together from step 4; `find` on the
+  restored data directory must print nothing. Then reconcile and check the names before
+  anything starts: `rotate status --expect-stdin <
   <backup>/old-secret` says `True`; `rotate plan` and, if it lists renames,
   `rotate apply` with `<backup>/old-secret` leave nothing to rename (a recovery point
   taken on a partly renamed store has files under both names until this step); and
@@ -395,7 +426,15 @@ a counter cannot prove that no write happened.
 database stopped, the database's data directory was copied, unpacked into a separate
 scratch volume and started there as its own PostgreSQL 11 server without network; it
 held the same 7 posts as the live database. The scratch server and volume were then
-removed and the instance started again.
+removed and the instance started again. The data directory was self-contained:
+`PG_VERSION` 11, no links, `pg_wal` a directory inside it, no tablespace entries. On a
+synthetic layout, the same `find` reported one link for an external tablespace and one
+for a relocated write-ahead log.
+
+**Overlap rehearsal** (development instance): `overlap` named only the instance's three
+containers. A never-started container mounting the stores' common parent directory, and
+another mounting a folder inside the media store, were each named by `overlap`, while the
+earlier literal-path filter missed the parent mount. Both were then removed.
 
 The tool's tests (`ops/test_secret_rotation.py`, 23 tests on synthetic files, run with the
 server image and no network) cover a forward and inverse run with identical inventories; a
