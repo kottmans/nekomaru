@@ -3,8 +3,11 @@
 const api = require("../api.js");
 const config = require("../config.js");
 const Info = require("../models/info.js");
+const PostList = require("../models/post_list.js");
 const topNavigation = require("../models/top_navigation.js");
 const HomeView = require("../views/home_view.js");
+
+const RECENT_POST_COUNT = 12;
 
 class HomeController {
     constructor() {
@@ -17,6 +20,10 @@ class HomeController {
             buildDate: config.meta.buildDate,
             canListSnapshots: api.hasPrivilege("snapshots:list"),
             canListPosts: api.hasPrivilege("posts:list"),
+            canUploadPosts: api.hasPrivilege("posts:create"),
+            canListTags: api.hasPrivilege("tags:list"),
+            canListPools: api.hasPrivilege("pools:list"),
+            canListComments: api.hasPrivilege("comments:list"),
             isDevelopmentMode: config.environment == "development",
         });
 
@@ -34,6 +41,16 @@ class HomeController {
             },
             (error) => this._homeView.showError(error.message)
         );
+
+        if (api.hasPrivilege("posts:list")) {
+            PostList.search("", 0, RECENT_POST_COUNT, [
+                "id",
+                "thumbnailUrl",
+            ]).then(
+                (response) => this._homeView.setRecentPosts(response.results),
+                () => this._homeView.setRecentPostsUnavailable()
+            );
+        }
     }
 
     showSuccess(message) {

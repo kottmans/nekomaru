@@ -10,7 +10,9 @@ const TagAutoCompleteControl = require("../controls/tag_auto_complete_control.js
 
 const template = views.getTemplate("home");
 const footerTemplate = views.getTemplate("home-footer");
+const statsTemplate = views.getTemplate("home-stats");
 const featuredPostTemplate = views.getTemplate("home-featured-post");
+const recentPostsTemplate = views.getTemplate("home-recent-posts");
 
 class HomeView {
     constructor(ctx) {
@@ -49,9 +51,33 @@ class HomeView {
 
     setStats(stats) {
         views.replaceContent(
-            this._footerContainerNode,
-            footerTemplate(Object.assign({}, stats, this._ctx))
+            this._statsContainerNode,
+            statsTemplate(Object.assign({}, stats))
         );
+        views.replaceContent(
+            this._footerContainerNode,
+            footerTemplate(Object.assign({}, this._ctx))
+        );
+    }
+
+    setRecentPosts(posts) {
+        if (this._recentPostsContainerNode) {
+            views.replaceContent(
+                this._recentPostsContainerNode,
+                recentPostsTemplate({ posts: [...posts] })
+            );
+        }
+    }
+
+    setRecentPostsUnavailable() {
+        if (this._recentPostsContainerNode) {
+            views.replaceContent(
+                this._recentPostsContainerNode,
+                views.htmlToDom(
+                    "<p class='home-recent-empty'>Recent uploads could not be loaded.</p>"
+                )
+            );
+        }
     }
 
     setFeaturedPost(postInfo) {
@@ -64,7 +90,8 @@ class HomeView {
                 this._postContainerNode,
                 postInfo.featuredPost,
                 () => {
-                    return [window.innerWidth * 0.8, window.innerHeight * 0.7];
+                    const width = this._postContainerNode.clientWidth;
+                    return [width, Math.max(width * 0.75, 200)];
                 },
                 "fit-both"
             );
@@ -85,6 +112,14 @@ class HomeView {
 
     get _footerContainerNode() {
         return this._hostNode.querySelector(".footer-container");
+    }
+
+    get _statsContainerNode() {
+        return this._hostNode.querySelector(".stats-container");
+    }
+
+    get _recentPostsContainerNode() {
+        return this._hostNode.querySelector(".recent-posts-container");
     }
 
     get _postInfoContainerNode() {

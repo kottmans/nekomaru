@@ -93,7 +93,7 @@ REQ-046 and PRD-001 record the target. The AGENTS context table now points to WE
 
 ## T-024 — Bring the Sticker theme and brand assets into the client
 
-**Status:** Proposed
+**Status:** In Review, with T-023 and T-025
 **Owner:** Implementer
 **Phase:** 3
 **Depends on:** T-023
@@ -111,11 +111,59 @@ REQ-046 and PRD-001 record the target. The AGENTS context table now points to WE
 - Every main view (post list, post, upload, tags, pools, comments, users, settings) still
   works and stays readable in both themes, checked in the development instance (REQ-044).
 
+### Implementation record — 2026-12-10
+
+- **Theme:** `client/css/nekomaru-theme.styl` layers the theme over upstream's styles.
+  `build.js` bundles it last, and upstream's view styles keep their layout.
+  `client/css/colors.styl` takes the WEB_SPEC §2 values under its existing names, plus
+  the new roles.
+  - Link colours use zero-specificity `:where()` selectors, so the tag and pool category
+    colours, which are single-class rules added at run time, still win.
+  - Upstream uses the muted colour in 18 places, some without a dark-theme counterpart.
+    Its old mid-grey read on both grounds, but no colour reaches 4.5:1 on both pale sky
+    and navy, so the theme adds the dark values. Icon links lose upstream's half opacity,
+    which put them under 3:1.
+  - Buttons get an explicit focus ring: upstream sets `outline: 0` on them with a more
+    specific selector.
+- **Fonts:** Fredoka and Nunito, variable WOFF2, Latin and Latin Extended subsets plus
+  Nunito italic for Latin; 150 KB in all. They are in `client/fonts/` with their OFL
+  licence files.
+  - The reason for the new dependency: PRD-001's rounded type, served by the instance
+    itself so no outside font service sees visitors.
+  - The files come from the Google Fonts API, and the licences from the google/fonts
+    repository, on 2026-12-10.
+- **Brand assets:** derived from the maintainer's logo, with the alpha of its
+  near-opaque body pixels raised to fully opaque.
+  - `logo.png` and `logo-small.png`.
+  - The favicon, a draft simplified mark: the cat's face and paws in a rounded square.
+  - `app.png` and `splash.png`, from which the build generates the web-app icons and
+    splash screens.
+  - The manifest is named Nekomaru, and the theme colour is the accent blue.
+- **Navigation:**
+  - The Home item shows the small logo, and keeps "Home" as its accessible name. On
+    phones it shows the text.
+  - The settings item had no accessible name, because its title was only an icon. It now
+    carries "Settings": hidden visually on desktop, shown beside the icon in the phone
+    menu.
+  - The phone menu's instance name stays on one line.
+- **`index.htm`:** declares `lang='en'`, the new theme colour and the 64 px favicon.
+
+**Checks:**
+- The client image builds. prettier 2.7.1 and eslint 8.33.0 are clean on `client/js`.
+- Contrast: every pair in WEB_SPEC §3 measured, plus the disabled input, the dark input
+  border and the autocomplete highlight. All pass.
+- **Browser matrix** (WEB_SPEC §9) in headless Chrome and headless Firefox against the
+  development instance: 84 combinations in each browser, all rendered, none with horizontal scrolling.
+  - Covered: 11 views, at 375 and 1280 px, light and dark, signed in as a regular user and
+    signed out.
+  - Upload, pools, comments, users, help and settings were reviewed by eye in both
+    themes. Tag colours keep their categories in dark.
+
 <a id="t-025"></a>
 
 ## T-025 — Implement the homepage
 
-**Status:** Proposed
+**Status:** In Review, with T-023 and T-024
 **Owner:** Implementer
 **Phase:** 3
 **Depends on:** T-024
@@ -134,6 +182,40 @@ REQ-046 and PRD-001 record the target. The AGENTS context table now points to WE
 - It passes the accessibility checks for the chosen target and the browser matrix in
   TESTING.
 - Signed-out visitors see nothing new.
+
+### Implementation record — 2026-12-10
+
+- `home.tpl` renders, in order:
+  - the logo as the `h1`, with the instance's name as alternative text;
+  - the search, with a visible label, tag completion and the existing submit behaviour,
+    then links to all posts and to the search help;
+  - the featured post card (`home_featured_post.tpl`) beside the statistics
+    (`home_stats.tpl`, a `dl`) and the quick links, each under its own privilege;
+  - the recent uploads (`home_recent_posts.tpl`);
+  - the footer.
+- Without a featured post, the statistics and quick links share the row.
+- `home_controller.js` asks for the 12 newest posts through `PostList.search` with the
+  fields `id` and `thumbnailUrl`, only when the viewer may list posts. That search
+  applies the viewer's safety settings exactly as the post list does. A failed search
+  leaves one line in that section.
+- The featured post keeps upstream's post content control, now sized to the card's width.
+- The footer no longer repeats the statistics, and credits szurubooru. Its build link
+  points to the fork's commits, since the version string is a fork commit.
+- No new API endpoint or response field.
+
+**Checks:**
+- Homepage screenshots at 1280, 375 and 320 px, light and dark, signed in and out, in
+  Chrome and Firefox; no horizontal scrolling at any width.
+- Signed out, the development instance's anonymous rank shows the logo and the statistics
+  only, as upstream's footer did.
+- In the development instance, sample posts were uploaded with free artwork
+  (Pepper&Carrot by David Revoy, CC BY 4.0), and one was featured, to check the card with
+  a real wide image.
+- **Keyboard pass**, in Chrome, light and dark:
+  - 36 stops in a logical order, each with a 3 px focus ring: the navigation, search,
+    links, featured caption, quick links, every recent post and the footer;
+  - every homepage target is at least 24 px, except links inside a sentence (the
+    caption's user and post links, the footer links), which WCAG 2.5.8 exempts.
 
 ---
 
