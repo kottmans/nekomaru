@@ -72,27 +72,68 @@ secret: given a value on stdin, it says only whether the configuration holds tha
   mkdir -m 700 <backup>
   ```
 
-- Define the overlap check. It lists every container with a mount that is one of the two
-  stores, contains one (a parent directory), or lies inside one, comparing canonical
-  paths. Its output must name only the instance's own containers.
+- Run every command in this procedure in bash, and define two checks. Each one either
+  ends with its confirmation line and exits 0, or the check has not passed: any failed
+  listing, inspection or path lookup makes it exit non-zero without that line.
+  - `overlap` names every container with a mount that is one of the two stores, contains
+    one (a parent directory) or lies inside one, comparing canonical paths. It must name
+    the client, the server and the database and nothing else, then print
+    `overlap complete`.
+  - `dbcheck` confirms that the host directory you copy holds the whole database: the
+    database container's effective `PGDATA` is a mount of exactly that directory, no other
+    mount lies inside `PGDATA` (a separately mounted write-ahead log would), and the
+    directory contains no links (a tablespace or a relocated write-ahead log would). It
+    must print `database layout covered`.
 
   ```sh
-  overlap() {
-    media=$(readlink -m '<host path behind /data>')
-    data=$(readlink -m '<host path behind the database data>')
-    for id in $(docker ps -aq); do
-      name=$(docker inspect --format '{{.Name}}' "$id")
-      docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$id" |
+  overlap() (
+    set -o pipefail
+    media=$(readlink -m '<host path behind /data>') || exit 1
+    data=$(readlink -m '<host path behind the database data>') || exit 1
+    ids=$(docker ps -aq) || { echo "overlap: cannot list containers" >&2; exit 1; }
+    for id in $ids; do
+      name=$(docker inspect --format '{{.Name}}' "$id") || exit 1
+      sources=$(docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$id") \
+        || exit 1
       while read -r src; do
         [ -n "$src" ] || continue
-        src=$(readlink -m "$src")
+        src=$(readlink -m "$src") || exit 1
         for store in "$media" "$data"; do
           case "$store/" in "${src%/}/"*) echo "$name" ;; esac
           case "$src/" in "${store%/}/"*) echo "$name" ;; esac
         done
-      done
-    done | sort -u
-  }
+      done <<< "$sources"
+    done | sort -u || exit 1
+    echo "overlap complete"
+  )
+
+  dbcheck() (
+    set -o pipefail
+    host=$(readlink -m '<host path behind the database data>') || exit 1
+    pgdata=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' <database> \
+      | sed -n 's/^PGDATA=//p') || exit 1
+    [ -n "$pgdata" ] || { echo "dbcheck: PGDATA not found" >&2; exit 1; }
+    mounts=$(docker inspect \
+      --format '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Source}}{{println}}{{end}}' \
+      <database>) || exit 1
+    found=no
+    while IFS=$'\t' read -r dest src; do
+      [ -n "$dest" ] || continue
+      if [ "${dest%/}" = "${pgdata%/}" ]; then
+        [ "$(readlink -m "$src")" = "$host" ] \
+          || { echo "dbcheck: PGDATA comes from another host path" >&2; exit 1; }
+        found=yes
+      else
+        case "${dest%/}/" in "${pgdata%/}/"*)
+          echo "dbcheck: a separate mount lies inside PGDATA" >&2; exit 1 ;;
+        esac
+      fi
+    done <<< "$mounts"
+    [ "$found" = yes ] || { echo "dbcheck: PGDATA is not mounted from the host" >&2; exit 1; }
+    links=$(find "$host" -type l) || exit 1
+    [ -z "$links" ] || { echo "dbcheck: the data directory contains links" >&2; exit 1; }
+    echo "database layout covered"
+  )
   ```
 
 - Define the one-off command for the steps that run while the server is stopped. It
@@ -156,7 +197,7 @@ Stop at any step whose check fails, and follow the rollback section.
 3. **Stop the server, then the database.** Confirm that none of the instance's containers
    is running, and record the identity and start time of both. Then check that no other
    container can reach the media store or the database's data directory: `overlap` must
-   name only the instance's own containers. From here until step 12 neither the API
+   name only the instance's own containers and end with `overlap complete`. From here until step 12 neither the API
    nor the database runs, so nothing can write to either store; on the host, make sure
    no other process writes there either.
 
@@ -173,15 +214,15 @@ Stop at any step whose check fails, and follow the rollback section.
    of the media store from the host path behind `/data`, and a copy of `config.yaml`.
    Because the database is stopped, its data directory is a consistent physical backup;
    it restores with the same PostgreSQL version, which the unchanged database image
-   provides. First confirm that the data directory is self-contained: `PG_VERSION` names
-   the major version, and `find` must print nothing, because a tablespace or a relocated
-   write-ahead log appears as a link to files the copy would not include. Then copy, run
-   the same `find` on the copy, and check that the copies are complete, for example by
-   comparing file counts and sizes.
+   provides. First confirm that the copy will hold the whole database: `PG_VERSION` names
+   the major version, and `dbcheck` must end with `database layout covered`. If it does
+   not, the procedure does not apply as written. Then copy, check that the copy contains
+   no links, and check that the copies are complete, for example by comparing file counts
+   and sizes.
 
    ```sh
    cat '<host path behind the database data>/PG_VERSION'
-   find '<host path behind the database data>' -type l
+   dbcheck
    cp -a <host path behind the database data> <backup>/database
    find <backup>/database -type l
    cp -a <host path behind /data> <backup>/media
@@ -323,7 +364,7 @@ something could reach it.
 
 **The closure proof.** The two `diff` commands must print nothing, every container must
 report `false`, `docker port` must print nothing, and `overlap` must name only the
-instance's own containers:
+instance's own containers and end with `overlap complete`:
 
 ```sh
 docker inspect --format '{{.Name}} {{.Id}} {{.State.StartedAt}}' <client> | diff - <backup>/ingress.txt
@@ -348,9 +389,9 @@ Include every other way in from step 1. A failed proof is the safe answer.
   `<backup>/inventory-before.txt`. Then follow *Reopen after going back* below.
 - *Restore the recovery point*, when the media is not intact (the inventories differ, or a
   new `plan` reports conflicts you cannot explain). Restore the database's data
-  directory, the media store and `config.yaml` together from step 4; `find` on the
-  restored data directory must print nothing. Then reconcile and check the names before
-  anything starts: `rotate status --expect-stdin <
+  directory, the media store and `config.yaml` together from step 4, and run `dbcheck`
+  again on the restored layout; it must end with `database layout covered`. Then
+  reconcile and check the names before anything starts: `rotate status --expect-stdin <
   <backup>/old-secret` says `True`; `rotate plan` and, if it lists renames,
   `rotate apply` with `<backup>/old-secret` leave nothing to rename (a recovery point
   taken on a partly renamed store has files under both names until this step); and
@@ -436,6 +477,16 @@ containers. A never-started container mounting the stores' common parent directo
 another mounting a folder inside the media store, were each named by `overlap`, while the
 earlier literal-path filter missed the parent mount. Both were then removed.
 
+**Check-failure rehearsal** (development instance; the two documented functions run
+unchanged, with a wrapper standing in for `docker` that could make a listing or an
+inspection fail): `overlap` named the three containers and printed `overlap complete`;
+when the container listing failed it exited 1 without that line, and when one container's
+inspection failed it exited 1 with a partial list and without that line. `dbcheck`
+printed `database layout covered` for the instance (run inside the rootless namespace,
+so that the data files were readable; an unreadable directory makes it fail). It refused
+a scratch container with a write-ahead-log volume mounted inside `PGDATA`, and refused
+when `PGDATA` came from a different host path than the one to be copied.
+
 The tool's tests (`ops/test_secret_rotation.py`, 23 tests on synthetic files, run with the
 server image and no network) cover a forward and inverse run with identical inventories; a
 store with files under both names reconciled under one secret; an occupied target refused
@@ -449,3 +500,17 @@ refusing redirects, a success status other than 200, wrong answers including a J
 answers after its deadline, and a slow response held past it. Not rehearsed: Docker on a
 production host, and swapping a recovery point back into the live instance, which uses the
 instance's own backup method.
+
+### Known limits
+
+- The procedure has been rehearsed with podman on the development instance, not with
+  Docker on a production host.
+- Putting a recovery point back into the live instance has not been rehearsed; it uses
+  the instance's own backup and restore method. Only the copy's restorability was shown,
+  by starting it as a separate database.
+- A host process writing either store is excluded by instruction, not by a check.
+- It applies only to a database server that serves this instance alone, with its whole
+  data directory mounted from one host path (`dbcheck`).
+- It needs bash and GNU `readlink` on the host.
+- The last corrections, the fail-closed checks and the database layout gate, were
+  rehearsed but not independently re-reviewed.
