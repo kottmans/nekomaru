@@ -123,12 +123,16 @@ def apply_str_criterion_to_column(
     criterion: criteria.BaseCriterion,
     transformer: Callable[[str], str] = wildcard_transformer,
 ) -> SaQuery:
+    # A match requires a value, so a negated filter also matches rows without
+    # one (NULL): "-source:x" includes posts that have no source.
     if isinstance(criterion, criteria.PlainCriterion):
-        expr = column.ilike(transformer(criterion.value))
+        expr = column.isnot(None) & column.ilike(transformer(criterion.value))
     elif isinstance(criterion, criteria.ArrayCriterion):
         expr = sa.sql.false()
         for value in criterion.values:
-            expr = expr | column.ilike(transformer(value))
+            expr = expr | (
+                column.isnot(None) & column.ilike(transformer(value))
+            )
     elif isinstance(criterion, criteria.RangedCriterion):
         raise errors.SearchError(
             "Ranged criterion is invalid in this context. "

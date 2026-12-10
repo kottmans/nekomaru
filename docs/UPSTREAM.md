@@ -89,7 +89,7 @@ does not cover, it is listed under [Configuration checks](#configuration-checks)
 
 The triage proposed three tasks. On 2026-12-09 all three became tasks, chosen under the
 maintainer's delegation of pending decisions to the Planner: P-1 is
-[T-010](project/TASKS.md#t-010), P-2 is [T-011](project/TASKS.md#t-011) and P-3 is
+[T-010](project/TASKS.md#t-010), P-2 is [T-011](project/COMPLETED_TASKS.md#t-011) and P-3 is
 [T-012](project/TASKS.md#t-012). The task definitions are canonical; the notes below
 record why each was proposed.
 

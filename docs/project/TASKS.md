@@ -364,37 +364,6 @@ tag creation (#498) is out of scope.
 
 ---
 
-<a id="t-011"></a>
-
-## T-011 — Make negated source filters include posts without a source
-
-**Status:** Ready
-**Owner:** Implementer
-**Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
-**Depends on:** Phase 0 complete
-**Relevant context:** upstream #486, the source case of #619 and PR #627; triage proposal
-P-2 in [UPSTREAM](../UPSTREAM.md#proposed-tasks)
-**Risk:** Low — search results change only for negated string filters on columns that can
-be empty
-
-### Scope
-
-Adopt PR #627, which makes a negated string filter also match rows where the column is
-NULL, and add the regression test it lacks. The named-uploader case in #619 is a separate
-defect and out of scope.
-
-### Acceptance criteria
-
-- `-source:*` returns posts without a source, and `-source:x` returns every post whose
-  source does not match, including posts without one; positive filters are unchanged.
-- Server tests cover both cases.
-- Every other filter built on `create_str_filter` is checked for changed results, and the
-  changes are recorded.
-
-
-
----
-
 ## Phase 5 — Release and deployment
 
 <a id="t-012"></a>

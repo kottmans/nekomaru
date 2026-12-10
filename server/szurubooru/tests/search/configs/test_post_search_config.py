@@ -404,6 +404,31 @@ def test_filter_by_feature_count(
 @pytest.mark.parametrize(
     "input,expected_post_ids",
     [
+        ("source:*", [1, 2]),
+        ("-source:*", [3]),
+        ("source:*example.com*", [1]),
+        ("-source:*example.com*", [2, 3]),
+        ("source:*example.com*,*example.org*", [1, 2]),
+        ("-source:*example.com*,*example.org*", [3]),
+    ],
+)
+def test_filter_by_source_including_posts_without_one(
+    verify_unpaged, post_factory, input, expected_post_ids
+):
+    post1 = post_factory(id=1)
+    post2 = post_factory(id=2)
+    post3 = post_factory(id=3)
+    post1.source = "https://example.com/1"
+    post2.source = "https://example.org/2"
+    post3.source = None
+    db.session.add_all([post1, post2, post3])
+    db.session.flush()
+    verify_unpaged(input, expected_post_ids)
+
+
+@pytest.mark.parametrize(
+    "input,expected_post_ids",
+    [
         ("type:image", [1]),
         ("type:anim", [2]),
         ("type:animation", [2]),

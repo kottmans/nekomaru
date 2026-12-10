@@ -40,6 +40,8 @@ Nothing; T-007's correction to F002 awaits verification.
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
+- [T-011](COMPLETED_TASKS.md#t-011) — negated string filters include posts without a value,
+  so `-source:*` works; awaits the combined review, not pushed.
 - [T-006](COMPLETED_TASKS.md#t-006) — the URL download path characterized in the
   development instance, with 14 offline tests; approved in the combined review.
 - [T-007](COMPLETED_TASKS.md#t-007) — URL import designed
@@ -55,8 +57,8 @@ Nothing; T-007's correction to F002 awaits verification.
 1. [T-008](TASKS.md#t-008), the fetch protections, is ready; then T-009 (Danbooru), T-017
    (tags with their types) and T-014 to T-016 (yande.re, Gelbooru, Zerochan). Gelbooru
    needs an account's API key and Zerochan a username in the instance configuration
-   before their end-to-end imports can be verified. T-010 and T-011 are carried in from
-   the triage.
+   before their end-to-end imports can be verified. T-010 is carried in from the
+   triage.
 
 ## Current risks
 

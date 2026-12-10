@@ -768,3 +768,59 @@ mutation controls are implementer evidence.
 **Carried forward:** the tests' loopback transport moves behind the guarded fetch's
 injected resolver and connector in T-008, as its criteria state.
 
+---
+
+<a id="t-011"></a>
+
+## T-011 — Make negated source filters include posts without a source
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-09
+**Owner:** Implementer
+**Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
+**Depends on:** Phase 0 complete
+**Relevant context:** upstream #486, the source case of #619 and PR #627; triage proposal
+P-2 in [UPSTREAM](../UPSTREAM.md#proposed-tasks)
+**Risk:** Low — search results change only for negated string filters on columns that can
+be empty
+
+### Scope
+
+Adopt PR #627, which makes a negated string filter also match rows where the column is
+NULL, and add the regression test it lacks. The named-uploader case in #619 is a separate
+defect and out of scope.
+
+### Acceptance criteria
+
+- `-source:*` returns posts without a source, and `-source:x` returns every post whose
+  source does not match, including posts without one; positive filters are unchanged.
+- Server tests cover both cases.
+- Every other filter built on `create_str_filter` is checked for changed results, and the
+  changes are recorded.
+
+### Closure — 2026-12-09
+
+**Outcome:** `apply_str_criterion_to_column` (`server/szurubooru/search/configs/util.py`)
+now requires a value for a match, as PR #627 does, written with `isnot(None)` so flake8
+passes. A negated string filter therefore also matches rows whose column is NULL:
+`-source:*` returns posts without a source, and `-source:x` returns every post whose source
+does not match, including those without one. Positive filters are unchanged, because
+NULL never matched them.
+
+**Other filters checked.** Every filter built on `create_str_filter` or
+`apply_str_criterion_to_column` was reviewed. Filters that match through a subquery (tags,
+pools, notes, comments, favorites, uploaders, tag and pool names) apply negation outside
+the subquery and are unchanged, as are direct filters on columns declared `NOT NULL`
+(post type, safety, SHA-1 checksum and MIME type; user and snapshot fields). Negated
+filters change, now including rows without a value, on three other nullable columns:
+`-md5:x` includes posts whose MD5 has not been computed yet, `-flag:x` includes posts
+whose flags column is NULL from older migrations, and a negated comment `text:` filter
+includes comments without text.
+
+**Tests:** `test_filter_by_source_including_posts_without_one` (6 cases: positive and
+negated, plain and alternatives). With the previous function, the 3 negated cases fail.
+The full server suite passes offline: 1277 passed, 10 skipped, 1 xfailed. black 23.1.0,
+isort 5.12.0 and flake8 6.0.0 are clean on the changed files.
+
+**Review:** part of the maintainer's combined review, chosen on 2026-12-09.
+
