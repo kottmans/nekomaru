@@ -28,3 +28,6 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-020 | Default category changes during import | [T-020 review](reviews/T-020.md) |
 | T-021 | API route parameter decoding | [T-021 review](reviews/T-021.md) |
 | T-022 | Sandbox startup and library scans, site-local IPv6 and tag type ordering | [T-022 review](reviews/T-022.md) |
+| T-023 | WEB_SPEC for the Sticker identity and homepage | [T-023 review](reviews/T-023.md) |
+| T-024 | Client theme and brand assets | [T-024 review](reviews/T-024.md) |
+| T-025 | Homepage | [T-025 review](reviews/T-025.md) |
