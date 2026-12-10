@@ -27,3 +27,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-019 | yande.re visibility filtering | [T-019 review](reviews/T-019.md) |
 | T-020 | Default category changes during import | [T-020 review](reviews/T-020.md) |
 | T-021 | API route parameter decoding | [T-021 review](reviews/T-021.md) |
+| T-022 | Sandbox startup and library scans, site-local IPv6 and tag type ordering | [T-022 review](reviews/T-022.md) |
