@@ -55,9 +55,16 @@ class Context:
             return self._files[name]
 
         if name + "Url" in self._params:
+            if name == "content":
+                return net.download(
+                    self._params[name + "Url"],
+                    use_video_downloader=use_video_downloader,
+                )
+            # Thumbnails and avatars are fetched as given, not resolved.
             return net.download(
                 self._params[name + "Url"],
                 use_video_downloader=use_video_downloader,
+                resolve_posts=False,
             )
 
         if allow_tokens and name + "Token" in self._params:

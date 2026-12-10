@@ -40,6 +40,8 @@ Nothing; T-007's correction to F002 awaits verification.
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
+- [T-009](COMPLETED_TASKS.md#t-009) — Danbooru post URLs import their original file end to
+  end in the development instance, with duplicates detected; not pushed.
 - [T-008](TASKS.md#t-008) — download protections implemented and verified in the
   development instance, except the source rules awaiting the F002 verification; not
   pushed.
@@ -57,8 +59,8 @@ Nothing; T-007's correction to F002 awaits verification.
 
 ## Next
 
-1. [T-008](TASKS.md#t-008), the fetch protections, is ready; then T-009 (Danbooru), T-017
-   (tags with their types) and T-014 to T-016 (yande.re, Gelbooru, Zerochan). Gelbooru
+1. [T-017](TASKS.md#t-017) (tags with their types), then T-014 to T-016 (yande.re,
+   Gelbooru, Zerochan). The source rules of T-008 wait for the F002 verification. Gelbooru
    needs an account's API key and Zerochan a username in the instance configuration
    before their end-to-end imports can be verified. T-010 is carried in from the
    triage.

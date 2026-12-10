@@ -28,11 +28,39 @@ def test_get_file_from_url():
             env={}, method=None, url=None, params={"keyUrl": "example.com"}
         )
         assert ctx.get_file("key") == b"content"
+        # Only content URLs are resolved as site post URLs (ARC-001).
         net.download.assert_called_once_with(
-            "example.com", use_video_downloader=False
+            "example.com", use_video_downloader=False, resolve_posts=False
         )
         with pytest.raises(errors.ValidationError):
             assert ctx.get_file("non-existing")
+
+
+def test_only_content_urls_are_resolved():
+    with unittest.mock.patch("szurubooru.func.net.download"):
+        net.download.return_value = b"content"
+        ctx = rest.Context(
+            env={},
+            method=None,
+            url=None,
+            params={
+                "contentUrl": "https://danbooru.donmai.us/posts/1",
+                "thumbnailUrl": "https://danbooru.donmai.us/posts/2",
+            },
+        )
+        ctx.get_file("content")
+        ctx.get_file("thumbnail")
+        assert net.download.call_args_list == [
+            unittest.mock.call(
+                "https://danbooru.donmai.us/posts/1",
+                use_video_downloader=False,
+            ),
+            unittest.mock.call(
+                "https://danbooru.donmai.us/posts/2",
+                use_video_downloader=False,
+                resolve_posts=False,
+            ),
+        ]
 
 
 def test_getting_list_parameter():

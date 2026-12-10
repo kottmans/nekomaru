@@ -854,3 +854,87 @@ and HTTP-error cases assert their error class and message, no `extra_fields` and
 in the message; the `Referer` case expects the origin; the yt-dlp failure cases expect a
 `DownloadError`.
 
+---
+
+<a id="t-009"></a>
+
+## T-009 — Implement the Danbooru resolver
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1
+**Depends on:** T-008
+**Relevant context:** REQ-020 to REQ-025
+
+### Acceptance criteria
+
+From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- `func/sources/` has the registry and the Danbooru resolver for both of its origins.
+  Offline tests with synthetic answers cover:
+  - recognition: each host and the post route, the default port only, the ID grammar
+    (ASCII digits, no leading zero, 1 to 12), extra segments, look-alike hosts and
+    sub-domains, and that query and fragment are ignored only after the URL rules pass;
+  - an invalid ID on a post route failing as "not a valid Danbooru post URL", with no
+    fallback;
+  - the API being asked at the submitted origin, so a Safebooru URL uses Safebooru;
+  - a missing post; `is_deleted`; `is_banned`; an answer without `file_url`, which fails
+    as restricted and never uses `large_file_url`, a preview or the page;
+  - a refused, rate-limited, slow and malformed answer, and an API redirect, which fails;
+  - a file that does not match `md5`;
+  - that a post URL never reaches yt-dlp or a page fetch.
+- The same resolution serves `POST /api/posts/import-preview` (no media download, nothing
+  stored, a post creation privilege needed), reverse search, post creation, post content
+  edits and temporary uploads; thumbnails and avatars are not resolved.
+- A resolved post's saved source is the canonical post page.
+- Credentials: Danbooru's optional login is sent as Basic authentication to its API
+  origin only. With synthetic markers as the login and key, no marker reaches a media
+  request, a log, an error, an exception or a response.
+- The limiter: concurrent tests show reserved slots keep Danbooru's interval across
+  threads, the busy failure past 5 s, and a 429 cooldown shared by all callers with
+  `Retry-After` honored.
+- `config.yaml.dist` carries the `url_import` keys with empty values; `GET /api/info`
+  lists `importSites`.
+- In the development instance a Danbooru post URL imports end to end through the upload
+  page's existing requests, and importing it again is refused as a duplicate.
+
+### Closure — 2026-12-10
+
+**Outcome:** `server/szurubooru/func/sources/` holds the registry, the shared limiter and
+the Danbooru resolver for `danbooru.donmai.us` and `safebooru.donmai.us`. A content URL
+on a post route (`/posts/<id>`) is resolved through `/posts/<id>.json` at the submitted
+origin, over the guarded fetch with no redirects, and its `file_url` is fetched with the
+canonical page as `Referer` and checked against `md5`. It never reaches yt-dlp or a page
+fetch. Resolution serves post creation, post content edits, temporary uploads, reverse
+search and the new read-only `POST /api/posts/import-preview`, and not thumbnails or
+avatars. A resolved post's source is its canonical page, on creation and on a content edit
+without a source. Optional Danbooru credentials go as Basic authentication to the API
+origin only. `GET /api/info` lists `importSites`; `config.yaml.dist` carries the
+`url_import.sites.danbooru` keys empty. Every failure in the design's list has its own
+error, naming the origin that was asked.
+
+**Tests:** `tests/func/test_sources.py` (recognition, the ID grammar and invalid post
+routes, resolution at each origin, every error, the checksum, credentials with synthetic
+markers on success and failure paths, and the limiter's interval, busy failure, shared
+cooldown and `Retry-After`) and `tests/api/test_import_preview.py`, plus the
+content-only resolution test in `tests/rest/test_context.py`. The fake web answers for the
+real booru host names with a throwaway test CA. The full server suite passes offline under
+rootless podman: 1455 passed, 10 skipped, 1 xfailed, before the Safebooru naming test.
+
+**End to end in the development instance** (rebuilt from this checkout), with the
+requests the upload page sends: `https://danbooru.donmai.us/posts/12732020?q=rating%3Ag`,
+the URL that failed in T-006, previewed as Danbooru post 12732020; reverse search found
+nothing; post creation imported the original `image/png` of 7,597,794 bytes whose MD5
+matched Danbooru's, with source `https://danbooru.donmai.us/posts/12732020`. Reverse search
+then found that post, and a second import by either user was refused as
+`PostAlreadyUploadedError`. A missing post and an invalid post URL gave their own errors.
+The test post was deleted.
+
+**Observed:** Safebooru's API refuses anonymous requests (HTTP 403, reported as Safebooru
+refusing); whether a configured account changes that is not verified.
+
+**Not done here:** the import preview returns no tags yet, and the upload page does not
+call it; both come with T-017. Direct URLs keep today's source behavior until the F002
+verification settles the source rules.
+

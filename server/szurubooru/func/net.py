@@ -6,7 +6,7 @@ from threading import Thread
 from typing import Any, Dict, List
 
 from szurubooru import config
-from szurubooru.func import fetch, mime, video_downloader
+from szurubooru.func import fetch, mime, sources, video_downloader
 
 logger = logging.getLogger(__name__)
 
@@ -15,8 +15,14 @@ DownloadError = fetch.DownloadError
 DownloadTooLargeError = fetch.DownloadTooLargeError
 
 
-def download(url: str, use_video_downloader: bool = False) -> bytes:
+def download(
+    url: str, use_video_downloader: bool = False, resolve_posts: bool = True
+) -> bytes:
     """Download a URL through the guarded fetch (SEC-001).
+
+    A post page URL a site recognizes is resolved through the site's API and
+    its original file fetched (ARC-001), never handed to yt-dlp or fetched as
+    a page. ``resolve_posts`` is false for thumbnails and avatars.
 
     With the downloader privilege, yt-dlp runs first, in its sandbox, and the
     URL it prints is fetched instead. If yt-dlp fails or is unavailable, the
@@ -24,6 +30,11 @@ def download(url: str, use_video_downloader: bool = False) -> bytes:
     failure is reported.
     """
     assert url
+    if resolve_posts:
+        recognized = sources.recognize(url)
+        if recognized:
+            return sources.download(recognized)
+
     downloader_error = None
     target = url
     if use_video_downloader:

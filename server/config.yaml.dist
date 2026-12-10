@@ -29,6 +29,11 @@ max_dl_filesize: 25.0E+6 # maximum filesize limit in bytes
 # host's own public address if it reaches internal services.
 url_import:
     refused_networks: []
+    # Accounts for the sites post URLs are resolved through (never commit these)
+    sites:
+        danbooru:
+            login:    # optional
+            api_key:  # optional
 
 # automatically convert animated GIF uploads to video formats
 convert:

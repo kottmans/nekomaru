@@ -1,0 +1,116 @@
+"""Site resolvers: post page URLs to original files through official APIs.
+
+ARC-001 and ARCHITECTURE section 6a. A recognized post URL is resolved through
+the site's API and its original file fetched; it never falls back to yt-dlp
+or to a fetch of the page. Every API request goes through the guarded fetch
+and the shared limiter.
+"""
+
+import hashlib
+import urllib.parse
+from typing import List, Optional
+
+from szurubooru.func import fetch
+from szurubooru.func.sources import base, danbooru, limiter
+from szurubooru.func.sources.base import (  # noqa: F401
+    InvalidPostUrlError,
+    Recognized,
+    ResolvedPost,
+    SourceError,
+)
+
+RESOLVERS = (danbooru,)
+
+
+def recognize(url: str) -> Optional[base.Recognized]:
+    """The post a URL names, if a site recognizes it; None otherwise.
+
+    The whole URL passes the fetch rules first. A malformed post URL on a
+    site's post route raises InvalidPostUrlError rather than returning None.
+    """
+    target = fetch.parse_url(url)
+    parts = urllib.parse.urlsplit(url)
+    for resolver in RESOLVERS:
+        recognized = resolver.recognize(target, parts)
+        if recognized:
+            return recognized
+    return None
+
+
+def page_url_for(url: str) -> Optional[str]:
+    """The canonical page of a recognized post URL, without any request."""
+    try:
+        recognized = recognize(url)
+    except fetch.DownloadError:
+        return None
+    return recognized.page_url if recognized else None
+
+
+def _request(
+    site: str,
+    interval: float,
+    url: str,
+    *,
+    post_id: int,
+    site_name: str,
+    **kwargs
+) -> fetch.FetchResult:
+    try:
+        limiter.reserve(site, interval)
+    except limiter.Busy:
+        raise base.SiteBusyError(site_name) from None
+    except limiter.CoolingDown as ex:
+        raise base.SiteRateLimitedError(site_name, ex.seconds) from None
+    try:
+        return fetch.fetch(
+            url,
+            deadline_seconds=fetch.API_DEADLINE,
+            follow_redirects=False,
+            **kwargs
+        )
+    except fetch.DownloadHTTPError as ex:
+        if ex.status in (429, 503):
+            seconds = limiter.retry_after_seconds(ex.retry_after)
+            limiter.cool_down(site, seconds)
+            raise base.SiteRateLimitedError(site_name, seconds) from None
+        raise
+    except fetch.DownloadTimeoutError:
+        raise base.SiteTimeoutError(site_name, post_id) from None
+    except fetch.DownloadBusyError:
+        raise base.SiteBusyError(site_name) from None
+    except (fetch.DownloadTooLargeError, fetch.DownloadRefusedError):
+        raise base.SiteAnswerError(site_name, post_id) from None
+    except fetch.DownloadError as ex:
+        if isinstance(ex, base.SourceError):
+            raise
+        raise base.SiteAnswerError(site_name, post_id) from None
+
+
+def resolve(recognized: base.Recognized) -> base.ResolvedPost:
+    for resolver in RESOLVERS:
+        if resolver.SITE == recognized.site:
+            return resolver.resolve(recognized, _request)
+    raise base.InvalidPostUrlError(recognized.site_name)
+
+
+def download(recognized: base.Recognized) -> bytes:
+    """Resolve a recognized post and fetch its original file."""
+    resolved = resolve(recognized)
+    try:
+        content = fetch.fetch(resolved.media_url, referer=resolved.page_url)
+    except fetch.DownloadTooLargeError:
+        raise
+    except fetch.DownloadError:
+        raise base.MediaDownloadError(
+            resolved.site_name, resolved.post_id
+        ) from None
+    if resolved.md5 and hashlib.md5(content.content).hexdigest() != (
+        resolved.md5
+    ):
+        raise base.ChecksumMismatchError(resolved.site_name, resolved.post_id)
+    return content.content
+
+
+def usable_sites() -> List[str]:
+    """Sites usable with the current configuration."""
+    return [resolver.SITE for resolver in RESOLVERS]

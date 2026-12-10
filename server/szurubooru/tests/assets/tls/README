@@ -1,3 +1,4 @@
-Synthetic TLS fixtures for the guarded fetch tests (test_fetch.py). A throwaway CA,
-whose key was discarded, signed certificates for media.test and other.test. They
-protect nothing and are trusted only by those tests.
+Synthetic TLS fixtures for the download tests. A throwaway CA, whose key was
+discarded, signed certificates for media.test, other.test, and the booru API and
+media host names the resolver tests answer for (boorus.pem). They protect
+nothing and are trusted only by the tests, through szurubooru.tests.fake_web.

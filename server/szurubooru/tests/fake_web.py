@@ -19,6 +19,17 @@ from typing import Dict, List, Optional, Tuple
 
 PUBLIC_ADDRESS = ipaddress.ip_address("93.184.215.14")
 TLS_DIR = os.path.join(os.path.dirname(__file__), "assets", "tls")
+BOORU_HOSTS = (
+    "danbooru.donmai.us",
+    "safebooru.donmai.us",
+    "cdn.donmai.us",
+    "yande.re",
+    "files.yande.re",
+    "gelbooru.com",
+    "img3.gelbooru.com",
+    "www.zerochan.net",
+    "static.zerochan.net",
+)
 
 
 @dataclass
@@ -93,10 +104,16 @@ class FakeWeb:
             "other.test": [PUBLIC_ADDRESS],
             "cdn.test": [PUBLIC_ADDRESS],
         }
+        for host in BOORU_HOSTS:
+            self.names[host] = [PUBLIC_ADDRESS]
         self._servers: List[_Server] = []
         self.http_port = self._start("http", None)
         self.tls_port = self._start("tls-media", "media.test")
         self.wrong_tls_port = self._start("tls-other", "other.test")
+        # Port 443 reaches a server presenting the booru hosts' certificate,
+        # so site API and media requests use their real URLs.
+        self.booru_port = self._start("tls-boorus", "boorus")
+        self.port_map = {443: self.booru_port}
 
     def _start(self, name: str, cert_name: Optional[str]) -> int:
         server = _Server(("127.0.0.1", 0), _Handler)
@@ -133,6 +150,7 @@ class FakeWeb:
 
     def connect(self, address, port: int, timeout: float) -> socket.socket:
         self.connections.append((str(address), port))
+        port = self.port_map.get(port, port)
         return socket.create_connection(("127.0.0.1", port), timeout=timeout)
 
     def tls_context(self) -> ssl.SSLContext:

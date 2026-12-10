@@ -62,6 +62,17 @@ class DownloadBusyError(DownloadError):
     pass
 
 
+class DownloadHTTPError(DownloadError):
+    """A response with an unsuccessful status, which callers can inspect."""
+
+    def __init__(self, status: int, reason: str, retry_after: Optional[str]):
+        super().__init__(
+            "Download target returned HTTP %d. (%s)" % (status, reason)
+        )
+        self.status = status
+        self.retry_after = retry_after
+
+
 @dataclass
 class Target:
     scheme: str
@@ -396,9 +407,10 @@ def fetch(
                 target = parse_url(urllib.parse.urljoin(target.url, location))
                 continue
             if not 200 <= response.status < 300:
-                raise DownloadError(
-                    "Download target returned HTTP %d. (%s)"
-                    % (response.status, response.reason)
+                raise DownloadHTTPError(
+                    response.status,
+                    response.reason,
+                    response.getheader("Retry-After"),
                 )
             content = _read_body(response, sock, target, max_bytes, deadline)
             return FetchResult(

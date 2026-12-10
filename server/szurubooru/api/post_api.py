@@ -10,6 +10,7 @@ from szurubooru.func import (
     scores,
     serialization,
     snapshots,
+    sources,
     tags,
     versions,
 )
@@ -69,7 +70,9 @@ def create_post(
     safety = ctx.get_param_as_string("safety")
     source = ctx.get_param_as_string("source", default="")
     if ctx.has_param("contentUrl") and not source:
-        source = ctx.get_param_as_string("contentUrl", default="")
+        content_url = ctx.get_param_as_string("contentUrl", default="")
+        # A resolved post's source is its canonical page (ARC-001).
+        source = sources.page_url_for(content_url) or content_url
     relations = ctx.get_param_as_int_list("relations", default=[])
     notes = ctx.get_param_as_list("notes", default=[])
     flags = ctx.get_param_as_string_list(
@@ -150,7 +153,10 @@ def update_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
         auth.verify_privilege(ctx.user, "posts:edit:source")
         posts.update_post_source(post, ctx.get_param_as_string("source"))
     elif ctx.has_param("contentUrl"):
-        posts.update_post_source(post, ctx.get_param_as_string("contentUrl"))
+        content_url = ctx.get_param_as_string("contentUrl")
+        posts.update_post_source(
+            post, sources.page_url_for(content_url) or content_url
+        )
     if ctx.has_param("relations"):
         auth.verify_privilege(ctx.user, "posts:edit:relations")
         posts.update_post_relations(
@@ -282,6 +288,25 @@ def get_posts_around(
     return _search_executor.get_around_and_serialize(
         ctx, post_id, lambda post: _serialize_post(ctx, post)
     )
+
+
+@rest.routes.post("/posts/import-preview/?")
+def preview_import(
+    ctx: rest.Context, _params: Dict[str, str] = {}
+) -> rest.Response:
+    """What a post URL would import, read-only: site API requests only."""
+    if not auth.has_privilege(ctx.user, "posts:create:anonymous"):
+        auth.verify_privilege(ctx.user, "posts:create:identified")
+    recognized = sources.recognize(ctx.get_param_as_string("contentUrl"))
+    if not recognized:
+        return {"recognized": False}
+    resolved = sources.resolve(recognized)
+    return {
+        "recognized": True,
+        "site": resolved.site,
+        "postId": resolved.post_id,
+        "pageUrl": resolved.page_url,
+    }
 
 
 @rest.routes.post("/posts/reverse-search/?")

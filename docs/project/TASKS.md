@@ -123,50 +123,6 @@ port only when it is not the default, with a test.
 
 ---
 
-<a id="t-009"></a>
-
-## T-009 — Implement the Danbooru resolver
-
-**Status:** Proposed
-**Owner:** Implementer
-**Phase:** 1
-**Depends on:** T-008
-**Relevant context:** REQ-020 to REQ-025
-
-### Acceptance criteria
-
-From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
-
-- `func/sources/` has the registry and the Danbooru resolver for both of its origins.
-  Offline tests with synthetic answers cover:
-  - recognition: each host and the post route, the default port only, the ID grammar
-    (ASCII digits, no leading zero, 1 to 12), extra segments, look-alike hosts and
-    sub-domains, and that query and fragment are ignored only after the URL rules pass;
-  - an invalid ID on a post route failing as "not a valid Danbooru post URL", with no
-    fallback;
-  - the API being asked at the submitted origin, so a Safebooru URL uses Safebooru;
-  - a missing post; `is_deleted`; `is_banned`; an answer without `file_url`, which fails
-    as restricted and never uses `large_file_url`, a preview or the page;
-  - a refused, rate-limited, slow and malformed answer, and an API redirect, which fails;
-  - a file that does not match `md5`;
-  - that a post URL never reaches yt-dlp or a page fetch.
-- The same resolution serves `POST /api/posts/import-preview` (no media download, nothing
-  stored, a post creation privilege needed), reverse search, post creation, post content
-  edits and temporary uploads; thumbnails and avatars are not resolved.
-- A resolved post's saved source is the canonical post page.
-- Credentials: Danbooru's optional login is sent as Basic authentication to its API
-  origin only. With synthetic markers as the login and key, no marker reaches a media
-  request, a log, an error, an exception or a response.
-- The limiter: concurrent tests show reserved slots keep Danbooru's interval across
-  threads, the busy failure past 5 s, and a 429 cooldown shared by all callers with
-  `Retry-After` honored.
-- `config.yaml.dist` carries the `url_import` keys with empty values; `GET /api/info`
-  lists `importSites`.
-- In the development instance a Danbooru post URL imports end to end through the upload
-  page's existing requests, and importing it again is refused as a duplicate.
-
----
-
 <a id="t-017"></a>
 
 ## T-017 — Import tags with their types
