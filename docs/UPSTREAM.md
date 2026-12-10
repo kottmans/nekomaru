@@ -44,12 +44,11 @@ Each sync is its own task.
 
 <a id="contributing-upstream"></a>
 
-## Contributing upstream
+## Not contributing upstream
 
-Fixes useful to other szurubooru users are offered upstream on a branch from
-`upstream/master`, with the maintainer's agreement, containing no Nekomaru-specific
-change. Upstream has no private vulnerability-reporting channel; security fixes are
-coordinated with care for users of unpatched instances.
+Nothing is offered upstream: no pull requests, patches or issues
+([DEC-005](project/DECISIONS.md#dec-005)). The upstream project is tracked only to take its
+changes in, by the sync procedure above.
 
 <a id="register"></a>
 

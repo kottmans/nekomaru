@@ -23,10 +23,11 @@ Current navigation, maintained by the Planner.
 | ID | Subject | Status | Amendments |
 |---|---|---|---|
 | [DOC-001](#doc-001) | Documentation convention: Web Standard plus Operational/service | Accepted | [Privacy and accessibility homes](#doc-001-privacy) |
-| [DEC-001](#dec-001) | Public GitHub fork named `nekomaru` | Accepted | — |
+| [DEC-001](#dec-001) | Public GitHub fork named `nekomaru` | Accepted | [DEC-005](#dec-005) |
 | [DEC-002](#dec-002) | Baseline is the production revision `2c4686b8` | Accepted | — |
-| [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | — |
-| [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | — |
+| [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-005](#dec-005) |
+| [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
+| [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
@@ -257,6 +258,37 @@ is never rebased.
 
 - Each sync checks for new migrations and tests them against a database copy (REQ-003).
 - Generic fixes can be offered upstream from branches of `upstream/master`.
+
+---
+
+<a id="dec-005"></a>
+
+## DEC-005 — The fork is self-contained; nothing is offered upstream
+
+**Status:** Accepted · **Date:** 2026-12-09 · **Source:** Maintainer instruction,
+2026-12-09
+
+### Context
+
+[DEC-001](#dec-001), [DEC-003](#dec-003) and [DEC-004](#dec-004) assumed that fixes useful
+to other users might be offered to the upstream project, and the first such offer was
+prepared for importer T-007 in the companion extension fork. The maintainer declined it: Nekomaru is a fork maintained for its
+own use, not a continuation of the upstream project.
+
+### Decision
+
+Nothing is offered upstream: no pull requests, patches or issues. The repository stays a
+public GitHub fork, and the `upstream` remote stays fetch-only, used only to take upstream
+changes in under [DEC-004](#dec-004)'s sync procedure.
+
+### Consequences
+
+- Amends DEC-001: contributing upstream is no longer part of its rationale.
+- Amends DEC-003: there are no upstream contribution branches, so branches need a
+  concrete need and the maintainer's agreement, with no standing case.
+- Amends DEC-004: fixes are not offered upstream.
+- Small, local diffs to upstream files still matter, because they keep upstream merges
+  cheap.
 
 ---
 

@@ -134,8 +134,8 @@ passing. A finding becomes a task only under the threshold in
   files over rewrites.
 - Merging upstream is its own task, by merge commit, following
   [UPSTREAM](docs/UPSTREAM.md#sync-procedure). Never rebase `main`.
-- The `upstream` remote is fetch-only. A fix offered upstream is prepared on a branch from
-  `upstream/master`, only with the maintainer's agreement.
+- The `upstream` remote is fetch-only. Nothing is offered upstream; the fork is maintained
+  for its own use ([DEC-005](docs/project/DECISIONS.md#dec-005)).
 
 **Production instance.** The production instance (its host, containers, database,
 storage, network and access proxy) is outside the repository's authority. An agent never
@@ -165,7 +165,7 @@ in anything that builds a released image.
 **Git.**
 
 - Work serially on `main`. Create no branch without a concrete need and the maintainer's
-  agreement; upstream contributions are the standing case.
+  agreement.
 - Make commits cohesive, independently understandable and safe to revert. Never mix one
   task's work with another's.
 - Use an imperative subject and a body that explains the behavior, defect or constraint.
