@@ -299,6 +299,38 @@ round 1 already fixed.
 true and the smoke test passes 15 of 15. Inside the server container, `extract_url` from
 a fresh process returned the archive.org sample's MP4 in 2.3 s, probe included. The scan
 was complete and kept with 44 binds, and a second scan took 0.2 s.
+
+### Review round 3 correction — 2026-12-10
+
+[T-022-F001](reviews/T-022.md#round-3) stayed open because the later mounts were
+applied only to a path's final file:
+- a directory a later mount covers could still be traversed and left by `..`;
+- a covered sibling under a later mount could still qualify for the exception.
+
+- `_hidden(path)` says whether a mount made after the runtime's binds covers a path.
+  `_MOUNTED_AFTER` also names `/etc/ssl/cert.pem`, the CA link `_bwrap_command`
+  makes.
+- `_opens_alike` rejects a spelling that passes through a hidden directory, as well
+  as one that ends at a hidden file.
+- Covered files exclude hidden ones.
+- A scan whose bind list has a hidden destination is not kept.
+
+**Tests** (`tests/func/test_video_downloader.py`):
+- Two more unkept layouts:
+  - a listed library spelled through a hidden directory and out of it by `..`;
+  - a covered sibling under a later mount.
+- A directory bound whole under a later mount leaves the scan unkept even when no path
+  ldd gives leads there.
+- Every mount `_bwrap_command` adds after the runtime binds is covered by `_hidden`.
+  An option the test does not classify fails it.
+
+**Mutation check:** against `96d5205b`, all 4 new tests fail. The later-mount case from
+round 2 passes on both.
+
+**Checks:**
+- The full server suite offline in a fresh testing image: 1643 passed, 10 skipped
+  (network tests), 1 xfailed. The real scan is still complete and kept.
+- black, isort and flake8 are clean on the changed files.
 - black, isort and flake8 are clean on the changed files.
 
 <a id="t-010"></a>

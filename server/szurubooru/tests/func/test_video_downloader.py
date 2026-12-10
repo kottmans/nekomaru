@@ -678,14 +678,14 @@ def _touch(*parts):
     return os.path.join(*parts)
 
 
-def _sibling_linked_outside(site, outside):
+def _sibling_linked_outside(site, outside, _mount):
     sibling = os.path.join(site, "pkg.libs", "libde265-2.so.0")
     os.remove(sibling)
     os.symlink(_touch(outside, "libde265-2.so.0"), sibling)
     return (), {}
 
 
-def _sibling_linked_through_a_link_outside(site, outside):
+def _sibling_linked_through_a_link_outside(site, outside, _mount):
     # The final file is in site/, but the way to it passes through a link
     # in outside/, which the sandbox lacks.
     sibling = os.path.join(site, "pkg.libs", "libde265-2.so.0")
@@ -696,7 +696,7 @@ def _sibling_linked_through_a_link_outside(site, outside):
     return (), {}
 
 
-def _needing_library_spelled_through_a_link(site, outside):
+def _needing_library_spelled_through_a_link(site, outside, _mount):
     # site/x/.. is outside/ here; read lexically it is site/, whose
     # pkg.libs holds a libde265.
     os.symlink(os.path.join(outside, "sub"), os.path.join(site, "x"))
@@ -707,7 +707,7 @@ def _needing_library_spelled_through_a_link(site, outside):
     return (), {module: _missing("libde265-2.so.0", needing)}
 
 
-def _library_spelled_through_a_link(site, outside):
+def _library_spelled_through_a_link(site, outside, _mount):
     # site/x/../lib/libz.so.1 opens outside/lib/libz.so.1 here; in the
     # sandbox site/x leads nowhere.
     os.symlink(os.path.join(outside, "sub"), os.path.join(site, "x"))
@@ -715,18 +715,38 @@ def _library_spelled_through_a_link(site, outside):
     return (os.path.join(site, "x", "..", "lib", "libz.so.1"),), {}
 
 
-def _library_spelled_through_an_absent_directory(site, outside):
+def _library_spelled_through_an_absent_directory(site, outside, _mount):
     # outside/sub is a real directory here, but no bind needs it.
     return (os.path.join(outside, "sub", "..", "lib", "libffi.so.8"),), {}
 
 
-def _library_under_a_later_mount(site, outside):
+def _library_under_a_later_mount(site, outside, _mount):
     mounted = os.path.join(os.path.dirname(site), "mounted")
     os.mkdir(mounted)
     return (_touch(mounted, "libm.so.6"),), {}
 
 
-def _library_needing_an_unbound_sibling(site, outside):
+def _library_spelled_through_a_later_mount(site, outside, mount):
+    # The directory is in site/ here; in the sandbox a later mount covers it,
+    # so the loader cannot leave it by "..".
+    hidden = os.path.join(site, "hidden")
+    os.makedirs(os.path.join(hidden, "sub"))
+    mount(hidden)
+    spelled = os.path.join(hidden, "sub", "..", "..", "pkg.libs")
+    return (os.path.join(spelled, "libheif-1.so.1"),), {}
+
+
+def _covered_sibling_under_a_later_mount(site, outside, mount):
+    # libde265 passes its own scan here, but a later mount hides it.
+    hidden = os.path.join(site, "hidden")
+    os.mkdir(hidden)
+    needing = _touch(hidden, "libheif-1.so.1")
+    _touch(hidden, "libde265-2.so.0")
+    mount(hidden)
+    return (), {needing: _missing("libde265-2.so.0", needing)}
+
+
+def _library_needing_an_unbound_sibling(site, outside, _mount):
     # A library bound on its own whose sibling exists but is bound by
     # nothing.
     _touch(outside, "lib", "libsibling.so.1")
@@ -744,6 +764,8 @@ def _library_needing_an_unbound_sibling(site, outside):
         _library_spelled_through_a_link,
         _library_spelled_through_an_absent_directory,
         _library_under_a_later_mount,
+        _library_spelled_through_a_later_mount,
+        _covered_sibling_under_a_later_mount,
         _library_needing_an_unbound_sibling,
     ],
 )
@@ -751,9 +773,67 @@ def test_a_path_the_sandbox_cannot_resolve_leaves_the_scan_unkept(
     monkeypatch, tmpdir, arrange
 ):
     site, outside = _fake_runtime(monkeypatch, tmpdir)
-    extra, errors = arrange(site, outside)
+
+    def mount(path):
+        monkeypatch.setattr(
+            video_downloader,
+            "_MOUNTED_AFTER",
+            video_downloader._MOUNTED_AFTER + (path,),
+        )
+
+    extra, errors = arrange(site, outside, mount)
     kept, _binds = _scan(monkeypatch, site, outside, extra, errors)
     assert not kept
+
+
+def test_a_bind_a_later_mount_covers_leaves_the_scan_unkept(
+    monkeypatch, tmpdir
+):
+    # No path ldd gives leads there, but the directory bound whole is gone.
+    site, _outside = _fake_runtime(monkeypatch, tmpdir)
+    monkeypatch.setattr(video_downloader, "_MOUNTED_AFTER", (site,))
+    monkeypatch.setattr(
+        video_downloader, "_shared_libraries", lambda *_args: []
+    )
+    video_downloader._runtime_binds()
+    assert "kept" not in video_downloader._binds
+
+
+def test_every_mount_after_the_runtime_binds_is_in_the_inventory(
+    monkeypatch,
+):
+    runtime = ("/usr/bin/python3-runtime", video_downloader.PYTHON)
+    monkeypatch.setattr(video_downloader, "_runtime_binds", lambda: (runtime,))
+    proxy = video_downloader.Proxy(time.monotonic() + 1)
+    try:
+        command = video_downloader._bwrap_command(proxy, ["probe", "{}"], 5)
+    finally:
+        proxy.close()
+    args = command[: command.index("--")]
+    index = args.index(runtime[0]) + 2
+    # The arguments each option takes; an option not named here fails the
+    # test until it is.
+    takes = {
+        "--ro-bind": 2,
+        "--bind": 2,
+        "--dev-bind": 2,
+        "--symlink": 2,
+        "--dir": 1,
+        "--tmpfs": 1,
+        "--size": 1,
+        "--chdir": 1,
+        "--info-fd": 1,
+    }
+    mounts = ("--ro-bind", "--bind", "--dev-bind", "--symlink", "--dir")
+    destinations = []
+    while index < len(args):
+        option = args[index]
+        if option in mounts + ("--tmpfs",):
+            destinations.append(args[index + takes[option]])
+        index += takes[option] + 1
+    assert "/tmp" in destinations
+    for destination in destinations:
+        assert video_downloader._hidden(destination), destination
 
 
 @pytest.mark.skipif(not shutil.which("ldd"), reason="ldd not installed")

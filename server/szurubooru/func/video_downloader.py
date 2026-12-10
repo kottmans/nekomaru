@@ -340,8 +340,20 @@ def _within(path: str, directories: Iterable[str]) -> bool:
     )
 
 
-# Mounted over the runtime's binds in the sandbox (_bwrap_command).
-_MOUNTED_AFTER = ("/etc/ssl/certs", "/dev", "/tmp", SANDBOX_DIR)
+# Mounted over the runtime's binds in the sandbox (_bwrap_command); a test
+# keeps the two in step.
+_MOUNTED_AFTER = (
+    "/etc/ssl/certs",
+    "/etc/ssl/cert.pem",
+    "/dev",
+    "/tmp",
+    SANDBOX_DIR,
+)
+
+
+def _hidden(path: str) -> bool:
+    """Whether a mount made after the runtime's binds covers path."""
+    return path in _MOUNTED_AFTER or _within(path, _MOUNTED_AFTER)
 
 
 def _opens_alike(
@@ -359,7 +371,8 @@ def _opens_alike(
     it binds it. Every directory spelled passes through, one it leaves by
     ".." included, must be a real directory here and present in the
     sandbox: a directory bound whole or inside one, or a parent bubblewrap
-    makes for a bind. A file a later mount covers is not present.
+    makes for a bind. A directory or file a later mount covers is not
+    present.
     """
     parts = [part for part in spelled.split("/") if part not in ("", ".")]
     if not spelled.startswith("/") or not parts or parts[-1] == "..":
@@ -370,12 +383,14 @@ def _opens_alike(
             current = os.path.dirname(current)
             continue
         current = os.path.join(current, part)
+        if _hidden(current):
+            return False
         if os.path.islink(current) or not os.path.isdir(current):
             return False
         if current not in present and not _within(current, directories):
             return False
     target = os.path.join(current, parts[-1])
-    if target in _MOUNTED_AFTER or _within(target, _MOUNTED_AFTER):
+    if _hidden(target):
         return False
     if _within(target, directories):
         return os.path.isfile(target) and not os.path.islink(target)
@@ -389,8 +404,8 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
     installed packages, and the shared libraries the interpreter and its
     extension modules load, as ldd lists them. A library ldd cannot list is
     left out, so a runtime that needs it fails the probe: closed. The result
-    is kept once every ldd call succeeded and every path ldd gave opens the
-    same file in the sandbox.
+    is kept once every ldd call succeeded, no later mount covers a bind, and
+    every path ldd gave opens the same file in the sandbox.
     """
     if "kept" in _binds:
         return _binds["kept"]
@@ -412,13 +427,15 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
                 for name in sorted(files)
                 if name.endswith(".so") or ".so." in name
             )
-    # Present in the sandbox at the same path and scanned below: no symbolic
-    # link anywhere in the path, so it resolves inside the sandbox exactly
-    # as it does here.
+    # Present in the sandbox at the same path and scanned below: no later
+    # mount covers it, and no symbolic link is anywhere in the path, so it
+    # resolves inside the sandbox exactly as it does here.
     covered = frozenset(
         module
         for module in modules
-        if not os.path.islink(module) and os.path.realpath(module) == module
+        if not _hidden(module)
+        and not os.path.islink(module)
+        and os.path.realpath(module) == module
     )
     libraries: List[str] = []
     spellings: Set[str] = set()
@@ -438,6 +455,8 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
     binds = [(interpreter, PYTHON)]
     binds += [(directory, directory) for directory in directories]
     binds += [(library, library) for library in sorted(libraries)]
+    if any(_hidden(destination) for _source, destination in binds):
+        complete = False
     if complete:
         present = set(directories)
         for _source, destination in binds:
