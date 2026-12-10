@@ -6,7 +6,7 @@ Gelbooru and Zerochan end-to-end imports; the combined review approved every rev
 (round 2, the last correction round), with three High findings open that do not block;
 nothing pushed since the baseline
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `7a446633`, local)
+**Last verified against repository:** 2026-12-10 (`main` at `96d5205b`, local)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
