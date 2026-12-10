@@ -94,7 +94,9 @@ information reaches signed-out visitors, and the work has an independent review.
 **Deliverables:** pinned, versioned image builds; registry and version scheme;
 `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` and `docs/RELEASE.md`; a migration rehearsal on
 a restored copy of the production database; backup, upgrade and rollback procedure; a
-PostgreSQL major-version upgrade from the end-of-life version 11 (T-012).
+PostgreSQL major-version upgrade from the end-of-life version 11 (T-012); rotating the
+server secret with the procedure in `docs/OPERATIONS.md` (T-013), in the same maintenance
+window, as the maintainer decided on 2026-12-09.
 
 **Exit criteria:** the maintainer has approved and performed the deployment, post-deploy
 checks pass, and rollback has been rehearsed.

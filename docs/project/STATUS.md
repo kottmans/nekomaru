@@ -39,11 +39,8 @@ Nothing in progress.
 
 ## Next
 
-1. The maintainer rotates the production secret with the procedure in
-   [OPERATIONS](../OPERATIONS.md#rotate-secret), and confirms the access proxy's route
-   coverage.
-2. T-005 CI replacement, the last task of Phase 0.
-3. Phase 1 (NEKO-002) starts with T-006; T-010 and T-011 are carried in from the triage.
+1. T-005 CI replacement, the last task of Phase 0.
+2. Phase 1 (NEKO-002) starts with T-006; T-010 and T-011 are carried in from the triage.
 
 ## Current risks
 
@@ -54,10 +51,11 @@ Nothing in progress.
   fetched data back, including local files the server can read.
   Mitigated only by trusted accounts and the access proxy, whose route coverage is
   unverified, until NEKO-002.
-- **Server secret.** Until it is rotated with the rehearsed procedure (T-013), its
-  protection of media URLs and password hashes cannot be relied on (`SECURITY.md`); the
-  access proxy is then the only barrier in front of `/data/`. The maintainer answered the
-  other configuration checks on 2026-12-09, apart from the proxy's route coverage.
+- **Server secret.** On 2026-12-09 the maintainer deferred the rotation (T-013) to the
+  Phase 5 deployment window, to avoid a separate manual session. Until then the secret's
+  protection of media URLs and password hashes cannot be relied on (`SECURITY.md`), so
+  the access proxy is the only barrier in front of `/data/`, and whether it covers that
+  path is unconfirmed.
 - **Automatic migrations** at container start make any schema change a production change
   on deploy.
 - **PostgreSQL 11** in production is past end of life (upgrade planned as
