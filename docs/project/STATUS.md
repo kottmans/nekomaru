@@ -1,13 +1,13 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): direction chosen
-([PRD-001](DECISIONS.md#prd-001)); Phase 1 complete
+**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): built and in review
+([PRD-001](DECISIONS.md#prd-001), [WEB_SPEC](../WEB_SPEC.md)); Phase 1 complete
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
 resolvers are implemented and refuse links until configured.
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`origin/main` at `ed3b60a6`, CI passing; local records after it)
+**Last verified against repository:** 2026-12-10 (`main` at `8d716dab`, local; `origin/main` at `ed3b60a6`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -21,7 +21,10 @@ resolvers are implemented and refuse links until configured.
 
 ## In progress
 
-None.
+- [T-023](TASKS.md#t-023) to [T-025](TASKS.md#t-025): WEB_SPEC, the Sticker theme and
+  brand assets in the client, and the new homepage. Built and checked in the development
+  instance, in Chrome and Firefox, both themes, desktop and phone widths, with a keyboard
+  pass. In review, not pushed.
 
 ## Completed
 
@@ -90,11 +93,9 @@ None.
 
 ## Next
 
-1. Phase 3. The maintainer chose the Sticker direction ([PRD-001](DECISIONS.md#prd-001)) on
-   2026-12-10. Still needed from the maintainer: the accessibility target (REQ-046), and
-   confirmation of the dark theme and phone layout shown with the concepts. Then
-   [T-023](TASKS.md#t-023) (WEB_SPEC), [T-024](TASKS.md#t-024) (theme and brand assets) and
-   [T-025](TASKS.md#t-025) (the homepage).
+1. The independent review of T-023 to T-025. Then the push, after the maintainer's
+   approval. The favicon's simplified mark is a draft derived from the logo, which the
+   maintainer may replace.
 2. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
    together, including site accounts and Gelbooru's terms of service.
 3. T-010 is carried in from the triage and starts with a read-only duplicate count on
