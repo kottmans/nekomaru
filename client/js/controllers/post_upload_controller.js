@@ -242,14 +242,11 @@ class PostUploadController {
         }
         post.relations = uploadable.relations;
         post.newContent = uploadable.url || uploadable.file;
-        // if uploadable.source is ever going to be a valid field (e.g when setting source directly in the upload window)
-        // you'll need to change the line below to `post.source = uploadable.source || uploadable.url;`
-        if (uploadable.url) {
-            const preview = uploadable.importPreview;
-            post.source =
-                preview && preview.recognized
-                    ? preview.pageUrl
-                    : uploadable.url;
+        // The URL itself is never sent as the source (SEC-001): the row's
+        // source field holds a resolved post's canonical page or what the
+        // user typed.
+        if (uploadable.url && uploadable.source) {
+            post.source = uploadable.source;
         }
         return post;
     }

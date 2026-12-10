@@ -109,6 +109,9 @@ class Url extends Uploadable {
         // What the instance would import for a site's post URL (ARC-001).
         this.importPreview = null;
         this.importTags = [];
+        // The source to save: the user's choice, never the URL itself; a
+        // resolved post's canonical page is filled in when it is known.
+        this.source = "";
         this.dispatchEvent(new CustomEvent("finish"));
     }
 
@@ -289,6 +292,10 @@ class PostUploadView extends events.EventTarget {
             return;
         }
         uploadable.importPreview = preview;
+        this._updateUploadableFromDom(uploadable);
+        if (preview && preview.recognized && !uploadable.source) {
+            uploadable.source = preview.pageUrl;
+        }
         this._renderRowNode(uploadable);
     }
 
@@ -312,6 +319,11 @@ class PostUploadView extends events.EventTarget {
         const safetyNode = rowNode.querySelector(".safety input:checked");
         if (safetyNode) {
             uploadable.safety = safetyNode.value;
+        }
+
+        const sourceNode = rowNode.querySelector(".source input");
+        if (sourceNode) {
+            uploadable.source = sourceNode.value.trim();
         }
 
         const anonymousNode = rowNode.querySelector(

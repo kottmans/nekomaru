@@ -45,9 +45,9 @@ Nothing.
   user ID and a Zerochan username. Not pushed.
 - [T-014](COMPLETED_TASKS.md#t-014) — yande.re post URLs import end to end with their typed
   tags, through Moebooru's visibility filter (T-019); not pushed.
-- [T-017](TASKS.md#t-017) — tags with their types, server and upload page, checked end to
-  end in the development instance and a headless browser; the source field awaits the F002
-  verification. Not pushed.
+- [T-017](COMPLETED_TASKS.md#t-017) — tags with their types, and the upload page's tag
+  review and source field, checked end to end in the development instance and headless
+  Chrome; not pushed.
 - [T-009](COMPLETED_TASKS.md#t-009) — Danbooru post URLs import their original file end to
   end in the development instance, with duplicates detected; not pushed.
 - [T-008](COMPLETED_TASKS.md#t-008) — every server-side download guarded, yt-dlp sandboxed,
@@ -68,9 +68,8 @@ Nothing.
 ## Next
 
 1. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
-   Zerochan username in the development instance's configuration. The upload page's source
-   field (T-017) is the last design item to build. T-010 is carried in from the
-   triage.
+   Zerochan username in the development instance's configuration. T-010 is carried in
+   from the triage and starts with a read-only duplicate count on production.
 
 ## Current risks
 

@@ -1204,3 +1204,105 @@ behave as recorded in T-006; the unresolvable host is a `DownloadError` (HTTP 40
 from URL.", now as HTTP 400. The first run found the guarded fetch sending
 `Host: <host>:443` on https, which a CDN refused with 403; the connection now names a
 port only when it is not the default, with a test.
+
+---
+
+<a id="t-017"></a>
+
+## T-017 — Import tags with their types
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1
+**Depends on:** T-009
+**Relevant context:** REQ-030 to REQ-032; the companion extension uses this through
+nekomaru-importer T-008, and its own fix for other instances is nekomaru-importer T-007
+
+### Acceptance criteria
+
+From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- `func/tag_import.py` implements name normalization, the type mapping and the four rules,
+  only for names sent with a `tagTypes` entry. Offline tests cover:
+  - a mapped type, an unmapped type falling back to the category of the same name, an
+    entry naming a missing category, and a `null` type, each selecting as designed;
+  - a name matching any name of an existing tag attaching that tag;
+  - creation in the selected category, needing `tags:create`;
+  - a default-category tag moving only with `tags:edit:category` and only if still in the
+    default category when rechecked under the row lock, with negative cases for a user
+    without the privilege and for a tag recategorized meanwhile;
+  - a tag in another category unchanged;
+  - rejected names, and names that normalize to, or alias, the same tag being merged;
+  - names without an entry, and requests without `tagTypes`, behaving exactly as before;
+  - a content-only edit leaving tags alone, and tag edits still needing `posts:edit:tags`.
+- The same rules apply for content sent as a URL, a token or bytes. The response's
+  `tagImport` has the keys of §6a; with tag transfer off it is `{"enabled": false}` and
+  the tags are stored as plain tags.
+- `POST /api/posts/import-preview` returns each tag's normalized name and type, and only to
+  holders of `tags:view` whether it exists, its category and the category it would get. It
+  never creates or changes a tag, and neither does reverse search.
+- `GET /api/info` reports `importTags`. Contract tests cover a legacy client sending no
+  `tagTypes`, and requests from the extension's three branches.
+- The upload page calls the preview when a URL is added, shows errors on the row, lists the
+  tags by type with a checkbox each, has a source field per URL row (the canonical page for
+  a resolved post, empty for a direct URL) and never copies the URL into the source,
+  uploads as today with the checked names and their types, and reports `tagImport`. It no longer needs
+  `uploads:create` for URL posts.
+- `docs/DATA_SOURCES.md` records each site's type mapping and becomes its home.
+- In the development instance a Danbooru post imports with its tags in the categories the
+  instance has and maps, and with the setting off it imports without them.
+
+### Implementation record — 2026-12-10
+
+**Done, server side:** `server/szurubooru/func/tag_import.py` (normalization, the
+`url_import.type_categories` mapping, the four rules, the report, the preview's tag list);
+`tagTypes` on `POST /api/posts` and `PUT /api/post/<id>` with `tagImport` in the response;
+the tag list in `POST /api/posts/import-preview`, with existence and categories only for
+holders of `tags:view`; `importTags` in `GET /api/info`; `url_import.tags` and
+`url_import.type_categories` in `config.yaml.dist`; `docs/DATA_SOURCES.md`. T-020 is done
+with it: before reading the default category, the import locks every category row, so a
+concurrent change of the default is either waited out and seen, or held off until the
+import commits.
+
+**Tests:** `tests/api/test_post_tag_import.py` (each rule, privileges with negative cases,
+the setting, requests without types, creation and edits, the preview) and
+`tests/func/test_tag_import_concurrency.py` (two real transactions: a default changed
+during an import, and a default change waiting for one). With the previous default lock
+(`get_default_category(lock=True)`), the first concurrency test fails: Postgres re-checks
+the locked row, finds it no longer default, and the old lookup falls back to the first
+category. The full server suite passes offline: 1477 passed, 10 skipped, 1 xfailed.
+
+**Development instance:** with categories default, artist, character and copyright, the
+preview of Danbooru post 12732020 listed its 24 tags with their types and planned
+categories; importing it with those tags and types created the artist, copyright and
+character tags in their categories and left the general and meta tags in the default
+category, as `tagImport` reported. The test post was deleted.
+
+**Upload page, done 2026-12-10:** adding a URL asks `POST /api/posts/import-preview`; a
+failure shows on the row; a resolved post's row names the site and post and lists its
+tags grouped by type (artist, copyright, character, general, meta, then others), each with
+a checkbox, ticked by default, marking new tags and their planned category; uploading
+adds the ticked tags with `tagTypes` and uses the canonical post page as the source; the
+success message reports the tags created and left in the default category
+(`client/js/controllers/post_upload_controller.js`, `client/js/views/post_upload_view.js`,
+`client/html/post_upload_row.tpl`, `client/js/models/post.js`, `client/js/api.js`,
+`client/css/post-upload.styl`). Changed files are formatted with Prettier 2.7.1 and the
+client's configuration; the client image builds.
+
+**Browser check** (headless Chrome with a throwaway profile, against the development
+instance, logged in as `dev-user`): for Danbooru post 12732687 the row listed its 18 tags
+by type, all ticked, new ones marked with their planned category; uploading imported the
+artist and copyright tags into their categories and the rest into the default category,
+with the source `https://danbooru.donmai.us/posts/12732687`, and the posts page said
+"Posts uploaded. Imported tags: 15 created, 16 left in the default category." On a second
+import with `flower` unticked, the post had 17 tags and no `flower`. A first run showed
+the checkboxes drawn unticked although ticked; the row now uses the client's own
+checkbox helper. Not checked: the dark theme and narrow screens.
+
+**Source field, done 2026-12-10:** each URL row has a source field, filled with a
+resolved post's canonical page when the preview arrives and empty for a direct URL; the
+page sends what the field holds and never copies the URL into the source. Checked in
+headless Chrome: a Danbooru link saved `https://danbooru.donmai.us/posts/12732687`; a
+direct image with the field left empty saved no source; the same image with a typed source
+saved `https://artist.example/works/1`.

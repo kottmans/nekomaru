@@ -67,6 +67,17 @@
                 <% } %>
             </div>
 
+            <% if (ctx.uploadable.url) { %>
+                <div class='source'>
+                    <%= ctx.makeTextInput({
+                        text: 'Source',
+                        name: 'source',
+                        value: ctx.uploadable.source,
+                        placeholder: 'Where this image comes from (optional)',
+                    }) %>
+                </div>
+            <% } %>
+
             <div class='messages'></div>
 
             <% if (ctx.uploadable.importPreview && ctx.uploadable.importPreview.recognized) { %>
