@@ -48,7 +48,7 @@ preserve it.
 **Owner:** Planner
 **Phase:** 1
 **Depends on:** T-006
-**Relevant context:** REQ-020 to REQ-031; ARCHITECTURE §6, §10; upstream issue #674
+**Relevant context:** REQ-020 to REQ-032; ARCHITECTURE §6, §10; upstream issue #674
 (a `Referer` equal to the URL makes some hosts answer with HTML). Each site's own API
 documentation, read on 2026-12-10: yande.re runs Moebooru's API ("mostly compatible with
 Danbooru API"; login optional); Gelbooru's API looks a post up by ID with JSON output, and
@@ -65,7 +65,10 @@ logs, how each site's rate limits are respected, how a resolved post carries its
 their types (REQ-030), how names from sites other than Danbooru are brought to Danbooru's
 naming and matched against the instance's aliases, including whether Danbooru's own alias
 data should be consulted (REQ-031), who may categorize the tags an import creates, how
-the upload page presents imported tags for review, how every
+the upload page presents imported tags for review, where the setting that enables or
+disables tag transfer lives and how the companion extension learns it and hands its
+scraped tags and types to the server so both paths apply one set of rules (REQ-032), how
+every
 outbound fetch validates scheme, resolved address, redirects, time and size, how yt-dlp is
 invoked safely, and how errors reach the user. Record the alternatives and, after the
 maintainer's decision, an `ARC-` or `SEC-` decision entry.
@@ -121,8 +124,8 @@ in the development instance, with duplicate detection unchanged.
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-009
-**Relevant context:** REQ-030, REQ-031; the companion extension's equivalent fix is
-nekomaru-importer T-007
+**Relevant context:** REQ-030 to REQ-032; the companion extension uses this through
+nekomaru-importer T-008, and its own fix for other instances is nekomaru-importer T-007
 
 ### Acceptance criteria
 
@@ -132,7 +135,9 @@ default-category tag gets the category named after its source type when that cat
 exists, and stays in the default category otherwise; a tag with a non-default category is
 unchanged; the upload page shows the imported tags for review before posting and reports
 tags created and tags left in the default category; offline tests cover each rule; the
-per-site type mapping is recorded in `docs/DATA_SOURCES.md`.
+per-site type mapping is recorded in `docs/DATA_SOURCES.md`; with the setting off, an
+import transfers no tags; the API lets a client submit tags with their types under the
+same rules, additively (REQ-002).
 
 ---
 

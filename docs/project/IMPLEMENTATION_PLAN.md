@@ -50,7 +50,7 @@ Danbooru's naming and the instance's aliases, with the per-site type mapping rec
 `docs/DATA_SOURCES.md`; offline automated tests for success, failure, malformed input and
 security cases; a verified end-to-end import in the development instance.
 
-**Exit criteria:** REQ-020 to REQ-031 are met and verified, existing direct-media and
+**Exit criteria:** REQ-020 to REQ-032 are met and verified, existing direct-media and
 yt-dlp uploads still work, duplicate detection is unchanged, and the work has an
 independent review with no open blocking finding.
 
