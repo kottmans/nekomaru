@@ -516,3 +516,52 @@ check failures.
 
 **Limits carried forward:** see [Known limits](../OPERATIONS.md#known-limits); the
 production rotation has not been run.
+
+---
+
+<a id="t-005"></a>
+
+## T-005 — Replace upstream CI workflows and enable Actions
+
+**Status:** Complete
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 0
+**Depends on:** T-002
+**Relevant context:** ARCHITECTURE §8; DEC-001
+**Risk:** Medium — a wrong workflow could publish or leak secrets
+**Required checks:** workflow syntax check; one successful run on the fork after enabling
+
+### Scope
+
+Keep the unit-test workflow, updated as needed. Remove the Docker Hub publishing workflow
+(image publishing is designed in Phase 5). Enable Actions on the fork only after the
+change is pushed with the maintainer's approval.
+
+### Acceptance criteria
+
+- No workflow can push images or use upstream's registry.
+- The server test workflow passes on the fork.
+
+### Closure — 2026-12-10
+
+**Outcome:** upstream's Docker Hub publishing workflow is removed and
+`.github/workflows/run-unit-tests.yml` tests and builds only: the server suite in the
+`testing` image without network, the operations tool's tests in the server image without
+network, the client image build, and lint of Nekomaru's Python tooling. It has read-only
+repository access, uses no secrets and pins actions to commit hashes. Actions is enabled on
+the fork with only GitHub-owned actions allowed and commit pinning required; the default
+workflow token is read-only and cannot approve pull requests.
+
+**Reviewed range:** `82373e01..d0d2025a`. Independent review by Codex in a fresh session,
+one round, approved at `d0d2025a` ([reviews/T-005.md](reviews/T-005.md)).
+
+**First run on the fork:**
+[run 48443707420](https://github.com/kottmans/nekomaru/actions/runs/48443707420), manual
+dispatch on `d06bd78a`, all four jobs successful: server suite 1257 passed, 10 skipped,
+1 xfailed in 1 minute 40 seconds; operations tool tests 23 passed; client image built;
+lint passed.
+
+**Limits carried forward:** the lint job uses the floating `python:3.11-slim` image with
+pinned tool versions; the client build still uses the floating `node:lts` image and
+installs an unpinned yt-dlp in the server image, both Phase 5 pinning work (NFR-004).

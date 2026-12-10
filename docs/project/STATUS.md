@@ -1,22 +1,23 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 0 — Repository and environment setup
-**Overall state:** Setup in progress; no functional change from upstream
+**Current phase:** Phase 1 — URL import repair (NEKO-002)
+**Overall state:** Phase 0 complete; no functional change from upstream
 **Last updated:** 2026-12-09
 **Last verified against repository:** 2026-12-09 (baseline `2c4686b8`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
 
-- Fork `kottmans/nekomaru` of `rr-/szurubooru`, public, Actions and Issues disabled.
+- Fork `kottmans/nekomaru` of `rr-/szurubooru`, public; Issues disabled; Actions enabled
+  for the tests-only workflow, with only GitHub-owned actions allowed and commit pinning
+  required.
 - `main` started at `2c4686b8`, the commit both production images were built from; the
   production database is at the matching migration head `5b5c940b4e78`
   ([DEC-002](DECISIONS.md#dec-002)).
 
 ## In progress
 
-- [T-005](TASKS.md#t-005) — CI replaced: tests and builds only, nothing published; in
-  review. Actions stay disabled until the change is pushed.
+Nothing in progress.
 
 ## Completed
 
@@ -37,11 +38,13 @@
   ([OPERATIONS](../OPERATIONS.md#rotate-secret)). Eight review rounds
   ([record](reviews/T-013.md)); the last correction was accepted under the maintainer's
   delegation.
+- [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
+  (server suite 1257 passed). Phase 0 is complete.
 
 ## Next
 
-1. T-005 CI replacement, the last task of Phase 0.
-2. Phase 1 (NEKO-002) starts with T-006; T-010 and T-011 are carried in from the triage.
+1. Phase 1 (NEKO-002) starts with T-006, characterizing the current URL download path in
+   the development instance; T-010 and T-011 are carried in from the triage.
 
 ## Current risks
 
@@ -61,4 +64,3 @@
   on deploy.
 - **PostgreSQL 11** in production is past end of life (upgrade planned as
   [T-012](TASKS.md#t-012)).
-- **Upstream workflows publish images** if Actions were enabled before T-005.

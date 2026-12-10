@@ -11,33 +11,6 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ---
 
-## Phase 0 — Repository and environment setup
-
-<a id="t-005"></a>
-
-## T-005 — Replace upstream CI workflows and enable Actions
-
-**Status:** In Review
-**Owner:** Implementer
-**Phase:** 0
-**Depends on:** T-002
-**Relevant context:** ARCHITECTURE §8; DEC-001
-**Risk:** Medium — a wrong workflow could publish or leak secrets
-**Required checks:** workflow syntax check; one successful run on the fork after enabling
-
-### Scope
-
-Keep the unit-test workflow, updated as needed. Remove the Docker Hub publishing workflow
-(image publishing is designed in Phase 5). Enable Actions on the fork only after the
-change is pushed with the maintainer's approval.
-
-### Acceptance criteria
-
-- No workflow can push images or use upstream's registry.
-- The server test workflow passes on the fork.
-
----
-
 ## Phase 1 — URL import repair (NEKO-002)
 
 <a id="t-006"></a>
