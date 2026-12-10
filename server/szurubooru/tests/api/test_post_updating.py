@@ -1,5 +1,5 @@
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -102,7 +102,7 @@ def test_post_updating(
         assert post.last_edit_time == datetime(1997, 1, 1)
 
 
-def test_uploading_from_url_saves_source(
+def test_uploading_from_url_keeps_the_existing_source(
     context_factory, post_factory, user_factory
 ):
     post = post_factory()
@@ -124,10 +124,11 @@ def test_uploading_from_url_saves_source(
             {"post_id": post.post_id},
         )
         net.download.assert_called_once_with(
-            "example.com", use_video_downloader=True
+            "example.com", use_video_downloader=True, chain=ANY
         )
         posts.update_post_content.assert_called_once_with(post, b"content")
-        posts.update_post_source.assert_called_once_with(post, "example.com")
+        # A content edit without a source keeps the existing one (SEC-001).
+        posts.update_post_source.assert_not_called()
 
 
 def test_uploading_from_url_with_source_specified(
@@ -156,7 +157,7 @@ def test_uploading_from_url_with_source_specified(
             {"post_id": post.post_id},
         )
         net.download.assert_called_once_with(
-            "example.com", use_video_downloader=True
+            "example.com", use_video_downloader=True, chain=ANY
         )
         posts.update_post_content.assert_called_once_with(post, b"content")
         posts.update_post_source.assert_called_once_with(post, "example2.com")

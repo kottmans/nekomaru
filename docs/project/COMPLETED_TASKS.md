@@ -652,6 +652,11 @@ The second F002 verification found that redirects and content-addressed staging 
 a fetch URL through. The correction is SEC-001's
 [per-upload tokens and whole fetch chain](DECISIONS.md#sec-001-verification-2) amendment.
 
+The third F002 verification (2026-12-09, [record](reviews/T-007.md#f002-per-upload-verification))
+approved the design: F001 and F002 are resolved in design, F003 and F006 are resolved, and
+F004, F005 and F007 are accepted limits whose follow-ups, T-018 to T-020, are done. The
+design's approval stands without open findings.
+
 ---
 
 <a id="t-006"></a>
@@ -1064,3 +1069,138 @@ imported its original JPEG of 2,132,798 bytes, matching yande.re's MD5, and a se
 import was refused as `PostAlreadyUploadedError`. Post 100 gave "yande.re post 100 was not
 found or is not visible to this instance." The test posts were deleted.
 
+---
+
+<a id="t-008"></a>
+
+## T-008 — Implement fetch protections for server-side downloads
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1
+**Depends on:** T-007
+**Relevant context:** REQ-026 to REQ-028; upstream issue #792, including reading fetched
+content back through `POST /api/uploads` (`SECURITY.md`)
+
+### Acceptance criteria
+
+From [SEC-001](DECISIONS.md#sec-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- **One guarded fetch.** Every download for a `…Url` parameter and every site API request
+  goes through it, with an injectable resolver and connector. No handler opens a
+  connection another way.
+- **Refusals, offline, with real literal addresses:** a scheme other than `http` or
+  `https`; a URL with user information; each refused IPv4 and IPv6 class, including
+  scoped, IPv4-mapped, NAT64, 6to4 and Teredo forms; a host resolving to a public and a
+  refused address; a range in `url_import.refused_networks`; a forbidden redirect target
+  at any hop; a sixth redirect.
+- **Connection identity:** the connection goes to the checked address even when a second
+  lookup would answer differently, and TLS verifies the original host name. Tests use a
+  local TLS fixture with a certificate for a test name, and fail for a certificate of
+  another name.
+- **Deadlines and limits:** one deadline covers DNS (the bounded resolver pool), waiting,
+  connecting, TLS, headers, the body and redirects. Tests prove each budget with fixtures
+  that stall at each stage, prove a busy failure when the resolver pool is full, and prove
+  the size limit while streaming. Proxy settings in the environment are ignored.
+- **yt-dlp sandbox:** yt-dlp, its relay and their children run in the bubblewrap
+  sandbox of SEC-001's round 2 amendment, whose only socket is the downloader proxy's.
+  Isolation tests with synthetic resources prove that inside the sandbox direct IPv4 and
+  IPv6 connections fail, a canary file in the data and configuration directories is
+  absent, a canary Unix socket outside is unreachable, a canary environment variable and
+  a canary open descriptor are absent, and the proxy socket is reachable. The same checks
+  run as the fail-closed probe at startup. Tests also prove that the proxy refuses
+  forbidden destinations, other ports and over-long or oversized tunnels; that plain
+  `http` through it works for a public destination; that the process group is killed at
+  its limit; that a `--` precedes the URL and configuration files are ignored; and that
+  the URL yt-dlp prints is fetched by the guarded fetch. When bubblewrap cannot start the
+  sandbox or any probe check fails, yt-dlp does not run, the error says the video
+  downloader is unavailable, and `videoDownloader` in `GET /api/info` is false.
+- **Diagnostics:** with synthetic secret markers in a submitted URL's query and path and
+  in configured values, forced failures at each stage (DNS, connect, TLS, timeout, HTTP
+  error, redirect, oversize, yt-dlp failure) put no marker in a log line, error response,
+  exception message, saved source or `Referer`. Error responses carry no URL field.
+  Network failures are HTTP 400 `DownloadError`, and a page yt-dlp cannot extract is a
+  `DownloadError`.
+- **No fetch URL as source** (SEC-001's verification amendment): each `source` entry the
+  same as any URL of the fetch chain (redirect targets included) is removed, under the
+  defined URL comparison; `POST /api/uploads` issues a random token per request with its
+  own file and a record of the chain's HMACs, without the URLs, and posts using the token
+  are checked against it; a token without its record fails as expired and creates no
+  post; a content edit without `source` keeps the old
+  source, and an explicit `source` needs `posts:edit:source`. With synthetic markers in a
+  fetch URL's path and query, tests cover a coincident page and media URL, a multi-entry
+  source holding the fetch URL among other entries, a redirect from a marked URL to a clean
+  one with the marked URL in the source, the edit cases, a token staged by URL and then
+  posted, two uploads of identical bytes (one by marked URL, one as bytes) each filtered by
+  its own record, and a token without a record, each through a successful save, its snapshot and a later post read,
+  with no marker stored or returned. The staging record is purged with its file and
+  holds no URL.
+- **Staged bytes:** the shipped nginx refuses `/data/temporary-uploads/` and
+  `/data/posts/custom-thumbnails/`, checked against the built client image.
+- **T-006 tests:** their behavior checks run against the guarded fetch through the
+  injected resolver and connector. Only the checks this design changes are updated: the
+  `Referer`, now the origin, and the error type for a page yt-dlp cannot extract.
+- **Development instance:** the direct image, redirect, yt-dlp page and oversized cases
+  behave as recorded in T-006. The unresolvable host is a `DownloadError`; a refused
+  destination such as `192.0.2.1` is refused at once. The video downloader runs in its
+  namespace. Timing budgets are verified by the offline fixtures, because every address a
+  local fixture could use is one the protections refuse, and an override for testing
+  would be a bypass in production code.
+- `SECURITY.md` and ARCHITECTURE §6 describe the implemented protections.
+
+### Implementation record — 2026-12-09
+
+**Done:** the guarded fetch (`server/szurubooru/func/fetch.py`) with every refusal, the
+pinned connection and TLS identity, redirects, deadlines, the bounded DNS pool and size
+limits; `net.download` on it; yt-dlp in the bubblewrap sandbox with the downloader proxy
+and the fail-closed probe (`func/video_downloader.py`, `func/sandbox_relay.py`,
+`bubblewrap` in the image); `videoDownloader` in `GET /api/info`; network failures and
+yt-dlp failures as `DownloadError` naming at most the host; the nginx refusals; the
+`url_import.refused_networks` setting; the T-006 tests carried onto the injected resolver
+and connector, which is T-018. The sandbox's `/dev` holds only `null`, `zero`, `random`
+and `urandom`, because a rootless container refuses to mount devpts.
+
+**Source rules, done 2026-12-10, after the F002 verification approved the design:** the
+download collects its fetch chain (the submitted URL, each redirect target, a site's media
+URL and the URL yt-dlp printed); `POST /api/uploads` gives each request a random 43-character
+token with its own content file and a provenance record (bytes, or fetch with HMACs of
+the chain under a per-record key, and a resolved post's canonical page), written before
+the token is returned and purged together; a token whose file or record is missing,
+unreadable or inconsistent, and any malformed token, is unavailable
+(`server/szurubooru/func/file_uploads.py`); each source entry the same URL as one of the
+chain is removed (`server/szurubooru/func/attribution.py`); a new post without a source,
+or whose entries were all removed, gets a resolved post's canonical page and otherwise
+none; a content edit without a source keeps it, and an explicit one needs
+`posts:edit:source` (`server/szurubooru/api/post_api.py`). Two baseline defects were found
+and fixed on the way: the staged-upload path was built from the client's token unchecked,
+so a crafted token could read another `.dat` file from the data directory; and an
+unavailable token raised "Required file is missing" instead of
+`MissingOrExpiredRequiredFileError`, which the web client re-uploads on, whenever no
+default was given (`server/szurubooru/rest/context.py`).
+
+Tests: `tests/api/test_post_source_rules.py` runs the real handlers, guarded fetch and
+staging with synthetic markers in a fetch URL's path and query: the URL as source, a
+multi-entry source, a redirect chain, a direct URL without a source, a resolved post with
+and without its canonical page, a token staged by URL and by bytes, identical bytes staged
+twice, a missing and an unreadable record (expired, no snapshot), malformed tokens,
+purging, and content edits with and without a source; each reads the source and snapshots
+back. The full server suite passes offline: 1571 passed, 10 skipped, 1 xfailed. In the
+development instance a direct URL given as its own source saved none, a second entry was
+kept, a token staged by URL filtered its URL, an old SHA-1 token was answered as expired,
+and a Danbooru post without a source got its canonical page.
+
+**Tests:** `test_fetch.py` (74), `test_video_downloader.py` (30, including the real
+sandbox's probe and kill limit), `test_net_download.py` (13), and the info test. The
+full server suite passes offline under rootless podman: 1380 passed, 10 skipped, 1
+xfailed before the Host header fix below, which added 4 tests.
+
+**Development instance** (rebuilt from this checkout): `videoDownloader` is true; the
+temporary-upload and custom-thumbnail paths return 404 through nginx; the yt-dlp page
+imports its MP4 through the sandbox; the direct image, the redirect and the oversized file
+behave as recorded in T-006; the unresolvable host is a `DownloadError` (HTTP 400) and
+`192.0.2.1` is refused at once, where T-006 recorded a bare 500 and a worker held for
+136 s. YouTube and Danbooru pages still fail with "Could not extract content location
+from URL.", now as HTTP 400. The first run found the guarded fetch sending
+`Host: <host>:443` on https, which a CDN refused with 403; the connection now names a
+port only when it is not the default, with a test.

@@ -148,13 +148,13 @@ before a thumbnail is generated from it, and stays there when generation fails a
 placeholder is used instead (`_sync_post_content` and `generate_post_thumbnail` in
 `server/szurubooru/func/posts.py`). Reverse search falls back to exact matching when image
 processing fails. A manual avatar is converted to PNG before it is stored; a Gravatar
-change discards the fetched bytes. `POST /api/uploads` stores the bytes unchecked as a
-temporary upload (`server/szurubooru/func/file_uploads.py`) at
-`/data/temporary-uploads/<sha1>.dat` and returns the SHA-1 as the token; the content is
-checked only when a later request uses the token. The shipped nginx configuration serves
-`/data/` but refuses `/data/temporary-uploads/` and `/data/posts/custom-thumbnails/`,
-which no client reads. The source rules of §6a are not implemented yet: a direct URL is
-still saved as the post's source.
+change discards the fetched bytes. `POST /api/uploads` stores the bytes unchecked under a
+random per-request token with a provenance record
+(`server/szurubooru/func/file_uploads.py`); the content is checked only when a later
+request uses the token, and a token without its record is answered as expired. The
+shipped nginx configuration serves `/data/` but refuses `/data/temporary-uploads/` and
+`/data/posts/custom-thumbnails/`, which no client reads. A URL the content was fetched
+through is never saved as the post's source (`server/szurubooru/func/attribution.py`).
 
 <a id="arch-url-import-design"></a>
 

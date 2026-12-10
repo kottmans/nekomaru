@@ -3,6 +3,7 @@ from typing import Dict, List, Optional
 
 from szurubooru import db, errors, model, rest, search
 from szurubooru.func import (
+    attribution,
     auth,
     favorites,
     mime,
@@ -69,11 +70,7 @@ def create_post(
     )
     tag_names = ctx.get_param_as_string_list("tags", default=[])
     safety = ctx.get_param_as_string("safety")
-    source = ctx.get_param_as_string("source", default="")
-    if ctx.has_param("contentUrl") and not source:
-        content_url = ctx.get_param_as_string("contentUrl", default="")
-        # A resolved post's source is its canonical page (ARC-001).
-        source = sources.page_url_for(content_url) or content_url
+    source = _new_post_source(ctx)
     relations = ctx.get_param_as_int_list("relations", default=[])
     notes = ctx.get_param_as_list("notes", default=[])
     flags = ctx.get_param_as_string_list(
@@ -115,6 +112,23 @@ def create_post(
     if import_report is not None:
         response["tagImport"] = import_report
     return response
+
+
+def _new_post_source(ctx: rest.Context) -> str:
+    """The source entries a client sent, less any URL the content was fetched
+    through; else a resolved post's canonical page; else none (SEC-001)."""
+    content_url = ctx.get_param_as_string("contentUrl", default="")
+    provenance = ctx.provenances.get("content")
+    canonical = sources.page_url_for(content_url) if content_url else None
+    if canonical is None and provenance is not None:
+        canonical = provenance.page_url
+    return attribution.for_new_post(
+        ctx.has_param("source"),
+        ctx.get_param_as_string("source", default=""),
+        ctx.fetch_chains.get("content", []),
+        provenance,
+        canonical,
+    )
 
 
 def create_snapshots_for_post(
@@ -168,13 +182,16 @@ def update_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
     if ctx.has_param("safety"):
         auth.verify_privilege(ctx.user, "posts:edit:safety")
         posts.update_post_safety(post, ctx.get_param_as_string("safety"))
+    # Without a source, a content edit keeps the existing one (SEC-001).
     if ctx.has_param("source"):
         auth.verify_privilege(ctx.user, "posts:edit:source")
-        posts.update_post_source(post, ctx.get_param_as_string("source"))
-    elif ctx.has_param("contentUrl"):
-        content_url = ctx.get_param_as_string("contentUrl")
         posts.update_post_source(
-            post, sources.page_url_for(content_url) or content_url
+            post,
+            attribution.filtered(
+                ctx.get_param_as_string("source"),
+                ctx.fetch_chains.get("content", []),
+                ctx.provenances.get("content"),
+            ),
         )
     if ctx.has_param("relations"):
         auth.verify_privilege(ctx.user, "posts:edit:relations")

@@ -30,6 +30,10 @@ class Context:
         self.user.rank = "anonymous"
 
         self.session = None  # type: Any
+        # How each file arrived, for the source rules (SEC-001): the URLs a
+        # downloaded file was fetched through, or a staged file's record.
+        self.fetch_chains = {}  # type: Dict[str, List[str]]
+        self.provenances = {}  # type: Dict[str, Any]
 
     def has_header(self, name: str) -> bool:
         return name in self._headers
@@ -56,10 +60,14 @@ class Context:
 
         if name + "Url" in self._params:
             if name == "content":
-                return net.download(
+                chain = []  # type: List[str]
+                content = net.download(
                     self._params[name + "Url"],
                     use_video_downloader=use_video_downloader,
+                    chain=chain,
                 )
+                self.fetch_chains[name] = chain
+                return content
             # Thumbnails and avatars are fetched as given, not resolved.
             return net.download(
                 self._params[name + "Url"],
@@ -68,13 +76,17 @@ class Context:
             )
 
         if allow_tokens and name + "Token" in self._params:
-            ret = file_uploads.get(self._params[name + "Token"])
-            if ret:
-                return ret
-            elif default is not MISSING:
-                raise errors.MissingOrExpiredRequiredFileError(
-                    "Required file %r is missing or has expired." % name
-                )
+            staged = file_uploads.get(self._params[name + "Token"])
+            if staged:
+                content, provenance = staged
+                self.provenances[name] = provenance
+                return content
+            # A token was sent but is not available: expired, or never
+            # staged under this scheme. Clients re-upload on this error.
+            # (The baseline raised it only when a default was given.)
+            raise errors.MissingOrExpiredRequiredFileError(
+                "Required file %r is missing or has expired." % name
+            )
 
         if default is not MISSING:
             return cast(bytes, default)

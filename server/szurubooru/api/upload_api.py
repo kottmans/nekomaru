@@ -1,7 +1,7 @@
 from typing import Dict
 
 from szurubooru import rest
-from szurubooru.func import auth, file_uploads
+from szurubooru.func import auth, file_uploads, sources
 
 
 @rest.routes.post("/uploads/?")
@@ -16,5 +16,10 @@ def create_temporary_file(
             ctx.user, "uploads:use_downloader"
         ),
     )
-    token = file_uploads.save(content)
+    content_url = ctx.get_param_as_string("contentUrl", default="")
+    provenance = file_uploads.provenance_for(
+        ctx.fetch_chains.get("content"),
+        sources.page_url_for(content_url) if content_url else None,
+    )
+    token = file_uploads.save(content, provenance)
     return {"token": token}

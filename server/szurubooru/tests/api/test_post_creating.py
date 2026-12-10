@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -178,7 +178,7 @@ def test_anonymous_uploads(
         )
 
 
-def test_creating_from_url_saves_source(
+def test_creating_from_a_direct_url_records_no_source(
     config_injector, context_factory, post_factory, user_factory
 ):
     auth_user = user_factory(rank=model.User.RANK_REGULAR)
@@ -214,12 +214,13 @@ def test_creating_from_url_saves_source(
             )
         )
         net.download.assert_called_once_with(
-            "example.com", use_video_downloader=False
+            "example.com", use_video_downloader=False, chain=ANY
         )
         posts.create_post.assert_called_once_with(
             b"content", ["tag1", "tag2"], auth_user
         )
-        posts.update_post_source.assert_called_once_with(post, "example.com")
+        # The URL content was fetched from is not saved as the source.
+        posts.update_post_source.assert_called_once_with(post, "")
 
 
 def test_creating_from_url_with_source_specified(
@@ -259,7 +260,7 @@ def test_creating_from_url_with_source_specified(
             )
         )
         net.download.assert_called_once_with(
-            "example.com", use_video_downloader=True
+            "example.com", use_video_downloader=True, chain=ANY
         )
         posts.create_post.assert_called_once_with(
             b"content", ["tag1", "tag2"], auth_user

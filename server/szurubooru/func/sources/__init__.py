@@ -100,9 +100,16 @@ def resolve(recognized: base.Recognized) -> base.ResolvedPost:
     raise base.InvalidPostUrlError(recognized.site_name)
 
 
-def download(recognized: base.Recognized) -> bytes:
-    """Resolve a recognized post and fetch its original file."""
+def download(
+    recognized: base.Recognized, chain: Optional[List[str]] = None
+) -> bytes:
+    """Resolve a recognized post and fetch its original file.
+
+    ``chain``, when given, receives the media URL and its redirect targets.
+    """
     resolved = resolve(recognized)
+    if chain is not None:
+        chain.append(resolved.media_url)
     try:
         content = fetch.fetch(resolved.media_url, referer=resolved.page_url)
     except fetch.DownloadTooLargeError:
@@ -111,6 +118,8 @@ def download(recognized: base.Recognized) -> bytes:
         raise base.MediaDownloadError(
             resolved.site_name, resolved.post_id
         ) from None
+    if chain is not None:
+        chain.extend(content.chain)
     if resolved.md5 and hashlib.md5(content.content).hexdigest() != (
         resolved.md5
     ):

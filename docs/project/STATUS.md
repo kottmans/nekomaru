@@ -17,7 +17,7 @@
 
 ## In progress
 
-Nothing; T-007's correction to F002 awaits verification.
+Nothing.
 
 ## Completed
 
@@ -50,9 +50,9 @@ Nothing; T-007's correction to F002 awaits verification.
   verification. Not pushed.
 - [T-009](COMPLETED_TASKS.md#t-009) — Danbooru post URLs import their original file end to
   end in the development instance, with duplicates detected; not pushed.
-- [T-008](TASKS.md#t-008) — download protections implemented and verified in the
-  development instance, except the source rules awaiting the F002 verification; not
-  pushed.
+- [T-008](COMPLETED_TASKS.md#t-008) — every server-side download guarded, yt-dlp sandboxed,
+  and no fetch URL saved as a source, with per-upload staging tokens; verified in the
+  development instance; not pushed.
 - [T-011](COMPLETED_TASKS.md#t-011) — negated string filters include posts without a value,
   so `-source:*` works; awaits the combined review, not pushed.
 - [T-006](COMPLETED_TASKS.md#t-006) — the URL download path characterized in the
@@ -68,8 +68,8 @@ Nothing; T-007's correction to F002 awaits verification.
 ## Next
 
 1. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
-   Zerochan username in the development instance's configuration. The source rules of
-   T-008 and T-017 wait for the F002 verification. T-010 is carried in from the
+   Zerochan username in the development instance's configuration. The upload page's source
+   field (T-017) is the last design item to build. T-010 is carried in from the
    triage.
 
 ## Current risks

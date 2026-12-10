@@ -3,7 +3,7 @@ import logging
 import urllib.error
 import urllib.request
 from threading import Thread
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from szurubooru import config
 from szurubooru.func import fetch, mime, sources, video_downloader
@@ -16,7 +16,10 @@ DownloadTooLargeError = fetch.DownloadTooLargeError
 
 
 def download(
-    url: str, use_video_downloader: bool = False, resolve_posts: bool = True
+    url: str,
+    use_video_downloader: bool = False,
+    resolve_posts: bool = True,
+    chain: Optional[List[str]] = None,
 ) -> bytes:
     """Download a URL through the guarded fetch (SEC-001).
 
@@ -24,16 +27,22 @@ def download(
     its original file fetched (ARC-001), never handed to yt-dlp or fetched as
     a page. ``resolve_posts`` is false for thumbnails and avatars.
 
+    ``chain``, when given, receives every URL requested to obtain the content:
+    the submitted URL, a site's media URL, the URL yt-dlp printed, and each
+    redirect target (SEC-001's source rules).
+
     With the downloader privilege, yt-dlp runs first, in its sandbox, and the
     URL it prints is fetched instead. If yt-dlp fails or is unavailable, the
     URL itself is fetched; when that gives no recognized media, the yt-dlp
     failure is reported.
     """
     assert url
+    if chain is not None:
+        chain.append(url)
     if resolve_posts:
         recognized = sources.recognize(url)
         if recognized:
-            return sources.download(recognized)
+            return sources.download(recognized, chain)
 
     downloader_error = None
     target = url
@@ -46,7 +55,10 @@ def download(
         ) as ex:
             downloader_error = ex
 
-    content = fetch.fetch(target).content
+    result = fetch.fetch(target)
+    if chain is not None:
+        chain.extend(result.chain)
+    content = result.content
 
     if (
         downloader_error

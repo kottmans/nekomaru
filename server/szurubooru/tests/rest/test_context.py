@@ -54,6 +54,7 @@ def test_only_content_urls_are_resolved():
             unittest.mock.call(
                 "https://danbooru.donmai.us/posts/1",
                 use_video_downloader=False,
+                chain=unittest.mock.ANY,
             ),
             unittest.mock.call(
                 "https://danbooru.donmai.us/posts/2",

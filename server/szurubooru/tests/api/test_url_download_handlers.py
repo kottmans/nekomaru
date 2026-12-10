@@ -5,7 +5,7 @@ the temporary-upload and reverse-search handlers hand a URL to the downloader,
 which the redesign in NEKO-002 must keep.
 """
 
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -35,10 +35,14 @@ def inject_config(config_injector):
 def test_temporary_upload_from_url_uses_yt_dlp_only_with_privilege(
     context_factory, user_factory, rank, use_video_downloader
 ):
+    def download(url, use_video_downloader, chain):
+        chain.append(url)
+        return b"content"
+
     with patch(
-        "szurubooru.func.net.download", return_value=b"content"
-    ) as download, patch(
-        "szurubooru.func.file_uploads.save", return_value="checksum"
+        "szurubooru.func.net.download", side_effect=download
+    ) as download_mock, patch(
+        "szurubooru.func.file_uploads.save", return_value="token"
     ) as save:
         result = api.upload_api.create_temporary_file(
             context_factory(
@@ -47,12 +51,16 @@ def test_temporary_upload_from_url_uses_yt_dlp_only_with_privilege(
             )
         )
 
-    assert result == {"token": "checksum"}
-    download.assert_called_once_with(
+    assert result == {"token": "token"}
+    download_mock.assert_called_once_with(
         "https://example.com/a.png",
         use_video_downloader=use_video_downloader,
+        chain=ANY,
     )
-    save.assert_called_once_with(b"content")
+    content, provenance = save.call_args.args
+    assert content == b"content"
+    assert provenance.kind == "fetch"
+    assert provenance.matches("https://example.com/a.png")
 
 
 def test_temporary_upload_does_not_accept_a_token(
@@ -91,5 +99,5 @@ def test_reverse_search_from_url_never_uses_yt_dlp(
 
     assert result == {"exactPost": None, "similarPosts": []}
     download.assert_called_once_with(
-        "https://example.com/a.png", use_video_downloader=False
+        "https://example.com/a.png", use_video_downloader=False, chain=ANY
     )

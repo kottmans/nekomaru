@@ -131,6 +131,34 @@ def parse_url(url: str) -> Target:
     return Target(scheme, host, port, path)
 
 
+def comparable_url(url: str) -> Optional[str]:
+    """A URL's form for "is this the same URL" (SEC-001's source rules).
+
+    Scheme and host lowercased, the host in IDNA form, the scheme's default
+    port removed, path and query kept, user information and fragment
+    dropped. None for text that is not an http or https URL.
+    """
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+        port = parts.port
+        host = parts.hostname
+    except (ValueError, AttributeError):
+        return None
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https") or not host:
+        return None
+    try:
+        host = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+    if ":" in host:
+        host = "[%s]" % host
+    if port is not None and port != (443 if scheme == "https" else 80):
+        host += ":%d" % port
+    query = "?" + parts.query if parts.query else ""
+    return "%s://%s%s%s" % (scheme, host, parts.path or "/", query)
+
+
 def _embedded_ipv4(address: ipaddress.IPv6Address) -> Optional[Address]:
     if address.ipv4_mapped:
         return address.ipv4_mapped
