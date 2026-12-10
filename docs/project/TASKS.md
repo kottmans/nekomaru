@@ -48,7 +48,7 @@ preserve it.
 **Owner:** Planner
 **Phase:** 1
 **Depends on:** T-006
-**Relevant context:** REQ-020 to REQ-029; ARCHITECTURE §6, §10; upstream issue #674
+**Relevant context:** REQ-020 to REQ-031; ARCHITECTURE §6, §10; upstream issue #674
 (a `Referer` equal to the URL makes some hosts answer with HTML). Each site's own API
 documentation, read on 2026-12-10: yande.re runs Moebooru's API ("mostly compatible with
 Danbooru API"; login optional); Gelbooru's API looks a post up by ID with JSON output, and
@@ -61,7 +61,11 @@ clients to 60 requests per minute.
 Propose where the resolver sits, how post URLs from each of the four sites are recognized
 and resolved, how per-site credentials and identification (such as Gelbooru's key and
 Zerochan's User-Agent) are configured per instance and kept out of the repository and the
-logs, how each site's rate limits are respected, how every
+logs, how each site's rate limits are respected, how a resolved post carries its tags and
+their types (REQ-030), how names from sites other than Danbooru are brought to Danbooru's
+naming and matched against the instance's aliases, including whether Danbooru's own alias
+data should be consulted (REQ-031), who may categorize the tags an import creates, how
+the upload page presents imported tags for review, how every
 outbound fetch validates scheme, resolved address, redirects, time and size, how yt-dlp is
 invoked safely, and how errors reach the user. Record the alternatives and, after the
 maintainer's decision, an `ARC-` or `SEC-` decision entry.
@@ -109,6 +113,29 @@ in the development instance, with duplicate detection unchanged.
 
 ---
 
+<a id="t-017"></a>
+
+## T-017 — Import tags with their types
+
+**Status:** Proposed
+**Owner:** Implementer
+**Phase:** 1
+**Depends on:** T-009
+**Relevant context:** REQ-030, REQ-031; the companion extension's equivalent fix is
+nekomaru-importer T-007
+
+### Acceptance criteria
+
+To be finalized from the approved design. At minimum, for a post resolved from Danbooru:
+every tag is created or attached to the existing tag whose names include it; a new or
+default-category tag gets the category named after its source type when that category
+exists, and stays in the default category otherwise; a tag with a non-default category is
+unchanged; the upload page shows the imported tags for review before posting and reports
+tags created and tags left in the default category; offline tests cover each rule; the
+per-site type mapping is recorded in `docs/DATA_SOURCES.md`.
+
+---
+
 <a id="t-014"></a>
 
 ## T-014 — Implement the yande.re resolver
@@ -116,12 +143,13 @@ in the development instance, with duplicate detection unchanged.
 **Status:** Proposed
 **Owner:** Implementer
 **Phase:** 1
-**Depends on:** T-009 (the resolver structure it establishes)
-**Relevant context:** REQ-029; REQ-021 to REQ-028 as they apply to yande.re
+**Depends on:** T-017 (the resolver and tag-import structure it completes)
+**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to yande.re
 
 ### Acceptance criteria
 
-To be finalized from the approved design. At minimum, offline tests cover recognized and
+To be finalized from the approved design. The import includes the post's tags and their
+types (REQ-030, REQ-031). At minimum, offline tests cover recognized and
 rejected yande.re URLs, API errors, missing or restricted files, and an end-to-end import
 verified in the development instance, with duplicate detection unchanged.
 
@@ -134,13 +162,14 @@ verified in the development instance, with duplicate detection unchanged.
 **Status:** Proposed
 **Owner:** Implementer
 **Phase:** 1
-**Depends on:** T-009
-**Relevant context:** REQ-029; REQ-021 to REQ-028 as they apply to Gelbooru; the API key
-and user ID Gelbooru may require are instance configuration, never committed
+**Depends on:** T-017
+**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to Gelbooru;
+the API key and user ID Gelbooru may require are instance configuration, never committed
 
 ### Acceptance criteria
 
-To be finalized from the approved design. At minimum, offline tests cover recognized and
+To be finalized from the approved design. The import includes the post's tags and their
+types (REQ-030, REQ-031). At minimum, offline tests cover recognized and
 rejected Gelbooru URLs, API errors including a refused unauthenticated request, missing
 or restricted files, and an end-to-end import verified in the development instance, with
 duplicate detection unchanged.
@@ -154,14 +183,15 @@ duplicate detection unchanged.
 **Status:** Proposed
 **Owner:** Implementer
 **Phase:** 1
-**Depends on:** T-009
-**Relevant context:** REQ-029; REQ-021 to REQ-028 as they apply to Zerochan; the
-User-Agent with a Zerochan username that its API requires is instance configuration,
+**Depends on:** T-017
+**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to Zerochan;
+the User-Agent with a Zerochan username that its API requires is instance configuration,
 never committed
 
 ### Acceptance criteria
 
-To be finalized from the approved design. At minimum, offline tests cover recognized and
+To be finalized from the approved design. The import includes the post's tags and their
+types (REQ-030, REQ-031). At minimum, offline tests cover recognized and
 rejected Zerochan URLs, API errors including rate limiting, missing or restricted files,
 and an end-to-end import verified in the development instance, with duplicate detection
 unchanged.

@@ -94,6 +94,8 @@ Gelbooru and Zerochan (REQ-029).
 | REQ-027 | A URL or media location returned by a remote service is validated with the same rules as one typed by a user. | Brief |
 | REQ-028 | Logs and error messages never contain credentials or tokens. | Brief |
 | REQ-029 | Post page URLs from yande.re, Gelbooru and Zerochan resolve to the post's original media through each site's official API, as REQ-020 requires for Danbooru; REQ-021 and REQ-023 to REQ-028 apply to each of these sites in the same way. | Maintainer (2026-12-10) |
+| REQ-030 | Every tag of an imported post transfers with it, and each tag's type at the source becomes its category when the instance has a category of that name; a type the instance has no category for leaves the tag in the default category. A tag that already has a non-default category is never changed. This holds for links submitted on the upload page and for the companion extension. | Maintainer (2026-12-10) |
+| REQ-031 | Tag names follow Danbooru's naming. A name from another site is brought to that style and attached to the existing tag when it matches any of that tag's names, so the instance's aliases resolve differences between sites. An import shows which tags it created and which it left in the default category. | Maintainer (2026-12-10) |
 
 **Future scope (not committed).** Optional import of Danbooru metadata (tags by
 category, rating, source attribution) through an explicit, documented mapping that the

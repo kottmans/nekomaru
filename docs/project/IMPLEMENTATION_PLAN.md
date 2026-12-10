@@ -38,18 +38,19 @@ pull-request register; replacement CI workflow.
 ## Phase 1 — URL import repair (NEKO-002)
 
 **Goal:** Post URLs from Danbooru, yande.re, Gelbooru and Zerochan import through each
-site's official API, and every server-side URL fetch is protected against reaching
-internal resources.
+site's official API, with their tags and tag types, and every server-side URL fetch is
+protected against reaching internal resources.
 
 **Prerequisites:** Phase 0 complete.
 
 **Deliverables:** an end-to-end characterization of the current download path; an approved
 design for the resolver and the fetch protections; the protections; resolvers for
-Danbooru, yande.re, Gelbooru and Zerochan; offline automated tests for success, failure,
-malformed input and security cases; a verified end-to-end import in the development
-instance.
+Danbooru, yande.re, Gelbooru and Zerochan; import of every tag with its type, following
+Danbooru's naming and the instance's aliases, with the per-site type mapping recorded in
+`docs/DATA_SOURCES.md`; offline automated tests for success, failure, malformed input and
+security cases; a verified end-to-end import in the development instance.
 
-**Exit criteria:** REQ-020 to REQ-029 are met and verified, existing direct-media and
+**Exit criteria:** REQ-020 to REQ-031 are met and verified, existing direct-media and
 yt-dlp uploads still work, duplicate detection is unchanged, and the work has an
 independent review with no open blocking finding.
 
@@ -82,11 +83,11 @@ information reaches signed-out visitors, and the work has an independent review.
 
 ## Phase 4 — Enhanced importing
 
-**Goal:** Optional metadata import and further sources, where justified.
+**Goal:** Further metadata and further sources, where justified.
 
-**Deliverables (to be scoped):** a reviewed Danbooru-to-szurubooru metadata mapping
-(`docs/DATA_SOURCES.md`); resolvers for further sources beyond Phase 1's four; an
-evaluation of gallery-dl.
+**Deliverables (to be scoped):** import of metadata beyond tags, such as notes, pools and
+relations; resolvers for further sources beyond Phase 1's four; an evaluation of
+gallery-dl.
 
 <a id="phase-5"></a>
 

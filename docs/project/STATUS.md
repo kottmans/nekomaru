@@ -46,7 +46,9 @@ Nothing in progress.
 1. Phase 1 (NEKO-002) starts with T-006, characterizing the current URL download path in
    the development instance. On 2026-12-10 the maintainer widened it from Danbooru to the
    major boorus he imports from: yande.re, Gelbooru and Zerochan join it (REQ-029;
-   T-014 to T-016). T-010 and T-011 are carried in from the triage.
+   T-014 to T-016), and imports bring every tag with its type, following Danbooru's
+   naming and the instance's aliases (REQ-030, REQ-031; T-017). T-010 and T-011 are
+   carried in from the triage.
 
 ## Current risks
 
