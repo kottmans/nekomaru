@@ -144,6 +144,32 @@ def test_an_absolute_form_request_uri_uses_its_path(echo_routes):
     assert body["name"] == "sample%20tag"
 
 
+def test_a_script_name_prefix_spelled_with_escapes_is_removed(echo_routes):
+    # The server matched the prefix on the decoded path: %61 is "a".
+    status, body = _call(
+        {
+            "REQUEST_URI": "/%61pi/echo/a%2Fb",
+            "SCRIPT_NAME": "/api",
+            "PATH_INFO": "/echo/a/b",
+        }
+    )
+    assert status == "200"
+    assert body["name"] == "a/b"
+
+
+def test_a_segment_that_only_starts_with_the_prefix_is_kept(echo_routes):
+    # "/apiecho/x" is not under "/api"; cutting the characters off would
+    # route it to /echo/x.
+    status, _body = _call(
+        {
+            "REQUEST_URI": "/apiecho/x",
+            "SCRIPT_NAME": "/api",
+            "PATH_INFO": "echo/x",
+        }
+    )
+    assert status.startswith("404")
+
+
 def test_a_script_name_prefix_is_removed(echo_routes):
     status, body = _call(
         {

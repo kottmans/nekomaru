@@ -31,6 +31,25 @@ def _get_headers(env: Dict[str, Any]) -> Dict[str, str]:
     return headers
 
 
+def _without_mount(path: str, script_name: str) -> str:
+    """
+    The raw path after the mount prefix SCRIPT_NAME names. The WSGI server
+    matched that prefix on the decoded path, so it is compared here segment
+    by whole segment, each raw segment decoded; what follows keeps its raw
+    spelling. A path not under the prefix is returned unchanged.
+    """
+    wanted = [segment for segment in script_name.split("/") if segment]
+    if not wanted:
+        return path
+    segments = path.split("/")[1:]
+    if len(segments) < len(wanted):
+        return path
+    for raw, decoded in zip(segments, wanted):
+        if urllib.parse.unquote_to_bytes(raw) != decoded.encode("latin-1"):
+            return path
+    return "/" + "/".join(segments[len(wanted) :])
+
+
 def _route_path(env: Dict[str, Any]) -> str:
     """
     The request path with its percent escapes intact, so that each route
@@ -46,11 +65,7 @@ def _route_path(env: Dict[str, Any]) -> str:
             path = raw.partition("?")[0]
         else:  # absolute form
             path = urllib.parse.urlsplit(raw).path
-        script = urllib.parse.quote(
-            env.get("SCRIPT_NAME", "").encode("latin-1")
-        )
-        if script and path.startswith(script):
-            path = path[len(script) :]
+        path = _without_mount(path, env.get("SCRIPT_NAME", ""))
     else:
         path = urllib.parse.quote(env["PATH_INFO"].encode("latin-1"), safe="/")
     path = "/" + path.lstrip("/")

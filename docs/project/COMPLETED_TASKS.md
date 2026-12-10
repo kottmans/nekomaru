@@ -1381,7 +1381,7 @@ From the [combined review](reviews/T-017.md#round-1):
 
 ## T-021 — Decode each API route parameter once
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; review round 1 correction made, awaiting the focused re-review
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1 (raised by nekomaru-importer T-009; not a Phase 1 deliverable)
@@ -1438,3 +1438,15 @@ updated and deleted through nginx and Waitress by their encoded paths, each with
 literal name; a missing user `nobody%20here` is reported under that name.
 
 **Review:** part of the maintainer's combined review.
+
+### Review round 1 correction — 2026-12-10
+
+**F001** ([review](reviews/T-021.md#round-1)): the mount prefix was cut off the raw path
+by comparing it, escaped again, with the start of the raw path. A first segment that only
+began with the prefix was cut inside the segment, and a prefix spelled with an escaped
+unreserved character was left in place. The WSGI server matched SCRIPT_NAME on the decoded
+path, so the raw path's leading segments are now compared one by one with SCRIPT_NAME's,
+each decoded first; the rest keeps its raw spelling for the one decode. A path not under the
+prefix is left as it is. Tests: `/%61pi/echo/a%2Fb` under `/api` routes with the name
+`a/b`, and `/apiecho/x` under `/api` is not found where it used to route to `/echo/x`.
+Both fail against the previous comparison.
