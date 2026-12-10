@@ -17,7 +17,7 @@
 
 ## In progress
 
-Nothing; T-007's corrections to F001 and F002 await verification.
+Nothing; T-007's correction to F002 awaits verification.
 
 ## Completed
 
@@ -47,8 +47,8 @@ Nothing; T-007's corrections to F001 and F002 await verification.
   maintainer's delegation ([ARC-001](DECISIONS.md#arc-001),
   [SEC-001](DECISIONS.md#sec-001)). Combined review round 1 approved T-006 and found two
   Critical and five High findings in the design. Round 2 resolved or accepted the rest
-  (follow-ups T-018 to T-020) and kept F001 and F002 Critical; their corrections await
-  verification of those two findings only.
+  (follow-ups T-018 to T-020) and kept F001 and F002 Critical. The verification pass
+  resolved F001 in design; F002's further correction awaits verification.
 
 ## Next
 

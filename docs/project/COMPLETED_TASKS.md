@@ -644,6 +644,10 @@ as limits tracked by T-018 to T-020, and kept F001 and F002 Critical
 [SEC-001](DECISIONS.md#sec-001-review-2), with §6a and the criteria of T-008 and T-017.
 They await verification of those two findings only.
 
+The verification pass resolved F001 in design and kept F002 Critical for fetch URLs
+inside composed, multi-entry sources and for token uploads. Its correction is SEC-001's
+[verification amendment](DECISIONS.md#sec-001-verification).
+
 ---
 
 <a id="t-006"></a>

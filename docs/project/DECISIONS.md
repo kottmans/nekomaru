@@ -29,7 +29,7 @@ Current navigation, maintained by the Planner.
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
-| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2) |
+| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
@@ -639,6 +639,62 @@ connections. It also runs synthetic secret markers in a direct `contentUrl`'s pa
 query through a successful post creation, a successful content edit and a following post
 read, asserting that no marker appears in the stored or returned source, a snapshot, a log
 or a response.
+
+---
+
+<a id="sec-001-verification"></a>
+
+### Amendment — 2026-12-09: fetch URLs in automatic sources, after the verification pass
+
+**Source:** Planner, correcting T-007-F002 as kept Critical by the verification pass
+([record](reviews/T-007.md)). This replaces the source rules of the round 2 amendment.
+
+A source is a list of entries, one per line, and clients compose it automatically, so
+removing the fetch URL has to work per entry, for URL and token uploads alike, on both
+sides. A **fetch URL** is any URL the server or the client downloaded the content from:
+the submitted `contentUrl`, and for a resolved post also the media URL the site returned.
+
+**Comparison.** Two URLs are the same when their scheme and host (lowercased, the host in
+its IDNA form), port (with the scheme's default removed), path and query are equal; the
+fragment is ignored. Entries are trimmed, and blank entries dropped.
+
+**Server, for every post creation and content edit:**
+
+1. The `source` parameter is split into entries, and each entry that is the same as a
+   fetch URL of the request is removed. The rest are stored in their order.
+2. Fetch URLs of a URL request are known directly. For a token, `POST /api/uploads`
+   records, next to the staged file, an HMAC-SHA256 under the server secret of each fetch
+   URL it used, and the canonical page of a resolved post. The record holds no URL, is
+   purged with the staged file, and is unreadable through nginx, which refuses the
+   staging directory. A post request using the token compares entries against those
+   HMACs. A token staged from uploaded bytes has no fetch URL on the server; its client
+   is responsible, as below.
+3. With no `source` parameter, a new post gets the canonical page of a resolved post,
+   known from the URL or the token's record, and no source otherwise.
+4. On a content edit, an omitted `source` leaves the existing source unchanged: the
+   baseline's replacement of the source by `contentUrl`, which needed no source
+   privilege, is removed. An explicit `source` needs `posts:edit:source`, as today, and
+   rule 1 applies to it.
+5. Legacy clients get the same rules. Where the server knows no fetch URL (a token staged
+   from bytes), it cannot recognize one and stores the client's entries; it never adds an
+   entry of its own except a canonical page.
+
+**Clients.** The web upload page sends only its source field, which is empty for a
+direct URL and holds the canonical page for a resolved post. The companion extension,
+before sending, removes from its automatically composed entries every entry that is the
+same as the URL it fetched or asks the server to fetch, including when the scraper gives
+the same URL as page and media. If no entry remains it sends no source. This applies
+equally when it uploads by token.
+
+A source entry the same as a fetch URL is never stored, even when a user types it.
+
+**Tests, added.** With synthetic markers in a fetch URL's path and query: a coincident page
+and media URL; a multi-entry source holding the fetch URL among other entries; a content
+edit without `source`, which keeps the old source, and with `source`, which needs the
+privilege; and the token path, staged by URL and then posted. Each runs through a
+successful save, its snapshot and a later post read, asserting that no marker is stored or
+returned. The companion's tests assert the same for the request it sends, for URL and
+token uploads.
 
 ---
 

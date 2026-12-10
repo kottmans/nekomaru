@@ -274,10 +274,12 @@ URL in an extra field; the client already knows what it submitted. The `Referer`
 direct download is the URL's origin (`scheme://host/`); for a site's media it is the
 canonical post page built from the site and ID.
 
-**Source.** The URL used to fetch content is never stored or returned as attribution. A
-resolved post's source is its canonical page. A direct download or yt-dlp page gets no
-source from the server, and a `source` identical to `contentUrl` is treated as automatic
-and not stored; any other `source` a client sends is stored as given.
+**Source.** A URL content was fetched from is never stored or returned as attribution
+([SEC-001](DECISIONS.md#sec-001-verification)). Each line of a `source` that is the same
+URL as one the request fetched from is removed; for a token, the server compares against
+HMACs of the fetch URLs recorded when the token was staged. Without a `source`, a new
+resolved post gets its canonical page and a direct download gets none. A content edit
+without a `source` keeps the existing one; an explicit `source` needs `posts:edit:source`.
 
 ### Errors (REQ-024)
 

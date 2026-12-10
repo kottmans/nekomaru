@@ -63,12 +63,16 @@ From [SEC-001](DECISIONS.md#sec-001) as amended and [ARCHITECTURE §6a](ARCHITEC
   exception message, saved source or `Referer`. Error responses carry no URL field.
   Network failures are HTTP 400 `DownloadError`, and a page yt-dlp cannot extract is a
   `DownloadError`.
-- **No fetch URL as source:** with synthetic secret markers in a direct `contentUrl`'s
-  path and query, a successful post creation, a successful content edit and a following
-  post read show no marker in the stored or returned source, a snapshot, a log or a
-  response. A resolved post gets its canonical page as source; a direct download gets
-  none; a `source` identical to `contentUrl` is not stored; another `source` is stored as
-  given.
+- **No fetch URL as source** (SEC-001's verification amendment): each `source` entry the
+  same as a fetch URL is removed, under the defined URL comparison; `POST /api/uploads`
+  records HMACs of its fetch URLs next to the staged file, without the URLs, and posts
+  using the token are checked against them; a content edit without `source` keeps the old
+  source, and an explicit `source` needs `posts:edit:source`. With synthetic markers in a
+  fetch URL's path and query, tests cover a coincident page and media URL, a multi-entry
+  source holding the fetch URL among other entries, the edit cases, and a token staged by
+  URL and then posted, each through a successful save, its snapshot and a later post read,
+  with no marker stored or returned. The staging record is purged with its file and
+  holds no URL.
 - **Staged bytes:** the shipped nginx refuses `/data/temporary-uploads/` and
   `/data/posts/custom-thumbnails/`, checked against the built client image.
 - **T-006 tests:** their behavior checks run against the guarded fetch through the
