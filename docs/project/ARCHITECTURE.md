@@ -152,7 +152,7 @@ yt-dlp URL, fetched data kept unchecked where it can be read back) are listed in
 ## 6a. URL import (approved design, not implemented)
 
 Approved in [ARC-001](DECISIONS.md#arc-001) and [SEC-001](DECISIONS.md#sec-001), as
-amended after review round 1 ([record](reviews/T-007.md)). Until T-008 to T-017 are
+amended after review rounds 1 and 2 ([record](reviews/T-007.md)). Until T-008 to T-017 are
 implemented, §6 describes what the code does. The facts this design rests on are recorded
 in [T-006](COMPLETED_TASKS.md#t-006).
 
@@ -164,7 +164,7 @@ in [T-006](COMPLETED_TASKS.md#t-006).
                   │ invalid post URL on a site's post route ─► typed error, no fallback
                   │ no
                   └─► guarded fetch of the URL; with uploads:use_downloader, yt-dlp first,
-                      inside its network sandbox (SEC-001)
+                      inside its sandbox, whose only way out is the guarded proxy (SEC-001)
 ```
 
 - **Guarded fetch** (`func/net.py`) is the only code that opens a connection for a
@@ -272,9 +272,12 @@ direct download the destination host name. They never carry a submitted URL, a s
 URL, a path or query, a header, or a configured value. Error responses no longer echo the
 URL in an extra field; the client already knows what it submitted. The `Referer` of a
 direct download is the URL's origin (`scheme://host/`); for a site's media it is the
-canonical post page built from the site and ID. A resolved post's saved source is that
-canonical page. A direct download's saved source stays the submitted URL, as today
-(REQ-022); the upload page shows it on the row before upload.
+canonical post page built from the site and ID.
+
+**Source.** The URL used to fetch content is never stored or returned as attribution. A
+resolved post's source is its canonical page. A direct download or yt-dlp page gets no
+source from the server, and a `source` identical to `contentUrl` is treated as automatic
+and not stored; any other `source` a client sends is stored as given.
 
 ### Errors (REQ-024)
 
@@ -353,11 +356,12 @@ Editing a post's tags still needs `posts:edit:tags`, whether or not types are se
 ### Upload page
 
 When a URL is added, the page asks `POST /api/posts/import-preview`. A failure shows its
-error on the row at once. For a post URL the row names the site and post, shows the
-canonical page that becomes the source, and lists the tags by type with a checkbox each,
-marking those that will be created when the user may see that. Upload then works as
+error on the row at once. For a post URL the row names the site and post and lists the
+tags by type with a checkbox each, marking those that will be created when the user may
+see that. Each URL row has a source field: the canonical page for a resolved post, empty
+for a direct URL; the page no longer copies the URL into the source. Upload then works as
 today: reverse search and post creation with the URL, adding the checked names to `tags`
-with their `tagTypes`. The page reports `tagImport` after the upload. Nothing is staged
+with their `tagTypes` and sending the source field. The page reports `tagImport` after the upload. Nothing is staged
 before the user uploads. Safety stays the user's choice; a site's rating is not imported.
 
 ### The setting (REQ-032)

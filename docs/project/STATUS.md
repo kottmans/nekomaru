@@ -17,7 +17,7 @@
 
 ## In progress
 
-Nothing; T-007's design corrections await review round 2.
+Nothing; T-007's corrections to F001 and F002 await verification.
 
 ## Completed
 
@@ -46,8 +46,9 @@ Nothing; T-007's design corrections await review round 2.
   ([ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design)) and decided under the
   maintainer's delegation ([ARC-001](DECISIONS.md#arc-001),
   [SEC-001](DECISIONS.md#sec-001)). Combined review round 1 approved T-006 and found two
-  Critical and five High findings in the design; corrections await round 2, the last
-  correction round the maintainer allows.
+  Critical and five High findings in the design. Round 2 resolved or accepted the rest
+  (follow-ups T-018 to T-020) and kept F001 and F002 Critical; their corrections await
+  verification of those two findings only.
 
 ## Next
 

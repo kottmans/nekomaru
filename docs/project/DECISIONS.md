@@ -29,7 +29,7 @@ Current navigation, maintained by the Planner.
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
-| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1) |
+| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
@@ -570,6 +570,75 @@ URLs that need it fail clearly. The rootless podman development instance can cre
 Docker's default seccomp profile may refuse it; the production runtime is checked in
 Phase 5, where a seccomp profile allowing it is one option. Media URLs from sites are
 still fetched by the guarded fetch outside the namespace.
+
+---
+
+<a id="sec-001-review-2"></a>
+
+### Amendment — 2026-12-09: corrections from review round 2
+
+**Source:** Planner, correcting T-007-F001 and F002 of the combined review
+([record](reviews/T-007.md#round-2)).
+
+**yt-dlp runs in a full sandbox** (replaces points 1 and 5 of the yt-dlp boundary in the
+round 1 amendment; points 2 to 4 stand). A network namespace stops IP connections but
+not access through the filesystem, inherited descriptors or the environment, so yt-dlp,
+its relay and every process they start run in a sandbox built by bubblewrap:
+
+1. **Namespaces:** new user, network, mount, PID, IPC, UTS and cgroup namespaces, with
+   all capabilities dropped, a new session, and the sandbox killed with its parent.
+2. **Filesystem:** an empty root holding only read-only binds of what yt-dlp needs to run
+   (the Python runtime and installed packages, shared libraries, the CA bundle and the
+   relay script), a private `/tmp` of at most 64 MiB, and a minimal `/dev`. The media
+   store, the server's code and configuration, `/run`, `/var` and every other directory
+   are absent. There is no `/proc`: a rootless container cannot mount a new one, and
+   yt-dlp does not need it.
+3. **One way out:** the only socket in the sandbox is the downloader proxy's Unix
+   socket, bound alone at a fixed path from a private per-run directory. That socket is
+   the guarded proxy itself, so a process that reaches it directly gets the same
+   destination checks as through the relay. The relay inside the sandbox listens on
+   loopback and forwards each connection to that socket; it has no other access.
+4. **Descriptors and environment:** the sandbox inherits only its standard input (empty)
+   and the output pipes, and starts with a cleared environment holding `PATH`, `HOME`
+   (the private `/tmp`) and `LANG`. No database password, configuration value or server
+   descriptor reaches it.
+5. **Fail closed:** at startup, and before the next run after any failed check, the
+   server runs a probe in the identical sandbox. It must find only the loopback interface;
+   direct IPv4 and IPv6 connections failing; a canary file the server places in its data
+   and configuration directories absent; a canary Unix socket the server listens on
+   outside unreachable; a canary environment variable absent; a canary descriptor the
+   server holds open absent; and the proxy socket reachable. Any other result, or
+   bubblewrap failing to start, disables yt-dlp with the error and `videoDownloader:
+   false` of the round 1 amendment.
+
+bubblewrap is a new dependency (NFR-002): building mount, PID and user namespaces safely
+by hand is a larger and less reviewed body of code than this small, widely used tool,
+packaged by Alpine. Evidence from the rootless podman development container on
+2026-12-09: a user namespace could mount a tmpfs, bind `/usr` read-only and start a PID
+namespace; mounting a new `/proc` failed, hence point 2.
+
+**A direct download's URL is not saved as its source** (replaces "a direct download's
+saved source stays the submitted URL"). The URL used to fetch content is never stored or
+returned as attribution, because its path or query can carry credentials:
+
+- For a resolved post, the source is the canonical post page built from the site and ID.
+- For a direct download or a yt-dlp page, the server sets no source.
+- A `source` parameter identical to `contentUrl` is treated as automatic and not stored,
+  which covers clients that copy the URL into the source. Any other `source` is the
+  client's chosen attribution and is stored as given, as today.
+- The upload page stops copying the URL into the source. Its row has a source field,
+  holding the canonical page for a resolved post and empty for a direct URL, which the
+  user may fill in.
+
+This narrows REQ-022: pasting a direct image URL no longer records that URL as the
+source by itself.
+
+**Tests, added.** T-008 runs the probe's checks as isolation tests with synthetic
+resources: the canary file, socket, variable and descriptor, plus the direct IP
+connections. It also runs synthetic secret markers in a direct `contentUrl`'s path and
+query through a successful post creation, a successful content edit and a following post
+read, asserting that no marker appears in the stored or returned source, a snapshot, a log
+or a response.
 
 ---
 

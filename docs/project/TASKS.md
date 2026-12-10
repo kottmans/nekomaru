@@ -44,21 +44,31 @@ From [SEC-001](DECISIONS.md#sec-001) as amended and [ARCHITECTURE §6a](ARCHITEC
   connecting, TLS, headers, the body and redirects. Tests prove each budget with fixtures
   that stall at each stage, prove a busy failure when the resolver pool is full, and prove
   the size limit while streaming. Proxy settings in the environment are ignored.
-- **yt-dlp boundary:** yt-dlp and its children run in a network namespace with only
-  loopback, relayed to the downloader proxy. Tests prove that a direct connection from
-  inside the namespace fails; that the proxy refuses forbidden destinations, other ports
-  and over-long or oversized tunnels; that plain `http` through it works for a public
-  destination; that the process group is killed at its limit; that a `--` precedes the
-  URL and configuration files are ignored; and that the URL yt-dlp prints is fetched by
-  the guarded fetch. When the namespace cannot be created or has a route, yt-dlp does not
-  run, the error says the video downloader is unavailable, and `videoDownloader` in
-  `GET /api/info` is false.
+- **yt-dlp sandbox:** yt-dlp, its relay and their children run in the bubblewrap
+  sandbox of SEC-001's round 2 amendment, whose only socket is the downloader proxy's.
+  Isolation tests with synthetic resources prove that inside the sandbox direct IPv4 and
+  IPv6 connections fail, a canary file in the data and configuration directories is
+  absent, a canary Unix socket outside is unreachable, a canary environment variable and
+  a canary open descriptor are absent, and the proxy socket is reachable. The same checks
+  run as the fail-closed probe at startup. Tests also prove that the proxy refuses
+  forbidden destinations, other ports and over-long or oversized tunnels; that plain
+  `http` through it works for a public destination; that the process group is killed at
+  its limit; that a `--` precedes the URL and configuration files are ignored; and that
+  the URL yt-dlp prints is fetched by the guarded fetch. When bubblewrap cannot start the
+  sandbox or any probe check fails, yt-dlp does not run, the error says the video
+  downloader is unavailable, and `videoDownloader` in `GET /api/info` is false.
 - **Diagnostics:** with synthetic secret markers in a submitted URL's query and path and
   in configured values, forced failures at each stage (DNS, connect, TLS, timeout, HTTP
   error, redirect, oversize, yt-dlp failure) put no marker in a log line, error response,
   exception message, saved source or `Referer`. Error responses carry no URL field.
   Network failures are HTTP 400 `DownloadError`, and a page yt-dlp cannot extract is a
   `DownloadError`.
+- **No fetch URL as source:** with synthetic secret markers in a direct `contentUrl`'s
+  path and query, a successful post creation, a successful content edit and a following
+  post read show no marker in the stored or returned source, a snapshot, a log or a
+  response. A resolved post gets its canonical page as source; a direct download gets
+  none; a `source` identical to `contentUrl` is not stored; another `source` is stored as
+  given.
 - **Staged bytes:** the shipped nginx refuses `/data/temporary-uploads/` and
   `/data/posts/custom-thumbnails/`, checked against the built client image.
 - **T-006 tests:** their behavior checks run against the guarded fetch through the
@@ -155,8 +165,9 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - `GET /api/info` reports `importTags`. Contract tests cover a legacy client sending no
   `tagTypes`, and requests from the extension's three branches.
 - The upload page calls the preview when a URL is added, shows errors on the row, lists the
-  tags by type with a checkbox each, shows the source the post will get, uploads as today
-  with the checked names and their types, and reports `tagImport`. It no longer needs
+  tags by type with a checkbox each, has a source field per URL row (the canonical page for
+  a resolved post, empty for a direct URL) and never copies the URL into the source,
+  uploads as today with the checked names and their types, and reports `tagImport`. It no longer needs
   `uploads:create` for URL posts.
 - `docs/DATA_SOURCES.md` records each site's type mapping and becomes its home.
 - In the development instance a Danbooru post imports with its tags in the categories the

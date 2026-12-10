@@ -636,6 +636,14 @@ round 1 amendments to [ARC-001](DECISIONS.md#arc-001-review-1) and
 [SEC-001](DECISIONS.md#sec-001-review-1), and the criteria of T-008, T-009, T-017 and
 T-014 to T-016.
 
+### Review round 2 — 2026-12-09
+
+Round 2, the last correction round, resolved F003 and F006, accepted F004, F005 and F007
+as limits tracked by T-018 to T-020, and kept F001 and F002 Critical
+([record](reviews/T-007.md#round-2)). Their corrections are the round 2 amendment to
+[SEC-001](DECISIONS.md#sec-001-review-2), with §6a and the criteria of T-008 and T-017.
+They await verification of those two findings only.
+
 ---
 
 <a id="t-006"></a>
