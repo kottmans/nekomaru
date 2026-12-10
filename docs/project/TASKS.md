@@ -50,6 +50,84 @@ tag creation (#498) is out of scope.
 
 ---
 
+## Phase 3 — Visual identity and homepage (NEKO-001)
+
+<a id="t-023"></a>
+
+## T-023 — Write WEB_SPEC for the Sticker identity and homepage
+
+**Status:** Ready. The accessibility section waits for the maintainer's choice of target
+(REQ-046).
+**Owner:** Planner
+**Phase:** 3
+**Depends on:** [PRD-001](DECISIONS.md#prd-001); the maintainer's accessibility target
+**Relevant context:** REQ-040 to REQ-046; `client/css/colors.styl`, `client/html/home.tpl`
+**Risk:** Low — documentation
+
+### Acceptance criteria
+
+- `docs/WEB_SPEC.md` specifies:
+  - the theme's colours for light and dark, each with its role;
+  - the type scale, and the self-hosted fonts with their licence;
+  - the shared components: navigation (including its phone menu), buttons, inputs and
+    cards;
+  - each homepage section and where its data comes from;
+  - the layout at desktop and phone widths;
+  - what signed-out visitors see;
+  - the accessibility target and how each new or changed view is checked against it.
+- Every colour pair used for text is listed with its measured contrast ratio, and each
+  meets the target.
+- The homepage shows nothing beyond `GET /api/info` and searches the viewer can already
+  run.
+
+<a id="t-024"></a>
+
+## T-024 — Bring the Sticker theme and brand assets into the client
+
+**Status:** Proposed
+**Owner:** Implementer
+**Phase:** 3
+**Depends on:** T-023
+**Relevant context:** PRD-001; REQ-040, REQ-043 to REQ-045
+**Risk:** Medium — restyles every view through the shared colour variables
+
+### Acceptance criteria
+
+- The two fonts are self-hosted under the SIL Open Font License, with their licence files,
+  and their addition is stated with a reason.
+- `client/css/colors.styl` and the shared styles carry the theme for light and for
+  `.darktheme`, as WEB_SPEC specifies.
+- The header shows the logo. A favicon set made from a simplified mark replaces the
+  current favicon.
+- Every main view (post list, post, upload, tags, pools, comments, users, settings) still
+  works and stays readable in both themes, checked in the development instance (REQ-044).
+
+<a id="t-025"></a>
+
+## T-025 — Implement the homepage
+
+**Status:** Proposed
+**Owner:** Implementer
+**Phase:** 3
+**Depends on:** T-024
+**Relevant context:** PRD-001; REQ-042 to REQ-046; `client/js/views/home_view.js`
+**Risk:** Medium — the first page every signed-in user sees
+
+### Acceptance criteria
+
+- The homepage renders PRD-001's layout from WEB_SPEC:
+  - the logo, and a search using the existing syntax;
+  - the featured post and the statistics from `GET /api/info`;
+  - recent uploads through the existing post search, under the viewer's privileges and
+    content-safety settings;
+  - quick links to the main areas.
+- It works at desktop and phone widths, in light and dark themes.
+- It passes the accessibility checks for the chosen target and the browser matrix in
+  TESTING.
+- Signed-out visitors see nothing new.
+
+---
+
 ## Phase 4 — Enhanced importing
 
 <a id="t-015"></a>

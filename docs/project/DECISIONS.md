@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -31,6 +31,7 @@ Current navigation, maintained by the Planner.
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
+| [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -808,3 +809,61 @@ directly. The recommendation named the cost for the homepage work (NEKO-001): ea
 client change needs a rebuild of under a minute. If that proves too slow, a client-only
 fast-reload option is to be proposed as a separate decision rather than by reopening
 this one. Status: Accepted.
+
+<a id="prd-001"></a>
+
+## PRD-001 — Visual direction "Sticker", built around the Nekomaru logo
+
+**Status:** Accepted · **Date:** 2026-12-10 · **Source:** Maintainer, choosing among three
+concepts (REQ-041)
+
+### Context
+
+REQ-040 to REQ-043 ask for a distinct Nekomaru identity and a homepage with prominent
+search, featured artwork, recent uploads, collection statistics and quick navigation, in
+light and dark themes. REQ-041 asks that concepts are approved before a final identity is
+built. The maintainer chose the logo on 2026-12-10: a smiling cat holding a picture, beside
+the wordmark "Nekomaru" in bright blue and navy, with a white sticker outline. On the same
+day the Planner presented three homepage directions built around that logo, with stand-in
+artwork under a free licence:
+- Sticker, playful;
+- Gallery, quiet and content-first;
+- Night, dark-first.
+
+### Decision
+
+Sticker:
+- **Colour:** taken from the logo. Navy carries text and outlines, white surfaces sit on a
+  pale sky-blue ground, a darker shade of the logo's blue fills buttons, and the logo's
+  pink marks focus and accents. The dark theme keeps the same shapes on a navy ground with
+  light outlines.
+- **Shape:** cards and controls carry thick navy outlines and a solid offset shadow, like
+  the logo's sticker edge. Buttons and inputs are fully rounded.
+- **Type:** a rounded display face for headings and buttons and a rounded text face for
+  everything else, self-hosted with the client. No third-party font service is used, so no
+  outside service learns visitors' addresses.
+- **Homepage:**
+  - the logo and a large search, centred;
+  - the featured post beside the collection statistics and quick links;
+  - a grid of recent uploads;
+  - szurubooru's own navigation, with its phone menu.
+- **Statistics:** only what `GET /api/info` already reports: the post count, disk usage and
+  the featured post.
+
+### Alternatives considered
+
+- **Gallery.** Calmer and led by the artwork, but with less of the logo's character.
+- **Night.** It carries the brand well on a dark ground. That role is taken by Sticker's
+  dark theme, which REQ-043 requires anyway.
+
+### Consequences
+
+- `docs/WEB_SPEC.md` records the exact colours with their contrast ratios, the type scale,
+  the components and the homepage's behaviour.
+- The client's colour variables carry both themes. Existing views keep working (REQ-044).
+- The two fonts are new dependencies under the SIL Open Font License, added with a stated
+  reason.
+- The logo needs a clean export: its body pixels are 98–99% opaque. The favicon needs a
+  simpler mark, such as the cat's head, because the wordmark does not read at that size.
+- The accessibility target (REQ-046) is still the maintainer's choice; the Planner proposes
+  WCAG 2.2 level AA.
