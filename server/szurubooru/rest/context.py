@@ -116,6 +116,22 @@ class Context:
                 )
         return ret
 
+    def get_param_as_dict(
+        self, name: str, default: Union[object, Dict[str, Any]] = MISSING
+    ) -> Dict[str, Any]:
+        if name not in self._params:
+            if default is not MISSING:
+                return cast(Dict[str, Any], default)
+            raise errors.MissingRequiredParameterError(
+                "Required parameter %r is missing." % name
+            )
+        value = self._params[name]
+        if not isinstance(value, dict):
+            raise errors.InvalidParameterError(
+                "Parameter %r must be an object." % name
+            )
+        return value
+
     def get_param_as_string_list(
         self, name: str, default: Union[object, List[str]] = MISSING
     ) -> List[str]:

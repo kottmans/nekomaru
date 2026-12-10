@@ -11,6 +11,7 @@ from szurubooru.func import (
     serialization,
     snapshots,
     sources,
+    tag_import,
     tags,
     versions,
 )
@@ -79,8 +80,11 @@ def create_post(
         "flags", default=posts.get_default_flags(content)
     )
 
+    tag_types = ctx.get_param_as_dict("tagTypes", default=None)
+    import_plan = tag_import.plan(tag_names, tag_types)
+
     post, new_tags = posts.create_post(
-        content, tag_names, None if anonymous else ctx.user
+        content, import_plan.names, None if anonymous else ctx.user
     )
     if len(new_tags):
         auth.verify_privilege(ctx.user, "tags:create")
@@ -93,6 +97,11 @@ def create_post(
         posts.update_post_thumbnail(post, ctx.get_file("thumbnail"))
     ctx.session.add(post)
     ctx.session.flush()
+    import_report = None
+    if tag_types is not None:
+        import_report = tag_import.apply(
+            import_plan, post.tags, new_tags, ctx.user
+        )
     create_snapshots_for_post(post, new_tags, None if anonymous else ctx.user)
     alternate_format_posts = posts.generate_alternate_formats(post, content)
     for alternate_post, alternate_post_new_tags in alternate_format_posts:
@@ -102,7 +111,10 @@ def create_post(
             None if anonymous else ctx.user,
         )
     ctx.session.commit()
-    return _serialize_post(ctx, post)
+    response = _serialize_post(ctx, post)
+    if import_report is not None:
+        response["tagImport"] = import_report
+    return response
 
 
 def create_snapshots_for_post(
@@ -136,16 +148,23 @@ def update_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
                 ),
             ),
         )
+    import_report = None
     if ctx.has_param("tags"):
         auth.verify_privilege(ctx.user, "posts:edit:tags")
-        new_tags = posts.update_post_tags(
-            post, ctx.get_param_as_string_list("tags")
+        tag_types = ctx.get_param_as_dict("tagTypes", default=None)
+        import_plan = tag_import.plan(
+            ctx.get_param_as_string_list("tags"), tag_types
         )
+        new_tags = posts.update_post_tags(post, import_plan.names)
         if len(new_tags):
             auth.verify_privilege(ctx.user, "tags:create")
-            db.session.flush()
-            for tag in new_tags:
-                snapshots.create(tag, ctx.user)
+        db.session.flush()
+        if tag_types is not None:
+            import_report = tag_import.apply(
+                import_plan, post.tags, new_tags, ctx.user
+            )
+        for tag in new_tags:
+            snapshots.create(tag, ctx.user)
     if ctx.has_param("safety"):
         auth.verify_privilege(ctx.user, "posts:edit:safety")
         posts.update_post_safety(post, ctx.get_param_as_string("safety"))
@@ -175,7 +194,10 @@ def update_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
     ctx.session.flush()
     snapshots.modify(post, ctx.user)
     ctx.session.commit()
-    return _serialize_post(ctx, post)
+    response = _serialize_post(ctx, post)
+    if import_report is not None:
+        response["tagImport"] = import_report
+    return response
 
 
 @rest.routes.delete("/post/(?P<post_id>[^/]+)/?")
@@ -301,12 +323,15 @@ def preview_import(
     if not recognized:
         return {"recognized": False}
     resolved = sources.resolve(recognized)
-    return {
+    response = {
         "recognized": True,
         "site": resolved.site,
         "postId": resolved.post_id,
         "pageUrl": resolved.page_url,
     }
+    if tag_import.enabled():
+        response["tags"] = tag_import.preview(resolved.tags, ctx.user)
+    return response
 
 
 @rest.routes.post("/posts/reverse-search/?")

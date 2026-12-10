@@ -127,7 +127,7 @@ port only when it is not the default, with a test.
 
 ## T-017 — Import tags with their types
 
-**Status:** Proposed
+**Status:** In progress — the server side is implemented; the upload page is not yet
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-009
@@ -167,6 +167,36 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - `docs/DATA_SOURCES.md` records each site's type mapping and becomes its home.
 - In the development instance a Danbooru post imports with its tags in the categories the
   instance has and maps, and with the setting off it imports without them.
+
+### Implementation record — 2026-12-10
+
+**Done, server side:** `server/szurubooru/func/tag_import.py` (normalization, the
+`url_import.type_categories` mapping, the four rules, the report, the preview's tag list);
+`tagTypes` on `POST /api/posts` and `PUT /api/post/<id>` with `tagImport` in the response;
+the tag list in `POST /api/posts/import-preview`, with existence and categories only for
+holders of `tags:view`; `importTags` in `GET /api/info`; `url_import.tags` and
+`url_import.type_categories` in `config.yaml.dist`; `docs/DATA_SOURCES.md`. T-020 is done
+with it: before reading the default category, the import locks every category row, so a
+concurrent change of the default is either waited out and seen, or held off until the
+import commits.
+
+**Tests:** `tests/api/test_post_tag_import.py` (each rule, privileges with negative cases,
+the setting, requests without types, creation and edits, the preview) and
+`tests/func/test_tag_import_concurrency.py` (two real transactions: a default changed
+during an import, and a default change waiting for one). With the previous default lock
+(`get_default_category(lock=True)`), the first concurrency test fails: Postgres re-checks
+the locked row, finds it no longer default, and the old lookup falls back to the first
+category. The full server suite passes offline: 1477 passed, 10 skipped, 1 xfailed.
+
+**Development instance:** with categories default, artist, character and copyright, the
+preview of Danbooru post 12732020 listed its 24 tags with their types and planned
+categories; importing it with those tags and types created the artist, copyright and
+character tags in their categories and left the general and meta tags in the default
+category, as `tagImport` reported. The test post was deleted.
+
+**Not done yet:** the upload page (preview on adding a URL, the tag list with checkboxes,
+uploading with `tagTypes`, the report) and its source field, which waits for the F002
+verification.
 
 ---
 
@@ -272,28 +302,6 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - With synthetic provider responses, verify that a post withheld from the
   configured account produces the typed visibility error without an alternate
   fetch. Keep the existing missing-post and missing-original cases.
-
----
-
-<a id="t-020"></a>
-
-## T-020 — Serialize tag import with changes to the instance default category
-
-**Status:** Proposed · **Priority:** Before T-017 verification
-**Owner:** Implementer
-**Phase:** 1
-**Related task:** T-017
-**Source:** [Combined review round 2, F007](reviews/T-007.md#round-2)
-
-### Acceptance criteria
-
-- The default-category check and an existing tag's move remain consistent
-  when an administrator changes the instance default during import. The move
-  either occurs while the tag is still in the effective default or is skipped
-  or retried from fresh state.
-- A concurrent transaction test covers the default changing after the first
-  read. The existing tests for concurrent tag recategorization and tag edit
-  privilege continue to pass.
 
 ---
 

@@ -28,6 +28,12 @@ max_dl_filesize: 25.0E+6 # maximum filesize limit in bytes
 # and size limits. List further networks to refuse here, for example the
 # host's own public address if it reaches internal services.
 url_import:
+    # Transfer tags and their types on import, for links on the upload page
+    # and for the companion extension alike (one setting).
+    tags: yes
+    # A tag type's category when it differs from the type's name, for example
+    # meta: faults. A type without an entry goes to the category of its name.
+    type_categories: {}
     refused_networks: []
     # Accounts for the sites post URLs are resolved through (never commit these)
     sites:

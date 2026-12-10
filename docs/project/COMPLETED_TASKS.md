@@ -938,3 +938,34 @@ refusing); whether a configured account changes that is not verified.
 call it; both come with T-017. Direct URLs keep today's source behavior until the F002
 verification settles the source rules.
 
+---
+
+<a id="t-020"></a>
+
+## T-020 — Serialize tag import with changes to the instance default category
+
+**Status:** Complete; part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1
+**Related task:** T-017
+**Source:** [Combined review round 2, F007](reviews/T-007.md#round-2)
+
+### Acceptance criteria
+
+- The default-category check and an existing tag's move remain consistent
+  when an administrator changes the instance default during import. The move
+  either occurs while the tag is still in the effective default or is skipped
+  or retried from fresh state.
+- A concurrent transaction test covers the default changing after the first
+  read. The existing tests for concurrent tag recategorization and tag edit
+  privilege continue to pass.
+
+### Closure — 2026-12-10
+
+Done within T-017 (`_locked_default_category` in `server/szurubooru/func/tag_import.py`):
+the import locks every tag category row, then reads the default in a new statement. A
+transaction changing the default is waited out and its result seen; one starting later
+waits for the import to commit. `tests/func/test_tag_import_concurrency.py` covers both
+orders with two real transactions; the first fails against the previous lock.
+

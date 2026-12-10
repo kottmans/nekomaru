@@ -330,7 +330,7 @@ Gelbooru tag whose type request failed, is sent as `null` and selects none.
 | Gelbooru | tag, artist, copyright, character, metadata (numeric codes 0, 1, 3, 4, 5) | general, artist, copyright, character, meta |
 | Zerochan | none through its API | `null` |
 
-T-017 moves this table to `docs/DATA_SOURCES.md`, which becomes its home.
+[DATA_SOURCES](../DATA_SOURCES.md) is now this table's home and holds each site's API details.
 
 **Rules,** for each submitted name with a type:
 

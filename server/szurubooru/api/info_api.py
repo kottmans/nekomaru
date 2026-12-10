@@ -4,7 +4,15 @@ from datetime import datetime, timedelta
 from typing import Dict, Optional
 
 from szurubooru import config, rest
-from szurubooru.func import auth, posts, sources, users, util, video_downloader
+from szurubooru.func import (
+    auth,
+    posts,
+    sources,
+    tag_import,
+    users,
+    util,
+    video_downloader,
+)
 
 _cache_time = None  # type: Optional[datetime]
 _cache_result = None  # type: Optional[int]
@@ -57,6 +65,7 @@ def get_info(ctx: rest.Context, _params: Dict[str, str] = {}) -> rest.Response:
             "canSendMails": bool(config.config["smtp"]["host"]),
             "videoDownloader": video_downloader.known_available(),
             "importSites": sources.usable_sites(),
+            "importTags": tag_import.enabled(),
             "privileges": util.snake_case_to_lower_camel_case_keys(
                 config.config["privileges"]
             ),

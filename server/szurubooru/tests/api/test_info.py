@@ -72,6 +72,7 @@ def test_info_api(
         "canSendMails": True,
         "videoDownloader": False,
         "importSites": ["danbooru"],
+        "importTags": True,
     }
 
     with fake_datetime("2016-01-01 13:00"):

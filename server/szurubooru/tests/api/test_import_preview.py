@@ -21,6 +21,8 @@ def inject_config(config_injector):
                 "posts:create:anonymous": model.User.RANK_POWER,
                 "posts:create:identified": model.User.RANK_REGULAR,
                 "uploads:use_downloader": model.User.RANK_POWER,
+                "tags:view": model.User.RANK_REGULAR,
+                "tags:edit:category": model.User.RANK_POWER,
             },
         }
     )
@@ -80,6 +82,7 @@ def test_preview_asks_the_api_and_downloads_no_media(
         "site": "danbooru",
         "postId": 5,
         "pageUrl": "https://danbooru.donmai.us/posts/5",
+        "tags": [],
     }
     assert [r["path"] for r in fake_web.requests] == ["/posts/5.json"]
 
