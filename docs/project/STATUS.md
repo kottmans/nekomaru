@@ -1,12 +1,13 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 1 — URL import repair (NEKO-002)
-**Overall state:** Phase 1 implemented and verified in the development instance except the
-Zerochan end-to-end import; Gelbooru import is on hold. Every task the combined review
-approved is pushed, and so is T-022, which closes the three High findings it left open
-(`ed3b60a6`, 2026-12-10).
+**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001), not started; Phase 1
+complete
+**Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
+Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
+protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
+resolvers are implemented and refuse links until configured.
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` and `origin/main` at `ed3b60a6`)
+**Last verified against repository:** 2026-12-10 (`origin/main` at `ed3b60a6`, CI passing; local records after it)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -44,8 +45,8 @@ None.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
 - [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016) — Gelbooru and Zerochan resolvers
-  implemented and tested offline; their end-to-end imports wait for a Gelbooru API key and
-  user ID and a Zerochan username. Pushed.
+  implemented and tested offline, and pushed. Moved to Phase 4 by the maintainer
+  (2026-12-10); their end-to-end imports need site accounts.
 - [T-014](COMPLETED_TASKS.md#t-014) — yande.re post URLs import end to end with their typed
   tags, through Moebooru's visibility filter (T-019); pushed.
 - [T-017](COMPLETED_TASKS.md#t-017) — tags with their types, and the upload page's tag
@@ -79,13 +80,21 @@ None.
   library scan is kept only when every library path opens alike in the sandbox.
   `fec0::/10` is refused, and aliases take the first known type. Approved in round 4, the
   final pass, with one accepted Medium limit; pushed.
+- **Phase 1 exit criteria met** (2026-12-10, with Gelbooru and Zerochan moved to Phase 4):
+  - REQ-020 to REQ-028 and REQ-030 to REQ-032 verified for Danbooru (T-008, T-009, T-017);
+  - REQ-029 for yande.re (T-014, T-019);
+  - direct-media and yt-dlp uploads still work (the smoke test and T-022's development
+    check);
+  - duplicate detection is unchanged (T-009's end-to-end import);
+  - the combined review and T-022's review closed with no open blocking finding.
 
 ## Next
 
-1. T-016's end-to-end import needs a Zerochan username in the development instance's
-   configuration.
-2. T-015 is on hold by the maintainer's decision (2026-12-10): server-side Gelbooru import
-   is deferred.
+1. Phase 3: homepage and theme concepts built around the maintainer's chosen logo, and the
+   maintainer's choice of concept and accessibility target (REQ-041, REQ-046) before
+   implementation. The logo's source file is needed.
+2. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
+   together, including site accounts and Gelbooru's terms of service.
 3. T-010 is carried in from the triage and starts with a read-only duplicate count on
    production.
 

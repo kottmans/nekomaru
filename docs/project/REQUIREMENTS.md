@@ -79,8 +79,9 @@ first. Until then the baseline behavior continues unchanged. Source: Planner.
 
 Submitting a Danbooru post page (for example `https://danbooru.donmai.us/posts/<id>?q=…`)
 on the upload page currently fails with "Could not extract content location from URL."
-The maintainer requires the same for the other major boorus he imports from: yande.re,
-Gelbooru and Zerochan (REQ-029).
+The maintainer requires the same for yande.re (REQ-029). Gelbooru and Zerochan, whose APIs
+need a site account, are deferred to Phase 4. There they are taken up together with other
+sites, by the maintainer's decision of 2026-12-10.
 
 | ID | Requirement | Source |
 |---|---|---|
@@ -93,7 +94,7 @@ Gelbooru and Zerochan (REQ-029).
 | REQ-026 | URL import cannot be used to reach internal resources. The scheme is restricted to HTTP(S); loopback, private, link-local, multicast and cloud-metadata destinations are refused for IPv4 and IPv6, including after DNS resolution and on every redirect; credentials embedded in URLs are refused; subprocess arguments cannot be interpreted as options; requests have time and size limits. | Brief |
 | REQ-027 | A URL or media location returned by a remote service is validated with the same rules as one typed by a user. | Brief |
 | REQ-028 | Logs and error messages never contain credentials or tokens. | Brief |
-| REQ-029 | Post page URLs from yande.re, Gelbooru and Zerochan resolve to the post's original media through each site's official API, as REQ-020 requires for Danbooru; REQ-021 and REQ-023 to REQ-028 apply to each of these sites in the same way. | Maintainer (2026-12-10) |
+| REQ-029 | Post page URLs from yande.re resolve to the post's original media through its official API, as REQ-020 requires for Danbooru; REQ-021 and REQ-023 to REQ-028 apply to it in the same way. | Maintainer (2026-12-10; Gelbooru and Zerochan moved to Phase 4 the same day) |
 | REQ-030 | Every tag of an imported post transfers with it, and each tag's type at the source selects its category: the category the instance's configuration maps that type to, or, without a mapping for it, the category of that name. A type that selects no category the instance has leaves the tag in the default category. A tag that already has a non-default category is never changed. This holds for links submitted on the upload page and for the companion extension. | Maintainer (2026-12-10) |
 | REQ-031 | Tag names follow Danbooru's naming. A name from another site is brought to that style and attached to the existing tag when it matches any of that tag's names, so the instance's aliases resolve differences between sites. An import shows which tags it created and which it left in the default category. | Maintainer (2026-12-10) |
 | REQ-032 | The transfer of tags and tag types on import can be enabled or disabled by a setting. One setting governs links submitted on the upload page and imports from the companion extension, which follows the same rules (REQ-030, REQ-031). | Maintainer (2026-12-10) |
@@ -101,8 +102,11 @@ Gelbooru and Zerochan (REQ-029).
 **Future scope (not committed).** Optional import of Danbooru metadata (tags by
 category, rating, source attribution) through an explicit, documented mapping that the
 user can review and that never overwrites local metadata unexpectedly; further sources
-such as Gelbooru or Pixiv; an evaluation of gallery-dl against dedicated API integrations.
-Source: Brief.
+such as Pixiv; an evaluation of gallery-dl against dedicated API integrations. Source:
+Brief. Also Gelbooru and Zerochan, deferred from REQ-029 by the maintainer on 2026-12-10.
+Their resolvers are implemented (T-015, T-016) and refuse links until a site account is
+configured. Their accounts, Gelbooru's terms of service and other sites are decided
+together in Phase 4.
 
 <a id="req-homepage"></a>
 

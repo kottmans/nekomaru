@@ -13,20 +13,62 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## Phase 1 — URL import repair (NEKO-002)
 
+<a id="t-022"></a>
+
+T-022 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-022).
+
+<a id="t-010"></a>
+
+## T-010 — Prevent duplicate posts from concurrent uploads
+
+**Status:** Proposed
+**Owner:** Implementer
+**Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
+**Depends on:** a read-only count of duplicate checksums in the production database,
+written by the agent and run by the maintainer (AGENTS §7)
+**Relevant context:** upstream #539, PR #731 and #498; REQ-003; triage proposal P-1 in
+[UPSTREAM](../UPSTREAM.md#proposed-tasks)
+**Risk:** Medium to high — a schema change, applied automatically when the container
+starts
+
+### Scope
+
+Make lookups by checksum tolerate duplicates that already exist; add a unique index on
+`post.checksum` through an Alembic migration whose pre-check reports existing duplicates;
+report a constraint violation as the existing "already uploaded" error. The same race in
+tag creation (#498) is out of scope.
+
+### Acceptance criteria
+
+- An automated test shows two concurrent uploads of one file producing one post and one
+  "already uploaded" error.
+- Upload and exact reverse search no longer fail with a server error when duplicates
+  already exist.
+- The migration stops with a clear message while duplicates exist, and is tested against a
+  copy of a production database before any deployment (REQ-003); copying that data needs a
+  recorded maintainer decision.
+
+---
+
+## Phase 4 — Enhanced importing
+
 <a id="t-015"></a>
 
 ## T-015 — Implement the Gelbooru resolver
 
-**Status:** Implemented; on hold by the maintainer's decision (2026-12-10). Server-side
-Gelbooru import is deferred. Its end-to-end import would need a Gelbooru account's API key
-and user ID. Gelbooru's terms of service, read on 2026-12-10, forbid using "any automated
-process to retrieve or index any portion of the site", except public search engines. That
-needs a decision before a key is configured. Until one is configured, Gelbooru links are
-refused with an error that says so.
+**Status:** Blocked. Implemented; moved to Phase 4 by the maintainer's decision
+(2026-12-10), to be taken up with Zerochan and other sites. Its end-to-end import would
+need a Gelbooru account's API key and user ID, and its review
+([round 1](reviews/T-015.md#round-1)) is blocked on that check. Gelbooru's terms of
+service, read on 2026-12-10, forbid using "any automated process to retrieve or index any
+portion of the site", except public search engines. That needs a decision before a key is
+configured. Until one is configured, Gelbooru links are refused with an error that says
+so.
 **Owner:** Implementer
-**Phase:** 1
+**Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
 **Depends on:** T-017
-**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to Gelbooru;
+**Relevant context:** REQUIREMENTS §4 future scope (deferred from REQ-029); REQ-030,
+REQ-031; REQ-021 to REQ-028 as they apply to Gelbooru;
 the API key and user ID Gelbooru may require are instance configuration, never committed
 
 ### Acceptance criteria
@@ -72,12 +114,16 @@ of which need the account values in the development instance's configuration.
 
 ## T-016 — Implement the Zerochan resolver
 
-**Status:** Implemented; the end-to-end import awaits a Zerochan username from the
-maintainer; review deferred to the combined review
+**Status:** Blocked. Implemented; moved to Phase 4 by the maintainer's decision
+(2026-12-10), to be taken up with Gelbooru and other sites. Its end-to-end import needs a
+Zerochan username, and its review ([round 1](reviews/T-016.md#round-1)) is blocked on
+that check. Until a username is configured, Zerochan links are refused with an error that
+says so.
 **Owner:** Implementer
-**Phase:** 1
+**Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
 **Depends on:** T-017
-**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to Zerochan;
+**Relevant context:** REQUIREMENTS §4 future scope (deferred from REQ-029); REQ-030,
+REQ-031; REQ-021 to REQ-028 as they apply to Zerochan;
 the User-Agent with a Zerochan username that its API requires is instance configuration,
 never committed
 
@@ -116,43 +162,6 @@ unconfigured Zerochan link is refused with that error.
 
 **Not verified:** an end-to-end import, which needs the username in the development
 instance's configuration.
-
----
-
-<a id="t-022"></a>
-
-T-022 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-022).
-
-<a id="t-010"></a>
-
-## T-010 — Prevent duplicate posts from concurrent uploads
-
-**Status:** Proposed
-**Owner:** Implementer
-**Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
-**Depends on:** a read-only count of duplicate checksums in the production database,
-written by the agent and run by the maintainer (AGENTS §7)
-**Relevant context:** upstream #539, PR #731 and #498; REQ-003; triage proposal P-1 in
-[UPSTREAM](../UPSTREAM.md#proposed-tasks)
-**Risk:** Medium to high — a schema change, applied automatically when the container
-starts
-
-### Scope
-
-Make lookups by checksum tolerate duplicates that already exist; add a unique index on
-`post.checksum` through an Alembic migration whose pre-check reports existing duplicates;
-report a constraint violation as the existing "already uploaded" error. The same race in
-tag creation (#498) is out of scope.
-
-### Acceptance criteria
-
-- An automated test shows two concurrent uploads of one file producing one post and one
-  "already uploaded" error.
-- Upload and exact reverse search no longer fail with a server error when duplicates
-  already exist.
-- The migration stops with a clear message while duplicates exist, and is tested against a
-  copy of a production database before any deployment (REQ-003); copying that data needs a
-  recorded maintainer decision.
 
 ---
 
