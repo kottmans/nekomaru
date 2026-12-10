@@ -2,10 +2,11 @@
 
 **Current phase:** Phase 1 — URL import repair (NEKO-002)
 **Overall state:** Phase 1 implemented and verified in the development instance except the
-Gelbooru and Zerochan end-to-end imports; combined review round 1 corrections made, awaiting
-the focused re-review; nothing pushed since the baseline
+Gelbooru and Zerochan end-to-end imports; the combined review approved every reviewed task
+(round 2, the last correction round), with three High findings open that do not block;
+nothing pushed since the baseline
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `37af4541`, local)
+**Last verified against repository:** 2026-12-10 (`main` at `2310bead`, local)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -56,7 +57,7 @@ Nothing.
   and no fetch URL saved as a source, with per-upload staging tokens; verified in the
   development instance; not pushed.
 - [T-011](COMPLETED_TASKS.md#t-011) — negated string filters include posts without a value,
-  so `-source:*` works; awaits the combined review, not pushed.
+  so `-source:*` works; not pushed.
 - [T-006](COMPLETED_TASKS.md#t-006) — the URL download path characterized in the
   development instance, with 14 offline tests; approved in the combined review.
 - [T-007](COMPLETED_TASKS.md#t-007) — URL import designed
@@ -76,14 +77,19 @@ Nothing.
 
 ## Next
 
-1. The focused re-review of the round 1 corrections. Round 1 of the combined review
-   ([index](REVIEWS.md)) approved T-009, T-011, T-014 and T-019 and requested changes in
-   T-008 (one Critical finding), T-017, T-018, T-020 and T-021; each correction is recorded
-   in its task. A push follows the review and the maintainer's approval.
-2. T-015 and T-016 are blocked on a maintainer decision: their end-to-end imports need a
+1. A push, after the maintainer's approval. The combined review ([index](REVIEWS.md))
+   approved T-009, T-011, T-014 and T-019 in round 1 and T-008, T-017, T-018, T-020 and
+   T-021 in round 2, the last correction round, after which only Critical findings block.
+2. A follow-up for the three High findings round 2 left open, none blocking:
+   [T-008-F003](reviews/T-008.md#round-2) (a sandbox start that times out before its
+   marker leaves yt-dlp marked available; a failed `ldd` can leave a partial bind list),
+   [T-008-F005](reviews/T-008.md#round-2) (the deprecated IPv6 site-local range passes as
+   public unless listed in `refused_networks`) and [T-017-F001](reviews/T-017.md#round-2) (the first known type
+   can be lost when normalization and alias merging both apply).
+3. T-015 and T-016 are blocked on a maintainer decision: their end-to-end imports need a
    Gelbooru API key and user ID and a Zerochan username in the development instance's
    configuration, or revised acceptance criteria.
-3. T-010 is carried in from the triage and starts with a read-only duplicate count on
+4. T-010 is carried in from the triage and starts with a read-only duplicate count on
    production.
 
 ## Current risks
