@@ -648,6 +648,10 @@ The verification pass resolved F001 in design and kept F002 Critical for fetch U
 inside composed, multi-entry sources and for token uploads. Its correction is SEC-001's
 [verification amendment](DECISIONS.md#sec-001-verification).
 
+The second F002 verification found that redirects and content-addressed staging still let
+a fetch URL through. The correction is SEC-001's
+[per-upload tokens and whole fetch chain](DECISIONS.md#sec-001-verification-2) amendment.
+
 ---
 
 <a id="t-006"></a>

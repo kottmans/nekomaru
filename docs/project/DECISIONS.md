@@ -29,7 +29,7 @@ Current navigation, maintained by the Planner.
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
-| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification) |
+| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
@@ -695,6 +695,47 @@ privilege; and the token path, staged by URL and then posted. Each runs through 
 successful save, its snapshot and a later post read, asserting that no marker is stored or
 returned. The companion's tests assert the same for the request it sends, for URL and
 token uploads.
+
+---
+
+<a id="sec-001-verification-2"></a>
+
+### Amendment — 2026-12-09: per-upload tokens and the whole fetch chain
+
+**Source:** Planner, correcting the two gaps the second F002 verification found
+([record](reviews/T-007.md)). This replaces the definition of a fetch URL and server rule 2
+of the previous amendment; the rest of it stands.
+
+**Fetch URLs are the whole chain.** The fetch URLs of an upload are every URL requested to
+obtain its content: the submitted URL, each redirect target the guarded fetch followed,
+the media URL a site returned and that URL's redirect targets, and the URL yt-dlp printed
+and its redirect targets. The companion likewise keeps every URL it requested or was
+redirected to for a post's content: the scraped content and extra content URLs and each
+final URL a request reached. A later replacement never drops an earlier URL from the set.
+Source entries are removed if they are the same as any URL in the set.
+
+**Staged uploads are per request** (replaces rule 2). `POST /api/uploads` gives each
+request a new random token (32 bytes from `secrets`, URL-safe), in place of the content's
+SHA-1. Each token has its own staged file and its own record, written together, so two
+uploads of identical bytes share nothing. The record states how the content arrived: as
+uploaded bytes, or by fetch, with an HMAC-SHA256 of each fetch URL in the chain under a
+random key kept in the record, and the canonical page of a resolved post. A per-record
+key, not the server secret, keeps matching correct across a secret rotation. The record
+holds no URL, is purged with its file, and sits in the directory nginx refuses. Tokens stay opaque strings to
+clients, which only send them back, so the API is unchanged in form (REQ-002).
+
+**Missing provenance is an expired upload.** A token whose file or record is missing,
+including any token staged before this change, is answered with the existing
+`MissingOrExpiredRequiredFileError`. The web client already uploads again on that error;
+the companion retries once by staging again. No post is created from content whose
+provenance the server does not hold.
+
+**Tests, added.** A fetch that redirects from a marker-bearing URL to a clean one, on the
+server and in the companion, with the earlier URL in the composed source; two uploads of
+identical bytes, one by marker-bearing URL and one as bytes, posted with their own
+tokens, each filtered by its own record; and a token without a record, which fails as
+expired and creates no post. Each successful case runs through save, snapshot and a later
+post read with no marker stored or returned.
 
 ---
 

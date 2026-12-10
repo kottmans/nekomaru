@@ -276,8 +276,11 @@ canonical post page built from the site and ID.
 
 **Source.** A URL content was fetched from is never stored or returned as attribution
 ([SEC-001](DECISIONS.md#sec-001-verification)). Each line of a `source` that is the same
-URL as one the request fetched from is removed; for a token, the server compares against
-HMACs of the fetch URLs recorded when the token was staged. Without a `source`, a new
+URL as any the content was fetched through, redirects included, is removed. For a token,
+the server compares against HMACs of those URLs recorded with that upload: each
+`POST /api/uploads` request gets its own random token, file and record, and a token
+without a record is answered as expired
+([SEC-001](DECISIONS.md#sec-001-verification-2)). Without a `source`, a new
 resolved post gets its canonical page and a direct download gets none. A content edit
 without a `source` keeps the existing one; an explicit `source` needs `posts:edit:source`.
 
@@ -352,7 +355,9 @@ Editing a post's tags still needs `posts:edit:tags`, whether or not types are se
   tags are handled as plain tags, as today.
 - `GET /api/info` adds `importTags` (the setting) and `importSites` (the sites usable with
   the current configuration) to `config`. No credential appears there.
-- `POST /api/uploads` and reverse search change only in which file a post URL fetches.
+- `POST /api/uploads` returns a random per-request token in place of the content's SHA-1
+  (still an opaque string), and a token without its record is answered as expired.
+  Otherwise it and reverse search change only in which file a post URL fetches.
 - Route privileges are unchanged. Resolvers need no new privilege.
 
 ### Upload page

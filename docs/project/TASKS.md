@@ -64,13 +64,17 @@ From [SEC-001](DECISIONS.md#sec-001) as amended and [ARCHITECTURE §6a](ARCHITEC
   Network failures are HTTP 400 `DownloadError`, and a page yt-dlp cannot extract is a
   `DownloadError`.
 - **No fetch URL as source** (SEC-001's verification amendment): each `source` entry the
-  same as a fetch URL is removed, under the defined URL comparison; `POST /api/uploads`
-  records HMACs of its fetch URLs next to the staged file, without the URLs, and posts
-  using the token are checked against them; a content edit without `source` keeps the old
+  same as any URL of the fetch chain (redirect targets included) is removed, under the
+  defined URL comparison; `POST /api/uploads` issues a random token per request with its
+  own file and a record of the chain's HMACs, without the URLs, and posts using the token
+  are checked against it; a token without its record fails as expired and creates no
+  post; a content edit without `source` keeps the old
   source, and an explicit `source` needs `posts:edit:source`. With synthetic markers in a
   fetch URL's path and query, tests cover a coincident page and media URL, a multi-entry
-  source holding the fetch URL among other entries, the edit cases, and a token staged by
-  URL and then posted, each through a successful save, its snapshot and a later post read,
+  source holding the fetch URL among other entries, a redirect from a marked URL to a clean
+  one with the marked URL in the source, the edit cases, a token staged by URL and then
+  posted, two uploads of identical bytes (one by marked URL, one as bytes) each filtered by
+  its own record, and a token without a record, each through a successful save, its snapshot and a later post read,
   with no marker stored or returned. The staging record is purged with its file and
   holds no URL.
 - **Staged bytes:** the shipped nginx refuses `/data/temporary-uploads/` and
