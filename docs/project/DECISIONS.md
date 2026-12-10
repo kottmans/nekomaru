@@ -28,7 +28,7 @@ Current navigation, maintained by the Planner.
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-005](#dec-005) |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
-| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | — |
+| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping) |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp through a filtering proxy | Accepted | — |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
@@ -367,6 +367,26 @@ The design in [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
   upload time.
 - The open question in REQUIREMENTS §9 about ranks for the resolver is answered: the
   route's own privilege.
+
+<a id="arc-001-type-mapping"></a>
+
+### Amendment — 2026-12-09: a type can be mapped to any category
+
+**Source:** Maintainer, who asked for a way to map tag types to the categories set in the
+instance.
+
+`url_import.type_categories` in the instance configuration maps a tag type to one of the
+instance's categories. A type with an entry goes to the category it names; a type without
+one goes to the category of the same name, as decided above. This replaces "a type selects
+the category of the same name" in point 3. It serves an instance whose categories are
+named differently from the sites' types or that has no category for some type, for
+example sending `meta` to a category of another name. It applies to types the server
+resolves and to types a client submits. It cannot give Zerochan tags a category, because
+Zerochan's API reports no types.
+
+A mapping edited on the tag categories page, stored in the database, was considered: it
+needs a schema change and client work for a value an administrator sets once, next to the
+other import settings.
 
 ---
 

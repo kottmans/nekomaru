@@ -210,6 +210,7 @@ duplicate detection are unchanged (REQ-023).
 ```yaml
 url_import:
     tags: yes            # transfer tags and tag types (REQ-032)
+    type_categories: {}  # tag type: this instance's category, e.g. {meta: faults}
     sites:
         danbooru: {login: null, api_key: null}     # optional
         gelbooru: {user_id: null, api_key: null}   # required by Gelbooru's API
@@ -250,8 +251,12 @@ replaced by one underscore, then loses leading and trailing underscores. Danboor
 yande.re and Gelbooru names already have this form; Zerochan's `Blue Hair` becomes
 `blue_hair`. A name the instance's `tag_name_regex` rejects is left out and reported.
 
-**Types.** Sites' types are brought to one vocabulary, and a type selects the category of
-the same name, compared without case:
+**Types.** Sites' types are brought to one vocabulary. A type selects a category: the one
+`url_import.type_categories` maps it to, or, for a type with no entry, the category of the
+same name, compared without case. The mapping lets an instance whose categories have
+other names, or fewer categories, say where each type goes; with no mapping, same-named
+categories work unconfigured. An entry that names a category the instance does not have
+selects none.
 
 | Site | Types as the site gives them | Type used |
 |---|---|---|
@@ -266,11 +271,11 @@ T-017 moves this table to `docs/DATA_SOURCES.md`, which becomes its home.
 
 1. If a tag has that name among its names, the post gets that tag. The instance's
    aliases, being further names of a tag, therefore resolve differences between sites.
-2. Otherwise the tag is created, in the category named after its type when the instance
-   has one and in the default category when it has none or the type is unknown. Creating
-   needs `tags:create`, as today, which already allows choosing a category.
-3. An existing tag still in the default category moves to the category named after its
-   type only if the user holds `tags:edit:category`. Otherwise it stays and is reported.
+2. Otherwise the tag is created, in the category its type selects, or in the default
+   category when the type selects none or is unknown. Creating needs `tags:create`, as
+   today, which already allows choosing a category.
+3. An existing tag still in the default category moves to the category its type selects
+   only if the user holds `tags:edit:category`. Otherwise it stays and is reported.
 4. A tag in any other category is never changed.
 
 The response to a post creation or edit that carried types lists the tags created, the

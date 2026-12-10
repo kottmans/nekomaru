@@ -205,10 +205,12 @@ nekomaru-importer T-008, and its own fix for other instances is nekomaru-importe
 
 From [ARC-001](DECISIONS.md#arc-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
 
-- `func/tag_import.py` implements name normalization and the four rules. Offline tests
-  cover each: a name matching any name of an existing tag attaches that tag; a new tag is
-  created in its type's category, or the default one when the instance has no such
-  category or the type is unknown; an existing default-category tag moves only for a user
+- `func/tag_import.py` implements name normalization, the type-to-category mapping and
+  the four rules. Offline tests cover each: a type with a `url_import.type_categories`
+  entry selects that category, one without selects the category of the same name, and an
+  entry naming a missing category selects none; a name matching any name of an existing
+  tag attaches that tag; a new tag is created in the category its type selects, or the
+  default one when it selects none or the type is unknown; an existing default-category tag moves only for a user
   with `tags:edit:category`; a tag in another category is unchanged; a name the instance
   rejects is left out and reported; creating still needs `tags:create`.
 - `POST /api/posts` and `PUT /api/post/<id>` accept `tagTypes` and report the tags
