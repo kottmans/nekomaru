@@ -92,7 +92,12 @@ function _makeTopNavigation() {
     ret.add("help", new TopNavigationItem("E", "Help", "help"));
     ret.add(
         "settings",
-        new TopNavigationItem(null, "<i class='fa fa-cog'></i>", "settings")
+        new TopNavigationItem(
+            null,
+            "<i class='fa fa-cog' aria-hidden='true'></i>" +
+                "<span class='nav-label'>Settings</span>",
+            "settings"
+        )
     );
     return ret;
 }

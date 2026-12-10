@@ -31,7 +31,7 @@ const external_js = [
 ];
 
 const app_manifest = {
-    name: 'szurubooru',
+    name: 'Nekomaru',
     icons: [
         {
             src: baseUrl() + 'img/android-chrome-192x192.png',
@@ -45,8 +45,8 @@ const app_manifest = {
         }
     ],
     start_url: baseUrl(),
-    theme_color: '#24aadd',
-    background_color: '#ffffff',
+    theme_color: '#1e90e8',
+    background_color: '#eaf5fd',
     display: 'standalone'
 }
 
@@ -135,7 +135,10 @@ function bundleCss() {
     }
 
     let css = '';
-    for (const file of glob.sync('./css/**/*.styl')) {
+    // The Nekomaru theme is layered over upstream's styles, so it comes last.
+    const theme = './css/nekomaru-theme.styl';
+    const styles = glob.sync('./css/**/*.styl').filter(file => file !== theme);
+    for (const file of styles.concat([theme])) {
         css += stylus.render(readTextFile(file), { filename: file });
     }
     fs.writeFileSync('./public/css/app.min.css', minifyCss(css));
@@ -242,10 +245,15 @@ function bundleConfig() {
 }
 
 function bundleBinaryAssets() {
-    fs.copyFileSync('./img/favicon.png', './public/img/favicon.png');
+    for (const image of ['favicon.png', 'logo.png', 'logo-small.png']) {
+        fs.copyFileSync('./img/' + image, './public/img/' + image);
+    }
     console.info('Copied images');
 
     fs.copyFileSync('./fonts/open_sans.woff2', './public/fonts/open_sans.woff2')
+    for (let file of glob.sync('./fonts/*.{woff2,txt}')) {
+        fs.copyFileSync(file, path.join('./public/fonts/', path.basename(file)));
+    }
     for (let file of glob.sync('./node_modules/font-awesome/fonts/*.*')) {
         if (fs.lstatSync(file).isDirectory()) {
             continue;

@@ -8,6 +8,7 @@
             --><% if (item.available) { %><!--
                 --><li data-name='<%- item.key %>'><!--
                     --><a href='<%- item.url %>' accesskey='<%- item.accessKey %>'><!--
+                        --><% if (item.key === 'home') { %><img class='nekomaru-logo' src='img/logo-small.png' alt=''/><% } %><!--
                         --><% if (item.imageUrl) { print(ctx.makeThumbnail(item.imageUrl)); } %><!--
                         --><span class='text'><%= ctx.makeAccessKey(item.title, item.accessKey) %></span><!--
                     --></a><!--
