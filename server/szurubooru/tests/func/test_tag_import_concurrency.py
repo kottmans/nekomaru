@@ -7,8 +7,8 @@ from unittest.mock import patch
 import pytest
 import sqlalchemy as sa
 
-from szurubooru import db, model
-from szurubooru.func import cache, tag_import
+from szurubooru import api, db, model, rest
+from szurubooru.func import cache, tag_import, tags
 
 
 @pytest.fixture(autouse=True)
@@ -27,7 +27,10 @@ def session(query_logger, postgresql_db):
 def inject_config(config_injector):
     config_injector(
         {
-            "privileges": {"tags:edit:category": model.User.RANK_POWER},
+            "privileges": {
+                "tags:edit:category": model.User.RANK_POWER,
+                "tag_categories:set_default": model.User.RANK_POWER,
+            },
             "tag_name_regex": r"^\S+$",
             "url_import": {"tags": True},
         }
@@ -161,4 +164,142 @@ def test_a_default_change_waits_for_an_import_in_progress(
         db.session.commit()
     worker.join(10)
     assert done.is_set()
+    assert _category(tag_id) == "artist"
+
+
+@pytest.fixture
+def per_thread_sessions(session):
+    """db.session as in production: each thread its own session, so each
+    thread below is its own transaction on its own connection."""
+    engine = session.get_bind().engine
+    scoped = sa.orm.scoped_session(sa.orm.sessionmaker(bind=engine))
+    db.session = scoped
+    try:
+        yield scoped
+    finally:
+        scoped.remove()
+        db.session = session
+
+
+def _in_thread(target, failures):
+    def run():
+        try:
+            target()
+        except Exception as ex:  # reported by the test, not swallowed
+            failures.append(ex)
+            db.session.rollback()
+        finally:
+            db.session.remove()
+
+    return threading.Thread(target=run, daemon=True)
+
+
+def _import_a_new_tag(name, user_id, before_import):
+    """Add a tag in the default category, as the post handlers do before
+    tag import, then import it with the artist type."""
+    tag = tags.create_tag([name], "general", [], [])
+    db.session.add(tag)
+    # Inserting the tag takes the foreign-key check's lock on its category.
+    db.session.flush()
+    before_import()
+    user = db.session.get(model.User, user_id)
+    plan = tag_import.plan([name], {name: "artist"})
+    report = tag_import.apply(plan, [tag], [tag], user)
+    db.session.commit()
+    return report
+
+
+def test_two_imports_that_add_tags_both_complete(
+    tag_category_factory, tag_factory, user_factory, per_thread_sessions
+):
+    _, user = _setup(tag_category_factory, tag_factory, user_factory)
+    user_id = user.user_id
+    per_thread_sessions.remove()
+    both_added = threading.Barrier(2, timeout=10)
+    failures = []
+    workers = [
+        _in_thread(
+            lambda name=name: _import_a_new_tag(
+                name, user_id, both_added.wait
+            ),
+            failures,
+        )
+        for name in ("first_artist", "second_artist")
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(20)
+
+    assert not any(worker.is_alive() for worker in workers)
+    assert failures == []
+    for name in ("first_artist", "second_artist"):
+        tag_id = (
+            db.session.query(model.TagName.tag_id)
+            .filter(model.TagName.name == name)
+            .scalar()
+        )
+        assert _category(tag_id) == "artist"
+
+
+def test_a_default_change_and_an_import_that_added_a_tag_both_complete(
+    tag_category_factory, tag_factory, user_factory, per_thread_sessions
+):
+    _, user = _setup(tag_category_factory, tag_factory, user_factory)
+    user_id = user.user_id
+    per_thread_sessions.remove()
+    added = threading.Event()
+    changing = threading.Event()
+    failures = []
+
+    def import_after_the_change_starts():
+        added.set()
+        changing.wait(10)
+        # Let the change take what it locks first.
+        time.sleep(0.3)
+
+    def change_default():
+        added.wait(10)
+        ctx = rest.Context(
+            env={"HTTP_ORIGIN": "http://example.com"},
+            method=None,
+            url=None,
+            headers={},
+            params={},
+            files={},
+        )
+        ctx.session = db.session
+        ctx.user = db.session.get(model.User, user_id)
+        changing.set()
+        api.tag_category_api.set_tag_category_as_default(
+            ctx, {"category_name": "misc"}
+        )
+
+    workers = [
+        _in_thread(
+            lambda: _import_a_new_tag(
+                "new_artist", user_id, import_after_the_change_starts
+            ),
+            failures,
+        ),
+        _in_thread(change_default, failures),
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(20)
+
+    assert not any(worker.is_alive() for worker in workers)
+    assert failures == []
+    default = (
+        db.session.query(model.TagCategory.name)
+        .filter(model.TagCategory.default)
+        .scalar()
+    )
+    assert default == "misc"
+    tag_id = (
+        db.session.query(model.TagName.tag_id)
+        .filter(model.TagName.name == "new_artist")
+        .scalar()
+    )
     assert _category(tag_id) == "artist"

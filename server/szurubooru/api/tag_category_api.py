@@ -105,9 +105,9 @@ def set_tag_category_as_default(
     ctx: rest.Context, params: Dict[str, str]
 ) -> rest.Response:
     auth.verify_privilege(ctx.user, "tag_categories:set_default")
-    category = tag_categories.get_category_by_name(
-        params["category_name"], lock=True
-    )
+    # Every row, in one order, as tag import locks them (T-020).
+    tag_categories.lock_all_categories()
+    category = tag_categories.get_category_by_name(params["category_name"])
     tag_categories.set_default_category(category)
     ctx.session.flush()
     snapshots.modify(category, ctx.user)

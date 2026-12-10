@@ -194,9 +194,23 @@ def get_default_category_name() -> str:
     return default_category_name
 
 
+def lock_all_categories() -> None:
+    """Lock every category row, in one order, until the transaction ends.
+
+    FOR NO KEY UPDATE: the foreign-key check on a tag's category takes FOR
+    KEY SHARE, which this does not conflict with, so a transaction that has
+    already added tags takes it without waiting on another such transaction
+    (T-020). Tag import and a change of the default both take it first.
+    """
+    db.session.query(model.TagCategory.tag_category_id).order_by(
+        model.TagCategory.tag_category_id
+    ).with_for_update(key_share=True).all()
+
+
 def set_default_category(category: model.TagCategory) -> None:
     assert category
-    old_category = try_get_default_category(lock=True)
+    lock_all_categories()
+    old_category = try_get_default_category()
     if old_category:
         db.session.refresh(old_category)
         old_category.default = False

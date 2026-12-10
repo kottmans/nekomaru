@@ -103,9 +103,11 @@ def _locked_default_category() -> model.TagCategory:
 
     Locking all rows first waits out a transaction that is changing the
     default and holds off a new one until this transaction ends; the default
-    is then read in a new statement, which sees the committed change.
+    is then read in a new statement, which sees the committed change. The
+    lock does not conflict with the foreign-key checks of tags this
+    transaction or another has already added.
     """
-    db.session.query(model.TagCategory.tag_category_id).with_for_update().all()
+    tag_categories.lock_all_categories()
     default = (
         db.session.query(model.TagCategory)
         .filter(model.TagCategory.default)
@@ -165,10 +167,12 @@ def apply(
             continue
         # Lock the tag's row and read its category from it, so a concurrent
         # recategorization is seen; the default category is locked above.
+        # FOR NO KEY UPDATE, like the category lock, leaves foreign-key checks
+        # on the tag unblocked.
         locked_category_id = (
             db.session.query(model.Tag.category_id)
             .filter(model.Tag.tag_id == tag.tag_id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .scalar()
         )
         in_default = locked_category_id == default.tag_category_id

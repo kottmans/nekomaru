@@ -953,7 +953,7 @@ verification settles the source rules.
 
 ## T-020 — Serialize tag import with changes to the instance default category
 
-**Status:** Complete; part of the maintainer's combined review
+**Status:** Complete; review round 1 correction made, awaiting the focused re-review
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -977,6 +977,24 @@ the import locks every tag category row, then reads the default in a new stateme
 transaction changing the default is waited out and its result seen; one starting later
 waits for the import to commit. `tests/func/test_tag_import_concurrency.py` covers both
 orders with two real transactions; the first fails against the previous lock.
+
+### Review round 1 correction — 2026-12-10
+
+**F001** ([review](reviews/T-020.md#round-1)): the post handlers add new tags before tag
+import, and each insert's foreign-key check takes `FOR KEY SHARE` on its category row. The
+import's `FOR UPDATE` on every category row conflicted with that lock held by another
+import, so two imports that both added tags could deadlock. Tag import, and a change of
+the default, now lock every category row with `FOR NO KEY UPDATE` in id order
+(`tag_categories.lock_all_categories`), which foreign-key checks do not conflict with.
+These two still exclude each other because both take the same lock in the same order.
+Every category column a change writes is outside the unique indexes, so the change's own
+updates take that same lock strength. The set-default handler takes this lock
+before reading either category, in place of its two `FOR UPDATE` lookups, which could
+deadlock with an import in the same way. The import's lock on an existing tag's row is
+`FOR NO KEY UPDATE` too. New tests with one transaction per thread: two imports that both
+add tags before importing, and the set-default handler running while an import that has
+added a tag waits to import. Both fail with PostgreSQL's `DeadlockDetected` against the
+previous locks. Renaming or deleting a category keeps upstream's row lock.
 
 ---
 
