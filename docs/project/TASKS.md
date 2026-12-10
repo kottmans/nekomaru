@@ -17,7 +17,8 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-006 — Characterize the current URL download path
 
-**Status:** In Review
+**Status:** Implemented; review deferred — on 2026-12-09 the maintainer chose one combined
+review of this and later tasks over a review per task
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-003

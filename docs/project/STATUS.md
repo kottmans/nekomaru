@@ -19,7 +19,8 @@
 
 - [T-006](TASKS.md#t-006) — the URL download path characterized in the development
   instance, for each case, route and privilege, with offline tests that pin what the
-  redesign must keep; in review.
+  redesign must keep. Implemented at `4c182f37`; its review is deferred to a combined
+  review of later tasks, chosen by the maintainer on 2026-12-09. Not pushed until then.
 
 ## Completed
 
