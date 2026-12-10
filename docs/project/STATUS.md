@@ -15,10 +15,7 @@
 
 ## In progress
 
-- [T-013](TASKS.md#t-013) — secret rotation: a conflict-checking rename tool, rehearsed
-  with its rollback in the development instance and written up in
-  [OPERATIONS](../OPERATIONS.md#rotate-secret); corrections after the seventh review await
-  re-review.
+Nothing in progress.
 
 ## Completed
 
@@ -34,13 +31,19 @@
   [configuration checks](../UPSTREAM.md#configuration-checks) for the maintainer. Three
   review rounds ([record](reviews/T-004.md)); the last finding's correction was accepted
   under the maintainer's delegation.
+- [T-013](COMPLETED_TASKS.md#t-013) — secret rotation: a tool that never overwrites a file
+  and a procedure rehearsed on the development instance
+  ([OPERATIONS](../OPERATIONS.md#rotate-secret)). Eight review rounds
+  ([record](reviews/T-013.md)); the last correction was accepted under the maintainer's
+  delegation.
 
 ## Next
 
-1. Review of T-013, then the maintainer rotates the production secret.
+1. The maintainer rotates the production secret with the procedure in
+   [OPERATIONS](../OPERATIONS.md#rotate-secret), and confirms the access proxy's route
+   coverage.
 2. T-005 CI replacement, the last task of Phase 0.
 3. Phase 1 (NEKO-002) starts with T-006; T-010 and T-011 are carried in from the triage.
-4. The access proxy's route coverage, which the maintainer confirms.
 
 ## Current risks
 

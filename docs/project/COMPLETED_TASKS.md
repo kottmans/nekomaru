@@ -437,3 +437,82 @@ behind PR #610's disposition.
 **Limits carried forward:** the triage read code and did not run it; the configuration
 checks are unanswered; the access proxy's route coverage is unverified; each fetching
 handler's behavior is to be confirmed in T-006.
+
+---
+
+<a id="t-013"></a>
+
+## T-013 — Rehearse and document rotating the server secret
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Implementer; the maintainer performs every production step
+**Phase:** 5 (operations), brought forward under the maintainer's delegation of
+2026-12-09
+**Depends on:** T-003 (development instance)
+**Relevant context:** `SECURITY.md` (media names, password hashes and reset tokens derive
+from the secret); PR #580; [configuration checks](../UPSTREAM.md#configuration-checks)
+**Risk:** Medium — the procedure renames every media file and invalidates every password
+
+### Scope
+
+Provide a rotation tool (`ops/secret-rotation.py`) with tests that plans every rename,
+refuses on conflicts, moves files without ever replacing one and verifies the result
+against the database, because `szuru-admin --reset-filenames` can overwrite files.
+Rehearse the rotation and its rollback in the development instance with the API stopped
+and the instance closed, record the procedure in `docs/OPERATIONS.md`, and correct
+`SECURITY.md`, which said no code renames the stored files.
+
+### Acceptance criteria
+
+- The rehearsal shows media served under the new names, the old names returning 404,
+  login tokens surviving, and password sign-in restored by an administrator reset.
+- The tool refuses a planted rename conflict without renaming anything, and its tests
+  show that a target appearing during the run is never replaced.
+- The rollback is rehearsed and restores the original names and bytes.
+- `docs/OPERATIONS.md` and the tool's output contain no production values.
+
+### Closure — 2026-12-09
+
+**Outcome:** a rotation tool, `ops/secret-rotation.py`, with 23 tests, and a rehearsed
+procedure in [OPERATIONS](../OPERATIONS.md#rotate-secret). The tool plans every rename,
+refuses conflicts, moves files without ever replacing one, verifies every post against
+the database, checks readiness strictly and never prints a secret. The procedure closes
+the instance and stops the server and the database for the backup and the rename, proves
+that closure before any restore, reconciles names after a restore, and returns the
+restart policies at the end. `SECURITY.md` no longer says that no code renames the stored
+files. The production rotation is the maintainer's step and has not been run.
+
+**Reviewed range:** `2900c30f..322e2651`. Independent review by Codex in fresh sessions,
+eight rounds, recorded in [reviews/T-013.md](reviews/T-013.md):
+
+| Round | Head | Verdict |
+|---|---|---|
+| 1 | `0eeb40b6` | Changes requested: F001 Critical, F002 High, F003 and F004 Medium |
+| 2 | `6bd7e3f2` | Changes requested: F004 resolved; F005 High opened |
+| 3 | `c8b86fc1` | Changes requested: F001, F002, F003, F005 open |
+| 4 | `8ae3174a` | Changes requested: F005 resolved |
+| 5 | `fd357949` | Changes requested: F001 and F003 resolved; F002 open |
+| 6 | `498f27de` | Changes requested: F002 open (database write proof) |
+| 7 | `958d9ae4` | Changes requested: F002 open (parent mounts, external storage) |
+| 8 | `c7bb8e78` | Changes requested: F002 open (fail-closed checks, nested mounts) |
+
+Rounds continued without separate authorization while a Critical or High finding was
+open (TESTING §7).
+
+**F002 disposition:** commit `322e2651`, made after round 8, makes the overlap check fail
+closed and adds the database layout gate; both were rehearsed, including failure
+injection and negative controls. Under the maintainer's delegation of pending decisions
+(2026-12-09), the Planner closed the task without a ninth review: since round 3 each round
+found a narrower case in the restore path, a fallback that a closure proof now guards. The
+correction has not been independently re-reviewed, and the remaining limits are listed in
+[OPERATIONS](../OPERATIONS.md#known-limits).
+
+**Checks:** 23 tool tests with the server image and no network; black 23.1.0, isort
+5.12.0 and flake8 6.0.0 at 79 columns; relative links, `git diff --check` and a
+private-data scan on every round. Rehearsals on the development instance, recorded with
+the procedure: two full operations, closure, recovery-point restorability, overlap and
+check failures.
+
+**Limits carried forward:** see [Known limits](../OPERATIONS.md#known-limits); the
+production rotation has not been run.
