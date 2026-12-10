@@ -232,6 +232,11 @@ scan not kept.
 - black, isort and flake8 are clean on the changed files.
 - This image has no symbolic links in its Python directories.
 
+**Development instance,** rebuilt at `7a446633`: `/api/info` reports `videoDownloader`
+true and the smoke test passes 15 of 15. Inside the server container the library scan
+was complete and kept (44 binds, 0.2 s), the probe passed, and `extract_url` returned the
+same archive.org sample's MP4 in 13.2 s, including its probe from a fresh process.
+
 <a id="t-010"></a>
 
 ## T-010 — Prevent duplicate posts from concurrent uploads
