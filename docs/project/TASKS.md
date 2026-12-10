@@ -248,6 +248,70 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 
 ---
 
+<a id="t-018"></a>
+
+## T-018 — Reconcile the offline fetch regression checks with redacted errors
+
+**Status:** Proposed · **Priority:** Before T-008 verification
+**Owner:** Implementer
+**Phase:** 1
+**Related task:** T-008
+**Source:** [Combined review round 2, F004](reviews/T-007.md#round-2)
+
+### Acceptance criteria
+
+- Update the two T-006 error assertions that expect a URL in `extra_fields`.
+  Keep checks for the error class, HTTP status or file-size limit as applicable,
+  and assert that diagnostics contain no submitted URL.
+- Account for these assertion changes in the T-008 regression gate alongside
+  the referrer and extraction-error changes. Run the cases through the guarded
+  fetch with its offline resolver and connector fixtures.
+
+---
+
+<a id="t-019"></a>
+
+## T-019 — Verify yande.re visibility filtering before enabling its resolver
+
+**Status:** Proposed · **Priority:** Before T-014 verification
+**Owner:** Implementer
+**Phase:** 1
+**Related task:** T-014
+**Source:** [Combined review round 2, F005](reviews/T-007.md#round-2)
+
+### Acceptance criteria
+
+- Establish the provider's supported visibility-filter contract and use it for
+  preview and media resolution. If its restrictions cannot be established,
+  leave the resolver unavailable on that configuration.
+- With synthetic provider responses, verify that a post withheld from the
+  configured account produces the typed visibility error without an alternate
+  fetch. Keep the existing missing-post and missing-original cases.
+
+---
+
+<a id="t-020"></a>
+
+## T-020 — Serialize tag import with changes to the instance default category
+
+**Status:** Proposed · **Priority:** Before T-017 verification
+**Owner:** Implementer
+**Phase:** 1
+**Related task:** T-017
+**Source:** [Combined review round 2, F007](reviews/T-007.md#round-2)
+
+### Acceptance criteria
+
+- The default-category check and an existing tag's move remain consistent
+  when an administrator changes the instance default during import. The move
+  either occurs while the tag is still in the effective default or is skipped
+  or retried from fresh state.
+- A concurrent transaction test covers the default changing after the first
+  read. The existing tests for concurrent tag recategorization and tag edit
+  privilege continue to pass.
+
+---
+
 <a id="t-010"></a>
 
 ## T-010 — Prevent duplicate posts from concurrent uploads
