@@ -34,6 +34,8 @@ url_import:
     # A tag type's category when it differs from the type's name, for example
     # meta: faults. A type without an entry goes to the category of its name.
     type_categories: {}
+    # Further networks to refuse, such as the host's own public address. Each
+    # applies to an address as dialed and to any IPv4 address it embeds.
     refused_networks: []
     # Accounts for the sites post URLs are resolved through (never commit these)
     sites:

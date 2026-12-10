@@ -80,6 +80,34 @@ def test_configured_networks_are_refused(config_injector):
 
 
 @pytest.mark.parametrize(
+    "network,address",
+    [
+        ("64:ff9b::/96", "64:ff9b::5db8:d70e"),
+        ("2002:5db8:d70e::/48", "2002:5db8:d70e::1"),
+        ("::ffff:0:0/96", "::ffff:93.184.215.14"),
+        ("64:ff9b::5db8:d70e/128", "64:ff9b::5db8:d70e"),
+    ],
+)
+def test_configured_networks_apply_to_the_ipv6_address_itself(
+    config_injector, network, address
+):
+    # The IPv4 address each embeds (93.184.215.14) is public; the exclusion
+    # names the IPv6 address the connector would dial.
+    config_injector({"url_import": {"refused_networks": [network]}})
+    assert not fetch.is_public_address(ipaddress.ip_address(address))
+    assert fetch.is_public_address(PUBLIC_ADDRESS)
+
+
+def test_configured_ipv4_networks_apply_to_embedded_addresses(
+    config_injector,
+):
+    config_injector({"url_import": {"refused_networks": ["93.184.215.0/24"]}})
+    assert not fetch.is_public_address(
+        ipaddress.ip_address("64:ff9b::5db8:d70e")
+    )
+
+
+@pytest.mark.parametrize(
     "url",
     [
         "file:///etc/passwd",
@@ -164,7 +192,9 @@ def test_connection_goes_to_the_checked_address(fake_web, monkeypatch):
 )
 def test_the_host_header_names_only_a_non_default_port(url, host_header):
     ours, theirs = socket.socketpair()
-    connection = fetch._PinnedConnection(fetch.parse_url(url), ours)
+    connection = fetch._PinnedConnection(
+        fetch.parse_url(url), ours, time.monotonic() + 5
+    )
     connection.request("GET", "/a")
     request = theirs.recv(4096)
     ours.close()
@@ -337,6 +367,17 @@ def test_a_server_that_never_answers_ends_in_a_timeout(fake_web, monkeypatch):
     assert time.monotonic() - started < 1.5
 
 
+def test_a_trickling_response_head_ends_at_the_total_deadline(fake_web):
+    # Each header line arrives well within the read gap; only the total
+    # deadline can end this.
+    fake_web.routes["/head"] = Route(header_delay=0.2, chunks=60)
+
+    started = time.monotonic()
+    with pytest.raises(fetch.DownloadTimeoutError):
+        fetch.fetch(fake_web.url("/head"), deadline_seconds=1)
+    assert time.monotonic() - started < 2
+
+
 def test_a_trickling_body_ends_at_the_total_deadline(fake_web):
     fake_web.routes["/trickle"] = Route(body=b"x", chunk_delay=0.2, chunks=50)
 
@@ -381,6 +422,7 @@ def test_credentials_go_only_to_their_https_origin(fake_web):
     "route",
     [
         Route(404, body=b"no"),
+        Route(404, body=b"no", reason="Not Found " + SECRET),
         Route(body=b"x" * 2000),
         Route(302, {"Location": "http://127.0.0.1/"}),
     ],
@@ -393,3 +435,12 @@ def test_errors_name_no_url(fake_web, route):
         fetch.fetch(fake_web.url(path))
     assert SECRET not in str(ex.value)
     assert not ex.value.extra_fields
+
+
+def test_an_http_error_reports_only_the_numeric_status(fake_web):
+    fake_web.routes["/gone"] = Route(410, reason="Gone %s" % SECRET)
+
+    with pytest.raises(fetch.DownloadHTTPError) as ex:
+        fetch.fetch(fake_web.url("/gone"))
+    assert str(ex.value) == "Download target returned HTTP 410."
+    assert ex.value.status == 410

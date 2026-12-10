@@ -9,6 +9,7 @@ limits time and size. Errors name only the destination host, never a URL.
 """
 
 import http.client
+import io
 import ipaddress
 import socket
 import ssl
@@ -63,12 +64,14 @@ class DownloadBusyError(DownloadError):
 
 
 class DownloadHTTPError(DownloadError):
-    """A response with an unsuccessful status, which callers can inspect."""
+    """A response with an unsuccessful status, which callers can inspect.
 
-    def __init__(self, status: int, reason: str, retry_after: Optional[str]):
-        super().__init__(
-            "Download target returned HTTP %d. (%s)" % (status, reason)
-        )
+    The message holds the numeric status only: the status line's reason
+    phrase is the remote server's free text and may repeat request data.
+    """
+
+    def __init__(self, status: int, retry_after: Optional[str]):
+        super().__init__("Download target returned HTTP %d." % status)
         self.status = status
         self.retry_after = retry_after
 
@@ -177,16 +180,29 @@ def _refused_networks() -> List[ipaddress._BaseNetwork]:
     return networks
 
 
+def _refused_by_deployment(address: Address) -> bool:
+    return any(
+        address.version == network.version and address in network
+        for network in _refused_networks()
+    )
+
+
 def is_public_address(address: Address) -> bool:
-    """Whether an address may be connected to (SEC-001 rule 2)."""
+    """Whether an address may be connected to (SEC-001 rule 2).
+
+    A deployment's refused networks apply to the address itself, which is
+    what the connector dials, and also to any IPv4 address it embeds.
+    """
+    if _refused_by_deployment(address):
+        return False
     if isinstance(address, ipaddress.IPv6Address):
         if address.scope_id:
+            return False
+        if any(address in network for network in _ALWAYS_REFUSED):
             return False
         embedded = _embedded_ipv4(address)
         if embedded is not None:
             return is_public_address(embedded)
-        if any(address in network for network in _ALWAYS_REFUSED):
-            return False
     if (
         not address.is_global
         or address.is_multicast
@@ -197,10 +213,7 @@ def is_public_address(address: Address) -> bool:
         or address.is_private
     ):
         return False
-    return not any(
-        address.version == network.version and address in network
-        for network in _refused_networks()
-    )
+    return True
 
 
 def _system_resolve(host: str, port: int) -> List[Address]:
@@ -272,15 +285,55 @@ def resolve(host: str, port: int, deadline: float) -> List[Address]:
     return addresses
 
 
+class _DeadlineReader(io.RawIOBase):
+    """A socket's input that sets the time left before every receive.
+
+    http.client reads a response head in many small reads, each of which a
+    plain socket timeout bounds on its own; reading through this bounds them
+    all, and the body, by the download's deadline.
+    """
+
+    def __init__(self, sock: socket.socket, deadline: float) -> None:
+        super().__init__()
+        self._sock = sock
+        self._deadline = deadline
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        self._sock.settimeout(min(READ_GAP, _remaining(self._deadline)))
+        return self._sock.recv_into(buffer)
+
+
+class _DeadlineSocket:
+    """What http.client.HTTPResponse uses of a socket: its input file."""
+
+    def __init__(self, sock: socket.socket, deadline: float) -> None:
+        self._sock = sock
+        self._deadline = deadline
+
+    def makefile(self, *_args, **_kwargs) -> io.BufferedReader:
+        return io.BufferedReader(_DeadlineReader(self._sock, self._deadline))
+
+
 class _PinnedConnection(http.client.HTTPConnection):
     """An HTTP connection over a socket that is already connected."""
 
-    def __init__(self, target: Target, sock: socket.socket) -> None:
+    def __init__(
+        self, target: Target, sock: socket.socket, deadline: float
+    ) -> None:
         super().__init__(target.host, target.port)
         # The Host header names a port only when it is not the scheme's
         # default; some servers refuse "host:443" on https.
         self.default_port = 443 if target.scheme == "https" else 80
         self.sock = sock
+        reader = _DeadlineSocket(sock, deadline)
+        self.response_class = (
+            lambda _sock, *args, **kwargs: http.client.HTTPResponse(
+                reader, *args, **kwargs
+            )
+        )
 
     def connect(self) -> None:
         pass
@@ -329,7 +382,6 @@ def _open(target: Target, deadline: float) -> socket.socket:
 
 def _read_body(
     response: http.client.HTTPResponse,
-    sock: socket.socket,
     target: Target,
     max_bytes: int,
     deadline: float,
@@ -342,10 +394,9 @@ def _read_body(
     chunks = []
     total = 0
     while True:
-        sock.settimeout(min(READ_GAP, _remaining(deadline)))
         try:
-            # read1 returns what has arrived, so the deadline is checked
-            # between chunks however slowly they come.
+            # read1 returns what has arrived; every receive under it is
+            # bounded by the deadline (_DeadlineReader).
             chunk = response.read1(CHUNK_SIZE)
         except (socket.timeout, TimeoutError):
             raise DownloadTimeoutError(
@@ -411,7 +462,7 @@ def fetch(
         ):
             request_headers.update(credential_headers)
         sock = _open(target, deadline)
-        connection = _PinnedConnection(target, sock)
+        connection = _PinnedConnection(target, sock, deadline)
         response = None
         try:
             try:
@@ -436,11 +487,9 @@ def fetch(
                 continue
             if not 200 <= response.status < 300:
                 raise DownloadHTTPError(
-                    response.status,
-                    response.reason,
-                    response.getheader("Retry-After"),
+                    response.status, response.getheader("Retry-After")
                 )
-            content = _read_body(response, sock, target, max_bytes, deadline)
+            content = _read_body(response, target, max_bytes, deadline)
             return FetchResult(
                 content=content,
                 final_url=target.url,

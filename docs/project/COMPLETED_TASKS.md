@@ -859,6 +859,10 @@ and HTTP-error cases assert their error class and message, no `extra_fields` and
 in the message; the `Referer` case expects the origin; the yt-dlp failure cases expect a
 `DownloadError`.
 
+**Review round 1 correction, 2026-12-10:** the HTTP failure check serves a reason phrase
+that repeats the request URL with a synthetic marker, and expects
+"Download target returned HTTP 404." without it ([T-008](#t-008), F004).
+
 ---
 
 <a id="t-009"></a>
@@ -1075,7 +1079,7 @@ found or is not visible to this instance." The test posts were deleted.
 
 ## T-008 — Implement fetch protections for server-side downloads
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; review round 1 corrections made, awaiting the focused re-review
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1204,6 +1208,38 @@ behave as recorded in T-006; the unresolvable host is a `DownloadError` (HTTP 40
 from URL.", now as HTTP 400. The first run found the guarded fetch sending
 `Host: <host>:443` on https, which a CDN refused with 403; the connection now names a
 port only when it is not the default, with a test.
+
+### Review round 1 corrections — 2026-12-10
+
+From the [combined review](reviews/T-008.md#round-1):
+
+- **F001.** `url_import.refused_networks` now applies to the address as dialed before an
+  IPv4-mapped, NAT64 or 6to4 address is judged by the IPv4 address it carries, and still
+  applies to that IPv4 address too. The downloader proxy shares the check. Tests refuse a
+  NAT64, a 6to4 and a mapped address, and a single /128, by an IPv6 exclusion while
+  the IPv4 address they carry is public.
+- **F002.** The guarded fetch reads every response through a reader that sets the time
+  left before each receive, so a response head that keeps trickling ends at the deadline
+  as a body does. The downloader proxy sets the time left before every receive of a
+  request head and before every write, reads at most the bytes still allowed, and never
+  forwards a byte beyond its limit. Tests: a head of 60 header lines at 0.2 s each with a
+  1 s deadline, a request head sent a byte at a time, a 10 000-byte tunnel limit against
+  a 200 000-byte body, and each write bounded by the time left.
+- **F003.** bubblewrap is asked for the user, network, PID, IPC, UTS and cgroup namespaces
+  outright, so it refuses to start rather than run with fewer. Instead of all of `/usr`,
+  `/lib` and `/bin`, the root holds the interpreter at `/usr/bin/python3`, Python's
+  standard-library and package directories, the shared libraries `ldd` lists for the
+  interpreter and its extension modules, the CA bundle and the relay script. The probe
+  holds its process open while the server compares all seven of that process's
+  namespaces, by bubblewrap's `--info-fd` child PID, with its own. A run whose relay never
+  wrote its start marker counts as a sandbox that failed to start: after a passed probe
+  that disables yt-dlp until the next probe is due. Tests cover the namespace flags and
+  binds, a stand-in that shares every namespace, a missing start marker and a start
+  failure after a passed probe. The real sandbox passes its probe and starts yt-dlp in the
+  testing image under rootless podman.
+- **F004.** `DownloadHTTPError` carries the numeric status and a fixed message, never the
+  status line's reason phrase. The T-018 check now serves a reason phrase that repeats the
+  request URL with a synthetic marker ([T-018](#t-018)).
 
 ---
 

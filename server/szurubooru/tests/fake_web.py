@@ -41,6 +41,8 @@ class Route:
     chunk_delay: Optional[float] = None
     chunks: int = 1
     send_length: bool = True
+    header_delay: Optional[float] = None
+    reason: Optional[str] = None
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -58,7 +60,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         route = web.routes.get(self.path, Route(status=404, body=b"missing"))
         if route.delay_before_headers:
             time.sleep(route.delay_before_headers)
-        self.send_response(route.status)
+        if route.header_delay is not None:
+            # A head that never ends: one header line every header_delay.
+            self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+            for number in range(route.chunks):
+                self.wfile.write(b"X-Pad-%d: x\r\n" % number)
+                self.wfile.flush()
+                time.sleep(route.header_delay)
+            return
+        self.send_response(route.status, route.reason)
         for name, value in route.headers.items():
             self.send_header(name, value)
         if route.chunk_delay is None:

@@ -7,20 +7,24 @@ cleared environment and no inherited descriptors. The only socket inside is
 the downloader proxy's, which accepts CONNECT and absolute-form http on ports
 80 and 443 and applies the guarded fetch's destination rules. A probe in the
 identical sandbox must pass before yt-dlp runs; otherwise it does not run.
+bubblewrap is asked for every namespace outright, so it refuses to start
+rather than run with fewer, and the probe confirms each from outside.
 """
 
 import json
 import logging
 import os
+import re
 import select
 import shutil
 import signal
 import socket
 import subprocess
+import sysconfig
 import tempfile
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from szurubooru import config
 from szurubooru.func import fetch
@@ -36,6 +40,9 @@ RECHECK_AFTER = 300.0
 TMP_SIZE = 64 * 1024 * 1024
 RELAY_SCRIPT = os.path.join(os.path.dirname(__file__), "sandbox_relay.py")
 SANDBOX_DIR = "/run/nk"
+PYTHON = "/usr/bin/python3"
+STARTED_MARKER = b"nk-sandbox-started"
+NAMESPACES = ("user", "net", "mnt", "pid", "ipc", "uts", "cgroup")
 
 
 class Unavailable(fetch.DownloadError):
@@ -48,6 +55,10 @@ class Unavailable(fetch.DownloadError):
 class ExtractionError(fetch.DownloadError):
     def __init__(self) -> None:
         super().__init__("Could not extract content location from URL.")
+
+
+class _StartFailed(Exception):
+    """bubblewrap, or the relay inside the sandbox, did not start."""
 
 
 # --- The downloader proxy --------------------------------------------------
@@ -92,11 +103,22 @@ class Proxy:
                 target=self._handle, args=(client,), daemon=True
             ).start()
 
+    def _time_left(self) -> float:
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise socket.timeout("The proxy's deadline has passed.")
+        return left
+
+    def _send(self, sink: socket.socket, data: bytes) -> None:
+        # sendall's timeout bounds the whole call, so a sink that stops
+        # reading cannot hold the relay past the deadline.
+        sink.settimeout(self._time_left())
+        sink.sendall(data)
+
     def _handle(self, client: socket.socket) -> None:
         upstream = None
         try:
-            client.settimeout(max(0.1, self.deadline - time.monotonic()))
-            received = _read_head(client)
+            received = _read_head(client, self._time_left)
             if received is None:
                 return _refuse(client, 400)
             head, extra = received
@@ -114,7 +136,9 @@ class Proxy:
                 upstream = self._open(host, port)
                 if upstream is None:
                     return _refuse(client, 403)
-                client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                self._send(
+                    client, b"HTTP/1.1 200 Connection established\r\n\r\n"
+                )
                 leftover = extra
             else:
                 try:
@@ -169,29 +193,42 @@ class Proxy:
     def _relay(
         self, client: socket.socket, upstream: socket.socket, first: bytes
     ) -> None:
-        moved = 0
+        """Move bytes both ways until the byte limit or the deadline.
+
+        Each read asks for at most the bytes still allowed, so nothing
+        beyond the limit is ever forwarded.
+        """
+        if len(first) > self.byte_limit:
+            return
+        moved = len(first)
         if first:
-            upstream.sendall(first)
-            moved += len(first)
+            self._send(upstream, first)
         sockets = [client, upstream]
-        while moved <= self.byte_limit:
-            left = self.deadline - time.monotonic()
-            if left <= 0:
-                return
-            readable, _, _ = select.select(sockets, [], [], min(left, 1.0))
+        while moved < self.byte_limit:
+            wait = min(self._time_left(), 1.0)
+            readable, _, _ = select.select(sockets, [], [], wait)
             for source in readable:
-                data = source.recv(65536)
+                allowed = self.byte_limit - moved
+                if allowed <= 0:
+                    return
+                data = source.recv(min(65536, allowed))
                 if not data:
                     return
-                sink = upstream if source is client else client
-                sink.sendall(data)
+                self._send(upstream if source is client else client, data)
                 moved += len(data)
 
 
-def _read_head(client: socket.socket) -> Optional[Tuple[bytes, bytes]]:
-    """The request head, and any bytes the client sent after it."""
+def _read_head(
+    client: socket.socket, time_left: Callable[[], float]
+) -> Optional[Tuple[bytes, bytes]]:
+    """The request head, and any bytes the client sent after it.
+
+    The time left is set before every receive, so a head that trickles in
+    ends at the deadline.
+    """
     data = b""
     while b"\r\n\r\n" not in data:
+        client.settimeout(time_left())
         chunk = client.recv(4096)
         if not chunk:
             return None
@@ -216,10 +253,91 @@ def _refuse(client: socket.socket, status: int) -> None:
 # --- The sandbox -----------------------------------------------------------
 
 
-def _bwrap_command(proxy: Proxy, command: List[str]) -> List[str]:
+_LDD_PATH = re.compile(r"(?:=>\s*)?(/\S+)\s+\(0x")
+
+
+def _shared_libraries(path: str) -> Optional[List[str]]:
+    try:
+        listed = subprocess.run(
+            ["ldd", path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        ).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return [os.path.normpath(match) for match in _LDD_PATH.findall(listed)]
+
+
+_binds: Dict[str, Tuple[Tuple[str, str], ...]] = {}
+
+
+def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
+    """(source, destination) of what yt-dlp needs to run (SEC-001 point 2).
+
+    The Python interpreter at a fixed path, its standard library and
+    installed packages, and the shared libraries the interpreter and its
+    extension modules load, as ldd lists them. A library ldd cannot list is
+    left out, so a runtime that needs it fails the probe: closed. The result
+    is kept once every ldd call succeeded.
+    """
+    if "kept" in _binds:
+        return _binds["kept"]
+    paths = sysconfig.get_paths()
+    directories: List[str] = []
+    for key in ("stdlib", "platstdlib", "purelib", "platlib"):
+        directory = os.path.realpath(paths[key])
+        if os.path.isdir(directory) and not any(
+            directory == kept or directory.startswith(kept + os.sep)
+            for kept in directories
+        ):
+            directories.append(directory)
+    interpreter = os.path.realpath(PYTHON)
+    binaries = [interpreter]
+    for directory in directories:
+        for root, _dirs, files in os.walk(directory):
+            binaries.extend(
+                os.path.join(root, name)
+                for name in sorted(files)
+                if name.endswith(".so") or ".so." in name
+            )
+    libraries: List[str] = []
+    complete = True
+    for binary in binaries:
+        listed = _shared_libraries(binary)
+        if listed is None:
+            complete = False
+            continue
+        for library in listed:
+            inside = any(
+                library.startswith(directory + os.sep)
+                for directory in directories
+            )
+            if not inside and library not in libraries:
+                if os.path.exists(library):
+                    libraries.append(library)
+    binds = [(interpreter, PYTHON)]
+    binds += [(directory, directory) for directory in directories]
+    binds += [(library, library) for library in sorted(libraries)]
+    if complete:
+        _binds["kept"] = tuple(binds)
+    return tuple(binds)
+
+
+def _bwrap_command(
+    proxy: Proxy, command: List[str], info_fd: Optional[int] = None
+) -> List[str]:
     args = [
         "bwrap",
-        "--unshare-all",
+        # Each namespace outright: --unshare-all would accept a sandbox
+        # without the user or cgroup namespace where those are refused.
+        "--unshare-user",
+        "--unshare-net",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--unshare-cgroup",
         "--die-with-parent",
         "--new-session",
         "--cap-drop",
@@ -227,22 +345,17 @@ def _bwrap_command(proxy: Proxy, command: List[str]) -> List[str]:
         "--clearenv",
         "--setenv",
         "PATH",
-        "/usr/bin:/bin",
+        "/usr/bin",
         "--setenv",
         "HOME",
         "/tmp",
         "--setenv",
         "LANG",
         "C.UTF-8",
-        "--ro-bind",
-        "/usr",
-        "/usr",
-        "--ro-bind",
-        "/lib",
-        "/lib",
-        "--ro-bind",
-        "/bin",
-        "/bin",
+    ]
+    for source, destination in _runtime_binds():
+        args += ["--ro-bind", source, destination]
+    args += [
         "--ro-bind",
         "/etc/ssl/certs",
         "/etc/ssl/certs",
@@ -279,43 +392,128 @@ def _bwrap_command(proxy: Proxy, command: List[str]) -> List[str]:
         SANDBOX_DIR + "/proxy.sock",
         "--chdir",
         "/tmp",
-        "--",
-        "/usr/bin/python3",
-        "-I",
-        SANDBOX_DIR + "/relay.py",
     ]
+    if info_fd is not None:
+        args += ["--info-fd", str(info_fd)]
+    args += ["--", PYTHON, "-I", SANDBOX_DIR + "/relay.py"]
     return args + command
 
 
-def _run(command: List[str], limit: float, env: Dict[str, str]) -> str:
-    """Run a relay command in the sandbox and return its standard output."""
+def _read_info(fd: int, deadline: float) -> dict:
+    """bubblewrap's --info-fd report, which it writes once and closes."""
+    data = b""
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise _StartFailed()
+        readable, _, _ = select.select([fd], [], [], left)
+        if not readable:
+            raise _StartFailed()
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            break
+        data += chunk
+        if len(data) > 65536:
+            raise _StartFailed()
+    try:
+        return json.loads(data.decode("utf-8"))
+    except ValueError:
+        raise _StartFailed() from None
+
+
+def _kill(process: subprocess.Popen) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.communicate()
+
+
+def _namespaces(pid: str) -> Dict[str, str]:
+    return {
+        name: os.readlink("/proc/%s/ns/%s" % (pid, name))
+        for name in NAMESPACES
+    }
+
+
+def _run(
+    command: List[str],
+    limit: float,
+    env: Dict[str, str],
+    check_namespaces: bool = False,
+) -> str:
+    """Run a relay command in the sandbox and return its standard output.
+
+    Raises _StartFailed when the sandbox did not start, and, with
+    check_namespaces, when its process shares any namespace with this one.
+    The probe holds its process open on standard input for that check.
+    """
     deadline = time.monotonic() + limit
     proxy = Proxy(deadline)
+    info_read = info_write = None
     try:
-        process = subprocess.Popen(
-            _bwrap_command(proxy, command),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            close_fds=True,
-            start_new_session=True,
-            env=env,
-        )
+        if check_namespaces:
+            info_read, info_write = os.pipe()
         try:
-            out, _err = process.communicate(timeout=limit)
+            process = subprocess.Popen(
+                _bwrap_command(proxy, command, info_write),
+                stdin=(
+                    subprocess.PIPE if check_namespaces else subprocess.DEVNULL
+                ),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                close_fds=True,
+                pass_fds=(info_write,) if check_namespaces else (),
+                start_new_session=True,
+                env=env,
+            )
+        except OSError:
+            raise _StartFailed() from None
+        try:
+            if check_namespaces:
+                os.close(info_write)
+                info_write = None
+                try:
+                    info = _read_info(info_read, deadline)
+                    inside = _namespaces(str(int(info["child-pid"])))
+                    outside = _namespaces("self")
+                except (OSError, KeyError, TypeError, ValueError):
+                    raise _StartFailed() from None
+                shared = [
+                    name
+                    for name in NAMESPACES
+                    if inside[name] == outside[name]
+                ]
+                if shared:
+                    logger.warning(
+                        "Video downloader sandbox shares namespaces: %s",
+                        ", ".join(shared),
+                    )
+                    raise _StartFailed()
+            left = max(0.1, deadline - time.monotonic())
+            out, err = process.communicate(
+                input=b"" if check_namespaces else None, timeout=left
+            )
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
+            _kill(process)
             raise ExtractionError() from None
+        except _StartFailed:
+            _kill(process)
+            raise
+        if not err.startswith(STARTED_MARKER):
+            raise _StartFailed()
         if process.returncode != 0:
             raise ExtractionError()
         return out.decode("utf-8", "replace")
     finally:
+        for fd in (info_read, info_write):
+            if fd is not None:
+                os.close(fd)
         proxy.close()
 
 
 def _base_env() -> Dict[str, str]:
-    return {"PATH": "/usr/bin:/bin"}
+    return {"PATH": "/usr/bin"}
 
 
 _lock = threading.Lock()
@@ -349,7 +547,12 @@ def probe() -> bool:
             "canary_env": "NK_CANARY",
             "canary_fds": [held],
         }
-        out = _run(["probe", json.dumps(spec)], PROBE_LIMIT, env)
+        out = _run(
+            ["probe", json.dumps(spec)],
+            PROBE_LIMIT,
+            env,
+            check_namespaces=True,
+        )
         result = json.loads(out.strip().splitlines()[-1])
         passed = (
             result.get("interfaces") == ["lo"]
@@ -364,7 +567,13 @@ def probe() -> bool:
         if not passed:
             logger.warning("Video downloader sandbox probe failed checks.")
         return passed
-    except (OSError, ValueError, IndexError, fetch.DownloadError):
+    except (
+        OSError,
+        ValueError,
+        IndexError,
+        _StartFailed,
+        fetch.DownloadError,
+    ):
         logger.warning("Video downloader sandbox could not be started.")
         return False
     finally:
@@ -392,6 +601,15 @@ def known_available() -> bool:
     return bool(_state["available"])
 
 
+def _invalidate() -> None:
+    """After a passed probe, a sandbox that fails to start disables yt-dlp
+    until the next probe is due (SEC-001 point 5)."""
+    with _lock:
+        _state["available"] = False
+        _state["checked_at"] = time.monotonic()
+    logger.warning("Video downloader sandbox could not be started.")
+
+
 def extract_url(url: str) -> str:
     """The media URL yt-dlp finds for a page, from inside the sandbox."""
     fetch.parse_url(url)
@@ -400,7 +618,7 @@ def extract_url(url: str) -> str:
     command = [
         "run",
         "--",
-        "/usr/bin/python3",
+        PYTHON,
         "-I",
         "-m",
         "yt_dlp",
@@ -418,7 +636,11 @@ def extract_url(url: str) -> str:
     if user_agent:
         command += ["--user-agent", user_agent]
     command += ["--get-url", "--", url]
-    out = _run(command, PROCESS_LIMIT, _base_env())
+    try:
+        out = _run(command, PROCESS_LIMIT, _base_env())
+    except _StartFailed:
+        _invalidate()
+        raise Unavailable() from None
     lines = [line.strip() for line in out.splitlines() if line.strip()]
     if not lines:
         raise ExtractionError()

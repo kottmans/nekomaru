@@ -1,9 +1,12 @@
 """The yt-dlp sandbox and its proxy (T-008, SEC-001 as amended)."""
 
+import importlib.util
 import json
+import os
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from unittest.mock import patch
@@ -125,6 +128,70 @@ def test_proxy_limits_the_bytes_of_a_tunnel(proxy, fake_web):
     )
 
     assert len(answer) < len(big)
+
+
+def test_proxy_forwards_no_byte_beyond_its_limit(proxy, fake_web):
+    proxy.byte_limit = 10_000
+    fake_web.routes["/big"] = Route(body=b"x" * 200_000)
+    request = (
+        b"CONNECT media.test:80 HTTP/1.1\r\n\r\n"
+        b"GET /big HTTP/1.1\r\nHost: media.test\r\n\r\n"
+    )
+    established = b"HTTP/1.1 200 Connection established\r\n\r\n"
+
+    answer = _ask(proxy, request)
+
+    assert answer.startswith(established)
+    forwarded = len(request.partition(b"\r\n\r\n")[2])
+    assert len(answer) - len(established) <= proxy.byte_limit - forwarded
+
+
+def test_proxy_ends_a_trickling_request_head_at_its_deadline(fake_web):
+    short = video_downloader.Proxy(time.monotonic() + 1)
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(0.1)
+    client.connect(short.path)
+    started = time.monotonic()
+    closed_after = None
+    try:
+        # One byte at a time, each well within any per-receive timeout.
+        for byte in b"CONNECT media.test:80 HTTP/1.1\r\nX-Pad: " + b"x" * 60:
+            try:
+                client.sendall(bytes([byte]))
+                if client.recv(1) == b"":
+                    closed_after = time.monotonic() - started
+                    break
+            except socket.timeout:
+                pass
+            except OSError:
+                closed_after = time.monotonic() - started
+                break
+    finally:
+        client.close()
+        short.close()
+    assert closed_after is not None and closed_after < 2
+
+
+def test_proxy_bounds_each_write_by_the_time_left():
+    class Sink:
+        timeouts = []
+
+        def settimeout(self, value):
+            self.timeouts.append(value)
+
+        def sendall(self, data):
+            pass
+
+    instance = video_downloader.Proxy(time.monotonic() + 5)
+    try:
+        sink = Sink()
+        instance._send(sink, b"x")
+        assert 4 < sink.timeouts[-1] <= 5
+        instance.deadline = time.monotonic() - 1
+        with pytest.raises(socket.timeout):
+            instance._send(sink, b"x")
+    finally:
+        instance.close()
 
 
 def test_proxy_ends_tunnels_at_its_deadline(fake_web, monkeypatch):
@@ -259,6 +326,111 @@ def test_yt_dlp_ignores_configuration_and_gets_the_url_after_a_separator(
     assert "--proxy" in command
 
 
+def test_the_sandbox_asks_for_every_namespace_outright():
+    proxy = video_downloader.Proxy(time.monotonic() + 1)
+    try:
+        command = video_downloader._bwrap_command(proxy, ["probe", "{}"])
+    finally:
+        proxy.close()
+    for name in ("user", "net", "pid", "ipc", "uts", "cgroup"):
+        assert "--unshare-%s" % name in command
+    assert not [arg for arg in command if arg.endswith("-try")]
+    assert "--unshare-all" not in command
+
+
+def test_the_sandbox_binds_only_what_yt_dlp_needs(config_injector, tmpdir):
+    proxy = video_downloader.Proxy(time.monotonic() + 1)
+    try:
+        command = video_downloader._bwrap_command(proxy, ["probe", "{}"])
+    finally:
+        proxy.close()
+    separator = command.index("--")
+    destinations = [
+        command[index + 2]
+        for index in range(separator)
+        if command[index] in ("--ro-bind", "--bind", "--dev-bind")
+    ]
+    server_code = os.path.dirname(os.path.dirname(video_downloader.__file__))
+    for destination in destinations:
+        assert destination not in ("/", "/usr", "/lib", "/bin", "/etc")
+        assert not destination.startswith(server_code + os.sep)
+        assert not server_code.startswith(destination.rstrip("/") + os.sep)
+    assert ("--ro-bind", video_downloader.RELAY_SCRIPT) == tuple(
+        command[command.index(video_downloader.RELAY_SCRIPT) - 1 :][:2]
+    )
+    assert video_downloader.PYTHON in destinations
+
+
+def test_a_sandbox_that_fails_to_start_after_a_passed_probe_disables_it(
+    fresh_state,
+):
+    with patch.object(video_downloader, "_run", return_value=json.dumps(GOOD)):
+        assert video_downloader.available() is True
+    with patch.object(
+        video_downloader, "_run", side_effect=video_downloader._StartFailed()
+    ):
+        with pytest.raises(video_downloader.Unavailable):
+            video_downloader.extract_url("https://media.test/-v")
+    assert video_downloader.known_available() is False
+    with patch.object(video_downloader, "probe") as probe:
+        assert video_downloader.available() is False
+    probe.assert_not_called()
+
+
+# A stand-in for bubblewrap that runs the probe's protocol without making
+# any namespace: it reports its own process, which shares all of ours.
+FAKE_BWRAP = """
+import os, sys
+fd = int(sys.argv[1])
+if fd >= 0:
+    os.write(fd, ('{"child-pid": %d}' % os.getpid()).encode())
+    os.close(fd)
+if sys.argv[3] == "marker":
+    sys.stderr.write("nk-sandbox-started\\n")
+    sys.stderr.flush()
+print(sys.argv[2])
+sys.stdout.flush()
+sys.stdin.read()
+"""
+
+
+def _fake_bwrap(marker: str):
+    def command(proxy, _command, info_fd=None):
+        fd = -1 if info_fd is None else info_fd
+        return [
+            sys.executable,
+            "-I",
+            "-c",
+            FAKE_BWRAP,
+            str(fd),
+            json.dumps(GOOD),
+            marker,
+        ]
+
+    return command
+
+
+def test_a_probe_whose_process_shares_namespaces_fails(fresh_state):
+    with patch.object(
+        video_downloader, "_bwrap_command", _fake_bwrap("marker")
+    ):
+        with pytest.raises(video_downloader._StartFailed):
+            video_downloader._run(
+                ["probe", "{}"], 10, {}, check_namespaces=True
+            )
+        assert video_downloader.probe() is False
+
+
+def test_a_run_without_the_start_marker_counts_as_a_failed_start(
+    fresh_state,
+):
+    with patch.object(
+        video_downloader, "_bwrap_command", _fake_bwrap("silent")
+    ):
+        with pytest.raises(video_downloader._StartFailed):
+            video_downloader._run(["run", "--", "true"], 10, {})
+
+
 def test_yt_dlp_never_receives_a_refused_url(fresh_state):
     with patch.object(video_downloader, "_run") as run:
         with pytest.raises(fetch.DownloadRefusedError):
@@ -275,7 +447,19 @@ def _sandbox_supported() -> bool:
     try:
         return (
             subprocess.run(
-                ["bwrap", "--unshare-all", "--ro-bind", "/", "/", "true"],
+                [
+                    "bwrap",
+                    "--unshare-user",
+                    "--unshare-net",
+                    "--unshare-pid",
+                    "--unshare-ipc",
+                    "--unshare-uts",
+                    "--unshare-cgroup",
+                    "--ro-bind",
+                    "/",
+                    "/",
+                    "true",
+                ],
                 capture_output=True,
                 timeout=10,
             ).returncode
@@ -317,3 +501,24 @@ def test_the_real_sandbox_is_killed_at_its_limit(monkeypatch):
             1.5,
             video_downloader._base_env(),
         )
+
+
+@sandbox
+@pytest.mark.skipif(
+    importlib.util.find_spec("yt_dlp") is None, reason="yt-dlp not installed"
+)
+def test_yt_dlp_starts_in_the_real_sandbox():
+    out = video_downloader._run(
+        [
+            "run",
+            "--",
+            video_downloader.PYTHON,
+            "-I",
+            "-m",
+            "yt_dlp",
+            "--version",
+        ],
+        30,
+        video_downloader._base_env(),
+    )
+    assert out.strip()

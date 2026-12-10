@@ -70,14 +70,18 @@ def test_download_rejects_a_file_over_the_size_limit(fake_web):
 
 
 def test_download_reports_the_http_status_of_a_failed_response(fake_web):
-    url = fake_web.url("/missing.png")
+    # The reason phrase is the remote server's free text; this one repeats
+    # the request's path and query, which the error must not carry.
+    path = "/missing.png?token=synthetic-secret-marker"
+    url = fake_web.url(path)
+    fake_web.routes[path] = Route(404, body=b"no", reason="Not Found " + url)
 
     with pytest.raises(net.DownloadError) as ex:
         net.download(url)
 
-    assert str(ex.value) == "Download target returned HTTP 404. (Not Found)"
+    assert str(ex.value) == "Download target returned HTTP 404."
     assert not ex.value.extra_fields
-    assert url not in str(ex.value)
+    assert "synthetic-secret-marker" not in str(ex.value)
 
 
 def test_download_without_video_downloader_never_runs_yt_dlp(fake_web):

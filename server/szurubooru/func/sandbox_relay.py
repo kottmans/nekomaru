@@ -3,7 +3,12 @@
 ``run -- <command>``: listen on loopback and relay each connection to the
 downloader proxy's Unix socket, run the command, and exit with its status.
 
-``probe <json>``: check the sandbox from inside and print the results as JSON.
+``probe <json>``: check the sandbox from inside, print the results as JSON,
+then wait for standard input to close, so the server can confirm this
+process's namespaces from outside while it is still running.
+
+Either way it first writes a start marker to standard error, by which the
+server tells a sandbox that did not start from a command that failed.
 """
 
 import json
@@ -15,6 +20,7 @@ import threading
 
 PROXY_SOCKET = "/run/nk/proxy.sock"
 RELAY_PORT = 3128
+STARTED_MARKER = "nk-sandbox-started"
 
 
 def _pipe(source: socket.socket, sink: socket.socket) -> None:
@@ -98,10 +104,14 @@ def probe(spec: dict) -> dict:
 
 
 def main(argv: list) -> int:
+    sys.stderr.write(STARTED_MARKER + "\n")
+    sys.stderr.flush()
     if len(argv) >= 2 and argv[0] == "run" and argv[1] == "--":
         return run(argv[2:])
     if len(argv) == 2 and argv[0] == "probe":
         sys.stdout.write(json.dumps(probe(json.loads(argv[1]))) + "\n")
+        sys.stdout.flush()
+        sys.stdin.read()
         return 0
     sys.stderr.write(
         "usage: sandbox_relay.py run -- <command> | probe <json>\n"
