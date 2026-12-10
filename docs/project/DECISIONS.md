@@ -28,8 +28,8 @@ Current navigation, maintained by the Planner.
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-005](#dec-005) |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
-| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping) |
-| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp through a filtering proxy | Accepted | — |
+| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
+| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
@@ -304,7 +304,7 @@ delegation of pending decisions (design approval for T-007)
 ### Context
 
 Post page URLs from Danbooru, yande.re, Gelbooru and Zerochan must import the post's
-original file with its tags and tag types (REQ-020 to REQ-032). [T-006](TASKS.md#t-006)
+original file with its tags and tag types (REQ-020 to REQ-032). [T-006](COMPLETED_TASKS.md#t-006)
 showed why they fail today: the server fetches the page, or hands it to yt-dlp, which
 Cloudflare refuses, and never asks the site's API. Read-only requests on 2026-12-09
 confirmed what each API gives: Danbooru and yande.re return the file and typed tags in one
@@ -388,6 +388,43 @@ A mapping edited on the tag categories page, stored in the database, was conside
 needs a schema change and client work for a value an administrator sets once, next to the
 other import settings.
 
+<a id="arc-001-review-1"></a>
+
+### Amendment — 2026-12-09: corrections from review round 1
+
+**Source:** Planner, correcting T-007-F003, F005, F006 and F007 of the combined review
+([record](reviews/T-007.md#round-1)). [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design)
+holds the corrected design. These points replace the ones above:
+
+- **No staging before upload** (replaces point 5). The upload page asks a new read-only
+  `POST /api/posts/import-preview`, which makes the site API requests and downloads no
+  media, then uploads with the URL as today. The page no longer needs `uploads:create`,
+  no bytes are stored before the user uploads, and nothing is left behind by abandoned
+  rows. The preview needs a post creation privilege and shows existing tags and their
+  categories only to holders of `tags:view`.
+- **Tags change only on request** (refines point 3). Resolution decides only which file is
+  fetched. Tags are imported only for names a client sends with a `tagTypes` entry; other
+  names, and content-only edits, behave as today. `tagImport` in the response reports
+  created, categorized, left-in-default, merged and rejected names. A default-category tag
+  is moved only after a recheck under a row lock. `posts:edit:tags` still governs edits.
+- **Each origin's restrictions hold** (refines point 1). The API is asked at the host
+  submitted, so Safebooru's filtering applies. Only an original file the site's answer
+  offers is imported; an omitted original is "restricted", never replaced by a page,
+  sample or other origin. Deleted and restricted are told apart only from the site's own
+  fields. The post route and an ASCII ID grammar are exact, and an invalid ID on a post
+  route is a typed error without fallback. The MD5 check uses only fields documented as
+  the file's MD5.
+- **Request limits are shared and complete** (refines point 7). Slots are reserved
+  atomically; a 429 or 503 starts a cooldown shared by all callers; every API request
+  counts. Gelbooru's tag types are fetched in requests of at most 100 names until every
+  name has an answer. A type that cannot be known is `null` and selects no category.
+- **Withdrawn consequence:** a URL on the upload page is no longer fetched once when added;
+  the file is fetched at reverse search and at post creation, as today. Staging on
+  addition was dropped because it stored bytes before the user uploaded and required
+  `uploads:create` where post creation may not.
+
+---
+
 ---
 
 <a id="sec-001"></a>
@@ -457,8 +494,84 @@ user submitted and never a site API URL.
 - A video site that serves only plain `http` no longer works through yt-dlp.
 - Fetched data can still be stored unchecked by temporary uploads and custom thumbnails,
   but it can only come from public addresses. Custom thumbnails and avatars that outlive
-  their post or user ([T-006](TASKS.md#t-006)) are a separate matter, not changed here.
+  their post or user ([T-006](COMPLETED_TASKS.md#t-006)) are a separate matter, not changed here.
 - Webhooks are configured by the administrator and are not covered.
+
+<a id="sec-001-review-1"></a>
+
+### Amendment — 2026-12-09: corrections from review round 1
+
+**Source:** Planner, correcting T-007-F001, F002 and F004 of the combined review
+([record](reviews/T-007.md#round-1)). These points replace or extend the ones above.
+
+**yt-dlp runs inside an enforced network boundary** (replaces the yt-dlp points 2 and 3).
+A proxy setting only asks yt-dlp to route its requests, so it is not the boundary. The
+boundary is a network namespace of its own, holding only a loopback interface, in which
+yt-dlp and every process it starts run:
+
+1. A helper creates the namespace (an unprivileged user and network namespace), brings up
+   loopback, and listens on a loopback port inside it. It relays each connection to a
+   filesystem Unix socket of the server's downloader proxy, which the namespace can reach
+   because only network and user namespaces are new.
+2. yt-dlp runs in the namespace with that port as its proxy. Any request that ignores the
+   proxy finds no route: in the development instance on 2026-12-09, direct connections
+   from such a namespace failed with "Network unreachable" for IPv4 and IPv6.
+3. The proxy accepts `CONNECT` and absolute-form plain `http` requests, for ports 80 and
+   443 only, and applies the destination rules to each. For a tunnel it can check only
+   the host, port and resolved address; it cannot see inside TLS. Plain `http` stays
+   possible, as REQ-022 needs.
+4. Each tunnel or request is limited to `max_dl_filesize` plus 1 MiB and to the process's
+   remaining time, at most 8 at once per process. The whole process group is killed at
+   60 s.
+5. Before each run the server checks that the namespace could be created and has no
+   route. If not, yt-dlp is not run: a URL that would need it fails with "the video
+   downloader is not available on this instance", and `GET /api/info` reports
+   `videoDownloader: false`. This narrows REQ-022 on such deployments (see Consequences).
+
+**Credentials and diagnostics** (replaces the error and log points). Logs, error
+responses and exception messages carry fixed fields only: site key or `direct`, post ID,
+error class, remote HTTP status, and for a direct download the destination host. They
+never carry a submitted or API URL, path, query, header or configured value. Error
+responses stop echoing the URL. Configured site credentials and identification are bound
+to the site API's exact `https` origin, never sent on media requests, and API requests
+follow no redirects. The `Referer` is the URL's origin for direct downloads and the
+canonical post page for site media.
+
+**Deadlines** (extends rule 6). Each download has one deadline covering DNS, waiting for
+a limiter slot, connecting, TLS, headers, the body and every redirect: 120 s for media,
+15 s for a site API request, within which connecting may take at most 10 s and the gap
+between reads at most 30 s. DNS runs through `getaddrinfo` in a dedicated pool of at most
+4 threads, awaited for the remaining time; a lookup still running at the deadline fails
+the request and keeps its thread until the system resolver returns, and when all four are
+busy the request fails as busy. This uses the standard library only (NFR-002).
+
+**Addresses** (extends rule 2). Addresses are parsed and normalized with `ipaddress`. An
+address is public only if `is_global` holds and it is in no refused range: IPv6 scoped
+addresses (with a zone) are refused; IPv4-mapped, NAT64 well-known (`64:ff9b::/96`) and
+6to4 (`2002::/16`) addresses are judged by the IPv4 address they carry; Teredo
+(`2001::/32`) and NAT64 local-use (`64:ff9b:1::/48`) are refused. `url_import.refused_networks`
+adds ranges a deployment routes to internal services, such as the host's own public
+address; the Phase 5 deployment checks confirm it for production.
+
+**Staged bytes are not served.** The shipped nginx refuses `/data/temporary-uploads/` and
+`/data/posts/custom-thumbnails/`, which no client reads; the server reads them from disk.
+Temporary uploads keep their digest token and 60-minute purge.
+
+**Tests.** T-008 verifies the boundary itself (a direct connection from inside the
+namespace fails), not only the proxy route, and the refusal to run without it. The
+guarded fetch takes an injectable resolver and connector, so behavior tests can reach a
+loopback fixture while the address check sees a public address, and refusal tests use real
+literal addresses. Failure-path tests configure synthetic secret markers and assert that
+none reaches a log, error, exception, saved source, `Referer`, media request or redirect
+target.
+
+**Consequences, added.** Where the runtime cannot create the namespace, yt-dlp is off and
+URLs that need it fail clearly. The rootless podman development instance can create it.
+Docker's default seccomp profile may refuse it; the production runtime is checked in
+Phase 5, where a seccomp profile allowing it is one option. Media URLs from sites are
+still fetched by the guarded fetch outside the namespace.
+
+---
 
 ---
 

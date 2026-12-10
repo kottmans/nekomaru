@@ -17,10 +17,7 @@
 
 ## In progress
 
-- [T-006](TASKS.md#t-006) — the URL download path characterized in the development
-  instance, for each case, route and privilege, with offline tests that pin what the
-  redesign must keep. Implemented at `4c182f37`; its review is deferred to a combined
-  review of later tasks, chosen by the maintainer on 2026-12-09. Not pushed until then.
+Nothing; T-007's design corrections await review round 2.
 
 ## Completed
 
@@ -43,10 +40,14 @@
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
+- [T-006](COMPLETED_TASKS.md#t-006) — the URL download path characterized in the
+  development instance, with 14 offline tests; approved in the combined review.
 - [T-007](COMPLETED_TASKS.md#t-007) — URL import designed
   ([ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design)) and decided under the
   maintainer's delegation ([ARC-001](DECISIONS.md#arc-001),
-  [SEC-001](DECISIONS.md#sec-001)); part of the combined review.
+  [SEC-001](DECISIONS.md#sec-001)). Combined review round 1 approved T-006 and found two
+  Critical and five High findings in the design; corrections await round 2, the last
+  correction round the maintainer allows.
 
 ## Next
 
