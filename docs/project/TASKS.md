@@ -56,8 +56,7 @@ tag creation (#498) is out of scope.
 
 ## T-023 — Write WEB_SPEC for the Sticker identity and homepage
 
-**Status:** Ready. The accessibility section waits for the maintainer's choice of target
-(REQ-046).
+**Status:** In Review, with T-024 and T-025
 **Owner:** Planner
 **Phase:** 3
 **Depends on:** [PRD-001](DECISIONS.md#prd-001); the maintainer's accessibility target
@@ -79,6 +78,16 @@ tag creation (#498) is out of scope.
   meets the target.
 - The homepage shows nothing beyond `GET /api/info` and searches the viewer can already
   run.
+
+### Implementation record — 2026-12-10
+
+[WEB_SPEC](../WEB_SPEC.md) is written. It covers:
+- the accessibility target, WCAG 2.2 AA, which the maintainer accepted on 2026-12-10;
+- the light and dark tokens, with every text and boundary pair measured (§3);
+- the fonts, the shared components and the homepage's sections with their data sources;
+- the layout, the brand assets and the NEKO-001 browser matrix.
+
+REQ-046 and PRD-001 record the target. The AGENTS context table now points to WEB_SPEC.
 
 <a id="t-024"></a>
 

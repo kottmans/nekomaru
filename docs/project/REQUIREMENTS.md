@@ -120,7 +120,7 @@ together in Phase 4.
 | REQ-043 | The homepage works on desktop and mobile widths, and both light and dark themes remain usable. | Brief |
 | REQ-044 | Existing search and navigation keep working. | Brief |
 | REQ-045 | The redesign uses the existing client architecture; no new frontend framework is introduced for it. | Brief |
-| REQ-046 | New and changed views meet an accessibility target that the maintainer selects during Phase 3 design, before implementation and verification criteria are final. The Planner proposes WCAG 2.2 level AA for those views, with keyboard operation, visible focus, sufficient contrast in both themes, and text alternatives for meaningful images; this proposal is not yet accepted. | Planner |
+| REQ-046 | New and changed views meet WCAG 2.2 level AA, including keyboard operation, visible focus, sufficient contrast in both themes, and text alternatives for meaningful images ([WEB_SPEC §1](../WEB_SPEC.md#accessibility)). | Planner; target selected by the maintainer (2026-12-10) |
 
 Detailed browser-visible behavior will be specified in `docs/WEB_SPEC.md` once concepts
 are approved. **Potential additions (not committed):** random image shortcut, popular

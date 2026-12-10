@@ -31,7 +31,7 @@ Current navigation, maintained by the Planner.
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
-| [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | — |
+| [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -867,3 +867,12 @@ Sticker:
   simpler mark, such as the cat's head, because the wordmark does not read at that size.
 - The accessibility target (REQ-046) is still the maintainer's choice; the Planner proposes
   WCAG 2.2 level AA.
+
+<a id="prd-001-accessibility"></a>
+
+### Accessibility target and variants — 2026-12-10
+
+The maintainer accepted WCAG 2.2 level AA as the accessibility target (REQ-046), and the
+dark theme and phone layout shown with the concept, by asking for all three Phase 3 tasks
+to be built. The light theme's focus ring uses the link blue instead of the
+concept's pink, which measures 2.34:1 on white ([WEB_SPEC §3](../WEB_SPEC.md#contrast)).

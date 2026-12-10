@@ -47,7 +47,7 @@ heading instead of reading every document. Expand when the task or the evidence 
 | Security policy and known weaknesses | `SECURITY.md` |
 | Setup and commands | `docs/DEVELOPMENT.md` |
 | Procedures for operating an instance | `docs/OPERATIONS.md`; the tools they use in `ops/` |
-| Browser-visible behavior of new pages | `docs/WEB_SPEC.md` (created when NEKO-001 design work starts) |
+| Browser-visible behavior of new pages | `docs/WEB_SPEC.md` |
 | HTTP API contract | `doc/API.md` (upstream-owned) and the server routes themselves |
 | Database schema | The Alembic migrations in `server/szurubooru/migrations/` |
 | Build and container configuration | `server/Dockerfile`, `client/Dockerfile`, compose files; the development instance in `dev/` |
