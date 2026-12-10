@@ -121,9 +121,9 @@ Any upload parameter named `<field>Url` (for example `contentUrl`, `thumbnailUrl
 checking only its own privilege: temporary uploads (`uploads:create`), post creation
 (`posts:create:*`), post update (`posts:edit:content`, `posts:edit:thumbnail`), reverse
 search (`posts:reverse_search`), user creation and avatar changes (`users:create:*`,
-`users:edit:*:avatar`). For content, a Danbooru or Safebooru post page URL is first
-resolved through Danbooru's API and its original file fetched, never handed to yt-dlp
-(`server/szurubooru/func/sources/`, T-009; §6a). Otherwise `net.download`
+`users:edit:*:avatar`). For content, a Danbooru, Safebooru or yande.re post page URL is
+first resolved through the site's API and its original file fetched, never handed to yt-dlp
+(`server/szurubooru/func/sources/`, T-009 and T-014; §6a). Otherwise `net.download`
 (`server/szurubooru/func/net.py`), since T-008:
 
 1. If the caller has `uploads:use_downloader`, asks yt-dlp for the media URL, running it

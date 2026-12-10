@@ -71,7 +71,7 @@ def test_info_api(
         },
         "canSendMails": True,
         "videoDownloader": False,
-        "importSites": ["danbooru"],
+        "importSites": ["danbooru", "yandere"],
         "importTags": True,
     }
 

@@ -969,3 +969,98 @@ transaction changing the default is waited out and its result seen; one starting
 waits for the import to commit. `tests/func/test_tag_import_concurrency.py` covers both
 orders with two real transactions; the first fails against the previous lock.
 
+---
+
+<a id="t-019"></a>
+
+## T-019 — Verify yande.re visibility filtering before enabling its resolver
+
+**Status:** Complete; part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1
+**Related task:** T-014
+**Source:** [Combined review round 2, F005](reviews/T-007.md#round-2)
+
+### Acceptance criteria
+
+- Establish the provider's supported visibility-filter contract and use it for
+  preview and media resolution. If its restrictions cannot be established,
+  leave the resolver unavailable on that configuration.
+- With synthetic provider responses, verify that a post withheld from the
+  configured account produces the typed visibility error without an alternate
+  fetch. Keep the existing missing-post and missing-original cases.
+
+### Closure — 2026-12-10
+
+**Contract:** Moebooru's post index applies its visibility check (`can_be_seen_by`, which
+calls the site's `can_see_post` rule) to API answers only when the request carries
+`filter=1` (`app/controllers/post_controller.rb`, index action; `app/models/post.rb`,
+`can_be_seen_by?`, read on 2026-12-10). The yande.re resolver sends `filter=1` on every
+request, for the preview and for media resolution alike, so a post withheld from this
+instance's account is left out of the answer, and an empty answer is reported as "not
+found or not visible", with no other request.
+
+**Observed on 2026-12-10, anonymously:** the API answered the same with and without
+`filter=1` for active posts, and returned nothing for several old IDs in both cases, so
+deleted posts are not distinguishable from missing ones without an account; `deleted:true`
+is not a supported query there.
+
+**Tests:** in `tests/func/test_sources_yandere.py`, the request carries `filter=1`; an
+empty answer fails as not found or not visible without a media request; `status` of
+`deleted` and a missing original keep their errors.
+
+
+---
+
+<a id="t-014"></a>
+
+## T-014 — Implement the yande.re resolver
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1
+**Depends on:** T-017 (the resolver and tag-import structure it completes)
+**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to yande.re
+
+### Acceptance criteria
+
+From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- The yande.re resolver joins the registry: one request returns the post and its typed tags, including `circle` and `faults`; `status` of `deleted` fails as deleted; an empty answer fails as not found or not visible; an answer without `file_url` fails as restricted.
+- Offline tests with synthetic answers cover the exact hosts and post route, the ID
+  grammar and an invalid ID on the post route, look-alikes, an omitted original, a
+  refused, rate-limited, slow and malformed answer, an API redirect, and a checksum
+  mismatch where a checksum applies.
+- With synthetic markers as configured values, no marker reaches a media request, log,
+  error, exception or response.
+- Every yande.re API request counts in the limiter, and a 429 starts the shared cooldown.
+- A yande.re post imports end to end in the development instance with its tags under the
+  tag rules, and importing it again is refused as a duplicate.
+
+### Closure — 2026-12-10
+
+**Outcome:** `server/szurubooru/func/sources/yandere.py` joins the registry: `yande.re`
+post routes (`/post/show/<id>`, optionally followed by `/` and one title segment) resolve
+through `/post.json?tags=id:<id>&api_version=2&include_tags=1&filter=1`, one request
+giving the post and its typed tags (general, artist, copyright, character, circle,
+faults). The `filter=1` switch and the empty-answer rule are T-019's. `status` of
+`deleted` fails as deleted, an answer without `file_url` as restricted; `md5` is checked;
+every API request counts in the limiter at 1 s, and a 429 starts the shared cooldown. The
+import preview now also returns the site's display name (`siteName`), which the upload
+page shows.
+
+**Tests:** `tests/func/test_sources_yandere.py` (recognition and the ID grammar, look-alikes,
+the invalid post route, resolution with typed tags, the visibility filter, a withheld post,
+each failure, a malformed answer, an API redirect, the checksum, the cooldown and the
+interval). The full server suite passes offline: 1506 passed, 10 skipped, 1 xfailed.
+
+**End to end in the development instance:** yande.re post 1274048 previewed with its 7
+typed tags; in headless Chrome, the upload page listed them by type, and uploading with
+`sweater` unticked created the artist, copyright and four character tags in their
+categories, with the source `https://yande.re/post/show/1274048`. Through the API the post
+imported its original JPEG of 2,132,798 bytes, matching yande.re's MD5, and a second
+import was refused as `PostAlreadyUploadedError`. Post 100 gave "yande.re post 100 was not
+found or is not visible to this instance." The test posts were deleted.
+

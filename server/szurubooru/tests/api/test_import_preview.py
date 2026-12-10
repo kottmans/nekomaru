@@ -80,6 +80,7 @@ def test_preview_asks_the_api_and_downloads_no_media(
     assert result == {
         "recognized": True,
         "site": "danbooru",
+        "siteName": "Danbooru",
         "postId": 5,
         "pageUrl": "https://danbooru.donmai.us/posts/5",
         "tags": [],

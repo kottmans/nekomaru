@@ -326,6 +326,7 @@ def preview_import(
     response = {
         "recognized": True,
         "site": resolved.site,
+        "siteName": resolved.site_name,
         "postId": resolved.post_id,
         "pageUrl": resolved.page_url,
     }

@@ -221,33 +221,6 @@ F002 verification; a direct URL still becomes the source as before.
 
 ---
 
-<a id="t-014"></a>
-
-## T-014 — Implement the yande.re resolver
-
-**Status:** Proposed
-**Owner:** Implementer
-**Phase:** 1
-**Depends on:** T-017 (the resolver and tag-import structure it completes)
-**Relevant context:** REQ-029 to REQ-031; REQ-021 to REQ-028 as they apply to yande.re
-
-### Acceptance criteria
-
-From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
-
-- The yande.re resolver joins the registry: one request returns the post and its typed tags, including `circle` and `faults`; `status` of `deleted` fails as deleted; an empty answer fails as not found or not visible; an answer without `file_url` fails as restricted.
-- Offline tests with synthetic answers cover the exact hosts and post route, the ID
-  grammar and an invalid ID on the post route, look-alikes, an omitted original, a
-  refused, rate-limited, slow and malformed answer, an API redirect, and a checksum
-  mismatch where a checksum applies.
-- With synthetic markers as configured values, no marker reaches a media request, log,
-  error, exception or response.
-- Every yande.re API request counts in the limiter, and a 429 starts the shared cooldown.
-- A yande.re post imports end to end in the development instance with its tags under the
-  tag rules, and importing it again is refused as a duplicate.
-
----
-
 <a id="t-015"></a>
 
 ## T-015 — Implement the Gelbooru resolver
@@ -302,27 +275,6 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - Every Zerochan API request counts in the limiter, and a 429 starts the shared cooldown.
 - A Zerochan post imports end to end in the development instance with its tags under the
   tag rules, and importing it again is refused as a duplicate.
-
----
-
-<a id="t-019"></a>
-
-## T-019 — Verify yande.re visibility filtering before enabling its resolver
-
-**Status:** Proposed · **Priority:** Before T-014 verification
-**Owner:** Implementer
-**Phase:** 1
-**Related task:** T-014
-**Source:** [Combined review round 2, F005](reviews/T-007.md#round-2)
-
-### Acceptance criteria
-
-- Establish the provider's supported visibility-filter contract and use it for
-  preview and media resolution. If its restrictions cannot be established,
-  leave the resolver unavailable on that configuration.
-- With synthetic provider responses, verify that a post withheld from the
-  configured account produces the typed visibility error without an alternate
-  fetch. Keep the existing missing-post and missing-original cases.
 
 ---
 

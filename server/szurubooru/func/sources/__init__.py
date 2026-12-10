@@ -11,7 +11,7 @@ import urllib.parse
 from typing import List, Optional
 
 from szurubooru.func import fetch
-from szurubooru.func.sources import base, danbooru, limiter
+from szurubooru.func.sources import base, danbooru, limiter, yandere
 from szurubooru.func.sources.base import (  # noqa: F401
     InvalidPostUrlError,
     Recognized,
@@ -19,7 +19,7 @@ from szurubooru.func.sources.base import (  # noqa: F401
     SourceError,
 )
 
-RESOLVERS = (danbooru,)
+RESOLVERS = (danbooru, yandere)
 
 
 def recognize(url: str) -> Optional[base.Recognized]:

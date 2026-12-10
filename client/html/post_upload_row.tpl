@@ -72,7 +72,7 @@
             <% if (ctx.uploadable.importPreview && ctx.uploadable.importPreview.recognized) { %>
                 <div class='import-preview'>
                     <p class='import-source'>
-                        Importing <a href='<%- ctx.uploadable.importPreview.pageUrl %>' target='_blank' rel='noopener noreferrer'><%- ctx.uploadable.importPreview.site[0].toUpperCase() + ctx.uploadable.importPreview.site.substr(1) %> post <%- ctx.uploadable.importPreview.postId %></a>
+                        Importing <a href='<%- ctx.uploadable.importPreview.pageUrl %>' target='_blank' rel='noopener noreferrer'><%- ctx.uploadable.importPreview.siteName %> post <%- ctx.uploadable.importPreview.postId %></a>
                     </p>
                     <% if (ctx.uploadable.importPreview.tags && ctx.uploadable.importPreview.tags.length) { %>
                         <div class='import-tags'>
