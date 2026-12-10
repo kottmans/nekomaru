@@ -195,6 +195,43 @@ true and the smoke test passes 15 of 15. Inside the server container the probe p
 0.2 s, the library scan was complete and kept (44 binds), and yt-dlp found an archive.org
 sample video's MP4 through the sandbox in 1.9 s.
 
+### Review round 1 correction — 2026-12-10
+
+[T-022-F001](reviews/T-022.md#round-1): the missing-library exception accepted any file
+of that name beside the library needing it, including a library bound on its own outside
+the directories bound whole. The sibling was then absent from the sandbox, and the scan
+was kept.
+
+- `_runtime_binds` computes the covered files before scanning: the files it scans from
+  the directories bound whole whose real path, after symbolic links, is also inside one
+  of them. Such a file is in the sandbox at the same path, and its own scan lists its
+  libraries.
+- `_shared_libraries` accepts musl's missing-library error only when the sibling's path
+  is a covered file. Any other sibling makes the scan incomplete, so nothing is kept.
+
+**Tests** (`tests/func/test_video_downloader.py`):
+- the sibling check alone: a covered sibling (complete), and an existing sibling that is
+  not covered (incomplete);
+- through `_runtime_binds` over a synthetic runtime:
+  - a bundled library in a directory bound whole keeps the scan;
+  - a bundled sibling that is a symbolic link to a file outside that directory is not
+    kept;
+  - a library outside the directories bound whole, whose existing sibling ldd cannot
+    load, is not kept.
+
+The fake-ldd test that ignored its arguments now accepts the second one.
+
+**Mutation check:** against `62372910`, 4 of the 6 new or changed tests fail. The covered
+sibling test fails only because the old function takes one argument. The two that pass
+on both are guards: the bundled library in a directory bound whole, and the incomplete
+scan not kept.
+
+**Checks:**
+- The full server suite offline in a fresh testing image: 1633 passed, 10 skipped
+  (network tests), 1 xfailed. This image's real scan is still complete and kept.
+- black, isort and flake8 are clean on the changed files.
+- This image has no symbolic links in its Python directories.
+
 <a id="t-010"></a>
 
 ## T-010 — Prevent duplicate posts from concurrent uploads

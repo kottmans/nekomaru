@@ -24,7 +24,7 @@ import sysconfig
 import tempfile
 import threading
 import time
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Container, Dict, List, Optional, Tuple
 
 from szurubooru import config
 from szurubooru.func import fetch
@@ -261,28 +261,37 @@ _LDD_MISSING = re.compile(
 )
 
 
-def _accepted_ldd_error(line: str) -> bool:
+def _accepted_ldd_error(line: str, covered: Container[str]) -> bool:
     if _LDD_RELOCATION_ERROR.match(line):
         return True
     # A library a wheel bundles beside the one that needs it: Python finds it
-    # there through the extension module's run path, and it is scanned and
-    # bound with its directory.
+    # there through the extension module's run path. Accepted only when that
+    # library is itself covered: bound with a directory bound whole, and
+    # scanned, so its own libraries are listed.
     missing = _LDD_MISSING.match(line)
-    return missing is not None and os.path.isfile(
-        os.path.join(os.path.dirname(missing.group(2)), missing.group(1))
+    return (
+        missing is not None
+        and os.path.normpath(
+            os.path.join(os.path.dirname(missing.group(2)), missing.group(1))
+        )
+        in covered
     )
 
 
-def _shared_libraries(path: str) -> Optional[List[str]]:
+def _shared_libraries(
+    path: str, covered: Container[str] = frozenset()
+) -> Optional[List[str]]:
     """The shared libraries ldd lists for path; None if the list may be
     incomplete.
 
     musl's ldd also relocates the file on its own. A Python extension module
     then lacks the interpreter's symbols, so ldd exits nonzero, but only
     after listing every library it loaded. Scanned on its own, a library a
-    wheel bundles cannot find the bundled libraries beside it either. Those
-    two errors are the only failures accepted. Any other, and a library
-    listed as not found, may leave the list incomplete.
+    wheel bundles cannot find the bundled libraries beside it either; that
+    error is accepted only for a library in covered, the files scanned from
+    the directories bound whole. Those two errors are the only failures
+    accepted. Any other, and a library listed as not found, may leave the
+    list incomplete.
     """
     try:
         listed = subprocess.run(
@@ -300,7 +309,7 @@ def _shared_libraries(path: str) -> Optional[List[str]]:
         for line in listed.stderr.decode("utf-8", "replace").splitlines()
         if line.strip()
     ]
-    if not all(_accepted_ldd_error(line) for line in errors):
+    if not all(_accepted_ldd_error(line, covered) for line in errors):
         return None
     if listed.returncode != 0 and not errors:
         return None
@@ -310,6 +319,12 @@ def _shared_libraries(path: str) -> Optional[List[str]]:
 
 
 _binds: Dict[str, Tuple[Tuple[str, str], ...]] = {}
+
+
+def _within(path: str, directories: List[str]) -> bool:
+    return any(
+        path.startswith(directory + os.sep) for directory in directories
+    )
 
 
 def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
@@ -333,26 +348,30 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
         ):
             directories.append(directory)
     interpreter = os.path.realpath(PYTHON)
-    binaries = [interpreter]
+    modules: List[str] = []
     for directory in directories:
         for root, _dirs, files in os.walk(directory):
-            binaries.extend(
+            modules.extend(
                 os.path.join(root, name)
                 for name in sorted(files)
                 if name.endswith(".so") or ".so." in name
             )
+    # Present in the sandbox at the same path, symbolic links included, and
+    # scanned below.
+    covered = frozenset(
+        os.path.normpath(module)
+        for module in modules
+        if _within(os.path.realpath(module), directories)
+    )
     libraries: List[str] = []
     complete = True
-    for binary in binaries:
-        listed = _shared_libraries(binary)
+    for binary in [interpreter] + modules:
+        listed = _shared_libraries(binary, covered)
         if listed is None:
             complete = False
             continue
         for library in listed:
-            inside = any(
-                library.startswith(directory + os.sep)
-                for directory in directories
-            )
+            inside = _within(library, directories)
             if not inside and library not in libraries:
                 if os.path.exists(library):
                     libraries.append(library)
