@@ -165,10 +165,14 @@ featured post from `GET /info`.
 | Local development | An isolated instance on the development workstation: release images built from the checkout, PostgreSQL 11, its own named volumes, port bound to `127.0.0.1`, run with podman by `dev/nekomaru-dev` ([DEVELOPMENT](../DEVELOPMENT.md); OPS-001). |
 | Production | One self-hosted instance running upstream's published `latest` images built from the baseline commit. Changing it is a maintainer action (AGENTS §7). |
 
-Upstream CI (`.github/workflows/`) runs the server test suite and publishes images to
-upstream's Docker Hub account. GitHub Actions are disabled in this fork until `T-005`
-replaces the publishing workflow. Nekomaru's own image names, registry and versioning are
-decided in Phase 5; until then nothing is published.
+Continuous integration (`.github/workflows/run-unit-tests.yml`, T-005) runs on
+GitHub-hosted Ubuntu runners for pushes to `main`, pull requests and manual dispatch. Its
+jobs build the server's `testing` image and run the suite without network, build the
+server image and run the operations tool's tests in it without network, build the client
+image, and lint Nekomaru's own Python tooling. It has read-only repository access, uses no
+secrets, pins third-party actions to commit hashes and publishes nothing. Upstream's
+workflow that published images to its Docker Hub account was removed. Nekomaru's own
+image names, registry and versioning are decided in Phase 5.
 
 <a id="arch-testing"></a>
 

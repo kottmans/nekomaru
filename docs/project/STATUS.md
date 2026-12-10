@@ -15,7 +15,8 @@
 
 ## In progress
 
-Nothing in progress.
+- [T-005](TASKS.md#t-005) — CI replaced: tests and builds only, nothing published; in
+  review. Actions stay disabled until the change is pushed.
 
 ## Completed
 

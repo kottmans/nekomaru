@@ -28,8 +28,11 @@ reported as not run, never as passed.
 
 ## 2. Commands
 
-As upstream CI runs them, from the repository root. Verified results at the baseline are
-recorded with [T-002](COMPLETED_TASKS.md#t-002).
+From the repository root. Verified results at the baseline are recorded with
+[T-002](COMPLETED_TASKS.md#t-002). Continuous integration
+(`.github/workflows/run-unit-tests.yml`) runs the server suite, the operations tool's
+tests, the client image build and the tooling lint below on every push to `main` and every
+pull request (ARCHITECTURE §8).
 
 ```bash
 # Server test suite (builds the Dockerfile's testing stage; needs no internet at test time)
@@ -202,6 +205,5 @@ contain captured evidence.
 - `npm install` in the client build reports 67 known vulnerabilities in the build
   toolchain (1 low, 15 moderate, 19 high, 32 critical); they are build-time dependencies,
   not code served to browsers.
-- No CI runs on the fork until T-005.
 - The smoke test's URL upload fetches a small file from GitHub, so it needs internet
   access and fails if that host is unreachable.

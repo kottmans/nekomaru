@@ -1,28 +1,92 @@
-name: Run unit tests
-on: [push, pull_request]
+# Nekomaru continuous integration: tests and builds only.
+# It publishes nothing, pushes no image and uses no secrets; image publishing is
+# designed in Phase 5. Third-party actions are pinned to full commit hashes.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test-server:
-    name: Run pytest for server/
-    runs-on: ubuntu-latest
+  server:
+    name: Server test suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v2
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Docker Buildx
-        id: buildx
-        uses: docker/setup-buildx-action@v1
+      - name: Build the test image
+        run: docker build --target testing -t nekomaru-server-test ./server
 
-      - name: Build test container
+      - name: Run the server suite without network
         run: >
-          docker buildx build --load
-          --platform linux/amd64 --target testing
-          -t test_container
-          ./server
-
-      - name: Run unit tests
-        run: >
-          docker run --rm -t test_container
+          docker run --rm --network none nekomaru-server-test
           --color=no
           --cov-report=term-missing:skip-covered
           --cov=szurubooru
           szurubooru/
+
+  ops:
+    name: Operations tool tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the server image
+        run: docker build -t nekomaru-server ./server
+
+      - name: Run the tool's tests with the server image, without network
+        run: >
+          docker run --rm --network none --user 0
+          -v "$PWD/ops:/ops:ro" -e PYTHONDONTWRITEBYTECODE=1
+          --entrypoint python3 nekomaru-server
+          -m unittest discover -s /ops -v
+
+  client:
+    name: Client image build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the client image
+        run: docker build -t nekomaru-client ./client
+
+  lint:
+    name: Lint Nekomaru tooling
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: black, isort and flake8 at 79 columns
+        run: >
+          docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONDONTWRITEBYTECODE=1
+          python:3.11-slim sh -c '
+          pip install -q --disable-pip-version-check
+          "black==23.1.0" "isort==5.12.0" "flake8==6.0.0" &&
+          black --check -l 79 ops dev/nekomaru-dev &&
+          isort --check-only --profile black -l 79 ops dev/nekomaru-dev &&
+          flake8 --max-line-length 79 ops dev/nekomaru-dev'

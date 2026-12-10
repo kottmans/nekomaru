@@ -17,7 +17,7 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-005 — Replace upstream CI workflows and enable Actions
 
-**Status:** Ready
+**Status:** In Review
 **Owner:** Implementer
 **Phase:** 0
 **Depends on:** T-002
