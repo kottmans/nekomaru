@@ -2,10 +2,10 @@
 
 **Current phase:** Phase 1 — URL import repair (NEKO-002)
 **Overall state:** Phase 1 implemented and verified in the development instance except the
-Gelbooru and Zerochan end-to-end imports; awaits the combined review; nothing pushed since
-the baseline
+Gelbooru and Zerochan end-to-end imports; combined review round 1 corrections made, awaiting
+the focused re-review; nothing pushed since the baseline
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `cc670f0b`, local)
+**Last verified against repository:** 2026-12-10 (`main` at `37af4541`, local)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -76,10 +76,13 @@ Nothing.
 
 ## Next
 
-1. The maintainer's combined review of the Phase 1 work (T-008, T-009, T-011, T-014 to
-   T-021), then a push.
-2. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
-   Zerochan username in the development instance's configuration.
+1. The focused re-review of the round 1 corrections. Round 1 of the combined review
+   ([index](REVIEWS.md)) approved T-009, T-011, T-014 and T-019 and requested changes in
+   T-008 (one Critical finding), T-017, T-018, T-020 and T-021; each correction is recorded
+   in its task. A push follows the review and the maintainer's approval.
+2. T-015 and T-016 are blocked on a maintainer decision: their end-to-end imports need a
+   Gelbooru API key and user ID and a Zerochan username in the development instance's
+   configuration, or revised acceptance criteria.
 3. T-010 is carried in from the triage and starts with a read-only duplicate count on
    production.
 

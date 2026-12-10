@@ -1259,6 +1259,15 @@ From the [combined review](reviews/T-008.md#round-1):
   status line's reason phrase. The T-018 check now serves a reason phrase that repeats the
   request URL with a synthetic marker ([T-018](#t-018)).
 
+Each new test fails against the code before its correction. The full server suite passes
+offline in the testing image after all round 1 corrections (T-008, T-017, T-020, T-021):
+1614 passed, 10 skipped, 1 xfailed. In a throwaway container from the development image,
+the narrowed sandbox passed its probe in 0.2 s with 44 binds (the interpreter,
+`/usr/lib/python3.12`, the musl loader and 41 shared libraries), and yt-dlp found an
+archive.org sample video's MP4 through it in 1.8 s. The development instance, rebuilt from
+`37af4541`, reports `videoDownloader: true` from its startup probe, and its smoke test
+passes 15 of 15.
+
 ---
 
 <a id="t-017"></a>
