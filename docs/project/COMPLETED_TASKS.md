@@ -779,7 +779,7 @@ injected resolver and connector in T-008, as its criteria state.
 
 ## T-011 — Make negated source filters include posts without a source
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; approved in the combined review (round 1)
 **Completed:** 2026-12-09
 **Owner:** Implementer
 **Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
@@ -835,7 +835,7 @@ isort 5.12.0 and flake8 6.0.0 are clean on the changed files.
 
 ## T-018 — Reconcile the offline fetch regression checks with redacted errors
 
-**Status:** Complete; part of the maintainer's combined review
+**Status:** Complete; approved in the combined review (round 2)
 **Completed:** 2026-12-09
 **Owner:** Implementer
 **Phase:** 1
@@ -869,7 +869,7 @@ that repeats the request URL with a synthetic marker, and expects
 
 ## T-009 — Implement the Danbooru resolver
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; approved in the combined review (round 1)
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -953,7 +953,7 @@ verification settles the source rules.
 
 ## T-020 — Serialize tag import with changes to the instance default category
 
-**Status:** Complete; review round 1 correction made, awaiting the focused re-review
+**Status:** Complete; approved in the combined review (round 2)
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1002,7 +1002,7 @@ previous locks. Renaming or deleting a category keeps upstream's row lock.
 
 ## T-019 — Verify yande.re visibility filtering before enabling its resolver
 
-**Status:** Complete; part of the maintainer's combined review
+**Status:** Complete; approved in the combined review (round 1)
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1044,7 +1044,7 @@ empty answer fails as not found or not visible without a media request; `status`
 
 ## T-014 — Implement the yande.re resolver
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; approved in the combined review (round 1)
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1097,7 +1097,7 @@ found or is not visible to this instance." The test posts were deleted.
 
 ## T-008 — Implement fetch protections for server-side downloads
 
-**Status:** Complete; review round 1 corrections made, awaiting the focused re-review
+**Status:** Complete; approved in the combined review (round 2), with two High findings open that do not block
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1274,7 +1274,7 @@ passes 15 of 15.
 
 ## T-017 — Import tags with their types
 
-**Status:** Complete; review round 1 corrections made, awaiting the focused re-review
+**Status:** Complete; approved in the combined review (round 2), with one High finding open that does not block
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1390,7 +1390,7 @@ From the [combined review](reviews/T-017.md#round-1):
 
 ## T-021 — Decode each API route parameter once
 
-**Status:** Complete; review round 1 correction made, awaiting the focused re-review
+**Status:** Complete; approved in the combined review (round 2)
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1 (raised by nekomaru-importer T-009; not a Phase 1 deliverable)
