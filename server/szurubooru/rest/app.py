@@ -31,10 +31,35 @@ def _get_headers(env: Dict[str, Any]) -> Dict[str, str]:
     return headers
 
 
+def _route_path(env: Dict[str, Any]) -> str:
+    """
+    The request path with its percent escapes intact, so that each route
+    parameter is decoded exactly once. PATH_INFO is already decoded by the
+    WSGI server: decoding a parameter taken from it again turned a literal
+    name such as `sample%20tag` into `sample tag`. Waitress passes the raw
+    request target as REQUEST_URI; under a server that does not, PATH_INFO
+    is escaped again instead.
+    """
+    raw = env.get("REQUEST_URI")
+    if raw:
+        if raw.startswith("/"):
+            path = raw.partition("?")[0]
+        else:  # absolute form
+            path = urllib.parse.urlsplit(raw).path
+        script = urllib.parse.quote(
+            env.get("SCRIPT_NAME", "").encode("latin-1")
+        )
+        if script and path.startswith(script):
+            path = path[len(script) :]
+    else:
+        path = urllib.parse.quote(env["PATH_INFO"].encode("latin-1"), safe="/")
+    path = "/" + path.lstrip("/")
+    return path.encode("latin-1").decode("utf-8")  # PEP-3333
+
+
 def _create_context(env: Dict[str, Any]) -> context.Context:
     method = env["REQUEST_METHOD"]
-    path = "/" + env["PATH_INFO"].lstrip("/")
-    path = path.encode("latin-1").decode("utf-8")  # PEP-3333
+    path = _route_path(env)
     headers = _get_headers(env)
 
     files = {}
@@ -101,7 +126,13 @@ def application(
                 for hook in middleware.pre_hooks:
                     hook(ctx)
                 try:
-                    response = handler(ctx, {k: urllib.parse.unquote(v) for k, v in match.groupdict().items()})
+                    response = handler(
+                        ctx,
+                        {
+                            k: urllib.parse.unquote(v)
+                            for k, v in match.groupdict().items()
+                        },
+                    )
                 except Exception:
                     ctx.session.rollback()
                     raise

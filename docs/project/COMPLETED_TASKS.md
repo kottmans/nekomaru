@@ -2,7 +2,7 @@
 
 **Purpose:** Completed and cancelled tasks, with their outcome and evidence.
 **Owner:** Planner; Implementer and Researcher for their own tasks
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A task closes or reopens, or a closed record needs a dated correction.
 
 Historical record. Unfinished work is in [TASKS](TASKS.md). Each entry keeps its task ID and
@@ -1306,3 +1306,67 @@ page sends what the field holds and never copies the URL into the source. Checke
 headless Chrome: a Danbooru link saved `https://danbooru.donmai.us/posts/12732687`; a
 direct image with the field left empty saved no source; the same image with a typed source
 saved `https://artist.example/works/1`.
+
+---
+
+<a id="t-021"></a>
+
+## T-021 — Decode each API route parameter once
+
+**Status:** Complete; its review is part of the maintainer's combined review
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 1 (raised by nekomaru-importer T-009; not a Phase 1 deliverable)
+**Depends on:** Phase 0 complete
+**Relevant context:** nekomaru-importer T-009 and its T-007 review finding F002 (round 4)
+**Risk:** Low — changes only how a route parameter holding a percent escape or an
+encoded slash is read; every other request matches as before
+
+### Scope
+
+The server decoded API route parameters twice: Waitress decodes the request path into
+`PATH_INFO`, as WSGI requires, and `rest/app.py` (upstream code) unquoted each captured
+parameter again. A tag, user or category name holding a literal percent escape, such as
+`sample%20tag`, was therefore looked up as another name (`sample tag`) by the web client
+and the importer alike, and an encoded slash could split a parameter. Decide where to
+fix it, as importer T-009 asked, and fix it.
+
+### Acceptance criteria
+
+- A name that both clients encode once with `encodeURIComponent` reaches its handler
+  unchanged, including percent escapes, an encoded slash and non-ASCII text.
+- Routing and query strings otherwise behave as before.
+- A test drives the encoding and the release's server, Waitress, together.
+
+### Closure — 2026-12-10
+
+**Decision (under the maintainer's delegation):** fix it in the server. Both clients
+already encode each name once; only the server's second decode was wrong, and no client
+can encode around it reliably on every stack.
+
+**Outcome:** `_route_path` in `server/szurubooru/rest/app.py` routes on the raw request
+target Waitress passes as `REQUEST_URI` (origin or absolute form, query removed, any
+`SCRIPT_NAME` prefix removed), so the existing single `unquote` of each captured parameter
+is the only decode. Under a WSGI server without `REQUEST_URI`, the decoded `PATH_INFO` is
+escaped again first, which gives the same single decode. The "path not found" error now
+quotes the path as requested, still encoded. Every route pattern was checked: their fixed
+parts are ASCII letters, digits and hyphens, which neither client encodes. The web client
+builds every API path with `formatApiLink`, which encodes each part once; none is
+escaped beforehand.
+
+**Tests:** `server/szurubooru/tests/rest/test_app_paths.py` (20) runs the application
+behind a real Waitress server on loopback and sends request lines as a client encodes
+them: twelve names (percent escapes, a bare `%`, encoded slashes, spaces, `?`, `#`, `+`,
+backslash, non-ASCII), an encoded slash between two parameters, a query string and the
+not-found message; and, without Waitress, a server lacking `REQUEST_URI`, an absolute-form
+target and a `SCRIPT_NAME` prefix. With the previous dispatcher, 7 fail. The testing
+image now installs Alpine's `py3-waitress`, the package the release image runs. The full
+server suite passes offline: 1591 passed, 10 skipped, 1 xfailed. black 23.1.0, isort
+5.12.0 and flake8 6.0.0 are clean on the changed files.
+
+**Development instance:** after `dev/nekomaru-dev up` (smoke 15 passed), tags named
+`t021_sample%20tag`, `t021_a/b`, `t021_100%` and `t021_ü%C3%BC` were created, read,
+updated and deleted through nginx and Waitress by their encoded paths, each with its
+literal name; a missing user `nobody%20here` is reported under that name.
+
+**Review:** part of the maintainer's combined review.

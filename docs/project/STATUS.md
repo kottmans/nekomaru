@@ -66,6 +66,9 @@ Nothing.
   Critical and five High findings in the design. Round 2 resolved or accepted the rest
   (follow-ups T-018 to T-020) and kept F001 and F002 Critical. Three verification passes
   resolved both in design; the design stands approved with no open finding.
+- [T-021](COMPLETED_TASKS.md#t-021) — API route parameters decoded once, so names holding
+  a percent escape or an encoded slash work from both clients (raised by importer T-009);
+  not pushed.
 - [T-018](COMPLETED_TASKS.md#t-018), [T-019](COMPLETED_TASKS.md#t-019) and
   [T-020](COMPLETED_TASKS.md#t-020) — the design review's accepted limits followed up:
   offline fetch checks against redacted errors, yande.re's visibility filter, and tag
@@ -74,7 +77,7 @@ Nothing.
 ## Next
 
 1. The maintainer's combined review of the Phase 1 work (T-008, T-009, T-011, T-014 to
-   T-020), then a push.
+   T-021), then a push.
 2. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
    Zerochan username in the development instance's configuration.
 3. T-010 is carried in from the triage and starts with a read-only duplicate count on

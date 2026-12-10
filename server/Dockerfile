@@ -46,6 +46,8 @@ RUN apk --no-cache add \
         py3-pip \
         py3-pytest \
         py3-pytest-cov \
+        # the release's WSGI server, for the route decoding tests: \
+        py3-waitress \
         postgresql \
  && pip3 install --no-cache-dir --disable-pip-version-check --break-system-packages \
         pytest-pgsql \
