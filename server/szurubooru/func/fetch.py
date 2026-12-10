@@ -40,6 +40,9 @@ _SIX_TO_FOUR = ipaddress.ip_network("2002::/16")
 _ALWAYS_REFUSED = [
     ipaddress.ip_network("2001::/32"),  # Teredo
     ipaddress.ip_network("64:ff9b:1::/48"),  # NAT64 local use
+    # Site-local: deprecated (RFC 3879) and so counted as global by the
+    # standard library, but a network may still route it internally.
+    ipaddress.ip_network("fec0::/10"),
 ]
 
 

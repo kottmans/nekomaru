@@ -52,6 +52,9 @@ def inject_config(config_injector):
         "2002:a00:1::1",
         "2001::1",
         "2001:db8::1",
+        # Site-local, deprecated but still routable inside some networks.
+        "fec0::1",
+        "feff:ffff::1",
     ],
 )
 def test_refused_addresses(address):

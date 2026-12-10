@@ -20,7 +20,10 @@ nothing pushed since the baseline
 
 ## In progress
 
-Nothing.
+- [T-022](TASKS.md#t-022) — the three High findings round 2 of the combined review left
+  open, closed: a sandbox start that runs out of time before its marker disables yt-dlp,
+  only a complete library scan is kept, `fec0::/10` is refused, and aliases take the
+  first known type in submission order. Built and tested; in review, not pushed.
 
 ## Completed
 
@@ -77,15 +80,12 @@ Nothing.
 
 ## Next
 
-1. A push, after the maintainer's approval. The combined review ([index](REVIEWS.md))
-   approved T-009, T-011, T-014 and T-019 in round 1 and T-008, T-017, T-018, T-020 and
-   T-021 in round 2, the last correction round, after which only Critical findings block.
-2. A follow-up for the three High findings round 2 left open, none blocking:
-   [T-008-F003](reviews/T-008.md#round-2) (a sandbox start that times out before its
-   marker leaves yt-dlp marked available; a failed `ldd` can leave a partial bind list),
-   [T-008-F005](reviews/T-008.md#round-2) (the deprecated IPv6 site-local range passes as
-   public unless listed in `refused_networks`) and [T-017-F001](reviews/T-017.md#round-2) (the first known type
-   can be lost when normalization and alias merging both apply).
+1. A push of `main` up to the last approved commit, after the maintainer's approval. The
+   combined review ([index](REVIEWS.md)) approved T-009, T-011, T-014 and T-019 in round 1
+   and T-008, T-017, T-018, T-020 and T-021 in round 2, the last correction round, after
+   which only Critical findings block.
+2. The independent review of [T-022](TASKS.md#t-022), which closes the three High
+   findings round 2 left open, none of them blocking. It is not part of the push in item 1.
 3. T-015 and T-016 are blocked on a maintainer decision: their end-to-end imports need a
    Gelbooru API key and user ID and a Zerochan username in the development instance's
    configuration, or revised acceptance criteria.

@@ -66,6 +66,9 @@ class Plan:
 
     names: List[str]
     typed: Dict[str, Optional[str]] = field(default_factory=dict)
+    # Where the name that gave each known type was in the submitted list, so
+    # that merging aliases can still pick the first known type (T-017).
+    type_positions: Dict[str, int] = field(default_factory=dict)
     merged: List[str] = field(default_factory=list)
     rejected: List[Dict[str, str]] = field(default_factory=list)
 
@@ -76,7 +79,7 @@ def plan(tag_names: List[str], tag_types: Optional[Dict[str, Any]]) -> Plan:
         return Plan(names=list(tag_names))
     result = Plan(names=[])
     seen: Dict[str, str] = {}
-    for name in tag_names:
+    for position, name in enumerate(tag_names):
         if name not in tag_types:
             result.names.append(name)
             continue
@@ -93,10 +96,13 @@ def plan(tag_names: List[str], tag_types: Optional[Dict[str, Any]]) -> Plan:
             result.merged.append(name)
             if result.typed.get(seen[key]) is None and tag_type:
                 result.typed[seen[key]] = tag_type
+                result.type_positions[seen[key]] = position
             continue
         seen[key] = normalized
         result.names.append(normalized)
         result.typed[normalized] = tag_type
+        if tag_type:
+            result.type_positions[normalized] = position
     return result
 
 
@@ -149,24 +155,38 @@ def apply(
     if not import_plan.typed:
         return report
     # Names that are aliases of one tag become one candidate, typed by the
-    # first of them that came with a known type (T-017).
-    candidates: List[Tuple[model.Tag, Optional[str]]] = []
-    positions: Dict[int, int] = {}
+    # known type that came first in the submitted list (T-017). Positions
+    # come from the plan, as normalizing may already have merged spellings.
+    candidates: List[Tuple[model.Tag, Optional[str], int]] = []
+    slots: Dict[int, int] = {}
+    # Past the end of the submitted list: no known type, or none recorded.
+    unknown = (
+        len(import_plan.names)
+        + len(import_plan.merged)
+        + len(import_plan.rejected)
+    )
     for name, tag_type in import_plan.typed.items():
         tag = _tag_with_name(post_tags, name)
         if tag is None:
             continue
-        if id(tag) in positions:
+        position = (
+            import_plan.type_positions.get(name, unknown)
+            if tag_type
+            else unknown
+        )
+        if id(tag) in slots:
             report["merged"].append(name)
-            position = positions[id(tag)]
-            if candidates[position][1] is None and tag_type:
-                candidates[position] = (tag, tag_type)
+            slot = slots[id(tag)]
+            if tag_type and (
+                candidates[slot][1] is None or position < candidates[slot][2]
+            ):
+                candidates[slot] = (tag, tag_type, position)
             continue
-        positions[id(tag)] = len(candidates)
-        candidates.append((tag, tag_type))
+        slots[id(tag)] = len(candidates)
+        candidates.append((tag, tag_type, position))
     default = _locked_default_category()
     may_move = auth.has_privilege(user, "tags:edit:category")
-    for tag, tag_type in candidates:
+    for tag, tag_type, _position in candidates:
         target = category_for(tag_type)
         primary = tag.names[0].name
         if tag in new_tags:

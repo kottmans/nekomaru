@@ -254,20 +254,59 @@ def _refuse(client: socket.socket, status: int) -> None:
 
 
 _LDD_PATH = re.compile(r"(?:=>\s*)?(/\S+)\s+\(0x")
+_LDD_RELOCATION_ERROR = re.compile(r"^Error relocating .+: symbol not found$")
+_LDD_MISSING = re.compile(
+    r"^Error loading shared library ([^/\s]+): No such file or directory "
+    r"\(needed by (/\S+)\)$"
+)
+
+
+def _accepted_ldd_error(line: str) -> bool:
+    if _LDD_RELOCATION_ERROR.match(line):
+        return True
+    # A library a wheel bundles beside the one that needs it: Python finds it
+    # there through the extension module's run path, and it is scanned and
+    # bound with its directory.
+    missing = _LDD_MISSING.match(line)
+    return missing is not None and os.path.isfile(
+        os.path.join(os.path.dirname(missing.group(2)), missing.group(1))
+    )
 
 
 def _shared_libraries(path: str) -> Optional[List[str]]:
+    """The shared libraries ldd lists for path; None if the list may be
+    incomplete.
+
+    musl's ldd also relocates the file on its own. A Python extension module
+    then lacks the interpreter's symbols, so ldd exits nonzero, but only
+    after listing every library it loaded. Scanned on its own, a library a
+    wheel bundles cannot find the bundled libraries beside it either. Those
+    two errors are the only failures accepted. Any other, and a library
+    listed as not found, may leave the list incomplete.
+    """
     try:
         listed = subprocess.run(
             ["ldd", path],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             timeout=10,
-        ).stdout.decode("utf-8", "replace")
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
-    return [os.path.normpath(match) for match in _LDD_PATH.findall(listed)]
+    out = listed.stdout.decode("utf-8", "replace")
+    errors = [
+        line.strip()
+        for line in listed.stderr.decode("utf-8", "replace").splitlines()
+        if line.strip()
+    ]
+    if not all(_accepted_ldd_error(line) for line in errors):
+        return None
+    if listed.returncode != 0 and not errors:
+        return None
+    if "not found" in out:
+        return None
+    return [os.path.normpath(match) for match in _LDD_PATH.findall(out)]
 
 
 _binds: Dict[str, Tuple[Tuple[str, str], ...]] = {}
@@ -421,12 +460,14 @@ def _read_info(fd: int, deadline: float) -> dict:
         raise _StartFailed() from None
 
 
-def _kill(process: subprocess.Popen) -> None:
+def _kill(process: subprocess.Popen) -> bytes:
+    """Kill the sandbox's process group; return what it wrote to stderr."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
-    process.communicate()
+    _out, err = process.communicate()
+    return err or b""
 
 
 def _namespaces(pid: str) -> Dict[str, str]:
@@ -444,7 +485,8 @@ def _run(
 ) -> str:
     """Run a relay command in the sandbox and return its standard output.
 
-    Raises _StartFailed when the sandbox did not start, and, with
+    Raises _StartFailed when the sandbox did not start, including when time
+    ran out before the relay wrote its start marker, and, with
     check_namespaces, when its process shares any namespace with this one.
     The probe holds its process open on standard input for that check.
     """
@@ -495,7 +537,9 @@ def _run(
                 input=b"" if check_namespaces else None, timeout=left
             )
         except subprocess.TimeoutExpired:
-            _kill(process)
+            # Out of time before the relay started is a failed start too.
+            if not _kill(process).startswith(STARTED_MARKER):
+                raise _StartFailed() from None
             raise ExtractionError() from None
         except _StartFailed:
             _kill(process)

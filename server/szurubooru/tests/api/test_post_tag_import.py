@@ -224,6 +224,62 @@ def test_aliases_of_one_tag_take_the_first_known_type(
     assert report["leftInDefault"] == []
 
 
+@pytest.mark.parametrize(
+    "tags,tag_types,expected",
+    [
+        # The first spelling is untyped; a later spelling of the same name
+        # brings "character", but an alias before it brought "artist".
+        (
+            ["Kawaragi_Momoka", "momoka", "kawaragi momoka"],
+            {
+                "Kawaragi_Momoka": None,
+                "momoka": "artist",
+                "kawaragi momoka": "character",
+            },
+            "artist",
+        ),
+        # The same, with the spelling's type first.
+        (
+            ["Kawaragi_Momoka", "kawaragi momoka", "momoka"],
+            {
+                "Kawaragi_Momoka": None,
+                "kawaragi momoka": "character",
+                "momoka": "artist",
+            },
+            "character",
+        ),
+    ],
+)
+def test_spellings_and_aliases_together_take_the_first_known_type(
+    categories,
+    saved_post,
+    tag_factory,
+    context_factory,
+    user_factory,
+    tags,
+    tag_types,
+    expected,
+):
+    tag = tag_factory(
+        names=["kawaragi_momoka", "momoka"], category=categories["general"]
+    )
+    db.session.add(tag)
+    db.session.flush()
+
+    response = edit_tags(
+        context_factory,
+        saved_post,
+        user_factory(rank=model.User.RANK_POWER),
+        tags,
+        tag_types,
+    )
+
+    assert category_of("kawaragi_momoka") == expected
+    report = response["tagImport"]
+    assert report["categorized"] == ["kawaragi_momoka"]
+    assert sorted(report["merged"]) == ["kawaragi momoka", "momoka"]
+
+
 def test_moving_a_tag_bumps_its_version(
     categories, saved_post, tag_factory, context_factory, user_factory
 ):

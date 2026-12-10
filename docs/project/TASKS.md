@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -114,6 +114,81 @@ unconfigured Zerochan link is refused with that error.
 instance's configuration.
 
 ---
+
+<a id="t-022"></a>
+
+## T-022 — Close the High findings the combined review left open
+
+**Status:** In Review
+**Owner:** Implementer
+**Phase:** 1 (follow-up to the combined review; not a Phase 1 deliverable)
+**Depends on:** T-008, T-017
+**Relevant context:** [T-008-F003 and T-008-F005](reviews/T-008.md#round-2),
+[T-017-F001](reviews/T-017.md#round-2); SEC-001; ARCHITECTURE §6a
+**Risk:** Medium — sandbox availability, the outbound address policy and tag
+categorization
+**Required checks:** server suite, lint on changed files; independent review
+
+### Scope
+
+The three High findings round 2 of the combined review left open below the final-round
+threshold, under the maintainer's delegation.
+
+### Acceptance criteria
+
+- A sandbox run that ends at its time limit before the relay's start marker is a failed
+  start: after a passed probe it disables yt-dlp until the next probe is due.
+- A library scan counts as complete only when `ldd` listed every library, and only a
+  complete scan is kept. A failure of the scan is told apart from the errors musl's `ldd`
+  prints after listing everything.
+- The deprecated IPv6 site-local range (`fec0::/10`) is refused without configuration.
+- When normalization and alias merging both apply, a tag takes the known type whose name
+  came first in the submitted list.
+- Each correction has a test that fails without it.
+
+### Implementation record — 2026-12-10
+
+- **T-008-F003, start timeouts.** `_kill` returns what the sandbox wrote to stderr. A run
+  that times out without the start marker raises `_StartFailed`, so `extract_url`
+  invalidates availability as it does for a start without the marker. A timeout after
+  the marker stays an extraction error.
+- **T-008-F003, library scans.** In the server image, musl's `ldd` exits 127 for 167 of
+  the 174 files scanned, after listing every library: run on its own, a Python extension
+  module lacks the interpreter's symbols. Scanned on its own, a library that a wheel
+  bundles (the Pillow AVIF and HEIF plugins) cannot find the bundled libraries beside it
+  either. `_shared_libraries` accepts exactly these two errors, the second only when the
+  library is in the same directory, which is bound whole. Any other error, a failure that
+  prints nothing, or a library listed as `not found` returns None. `_runtime_binds` then
+  keeps nothing, as before.
+- **T-008-F005.** `fec0::/10` is in `_ALWAYS_REFUSED`, which the guarded fetch and the
+  proxy share.
+- **T-017-F001.** `Plan.type_positions` records where in the submitted list each known
+  type's name was, also when a later spelling's type fills an earlier untyped one.
+  `apply` merges aliases by the smallest position, not by the order of `Plan.typed`.
+
+**Tests:**
+- `tests/func/test_video_downloader.py`:
+  - a fake bubblewrap that hangs before the marker (a failed start), and one that hangs
+    after it (an extraction error);
+  - a start that runs out of time after a passed probe, which disables the downloader;
+  - `ldd` answers: relocation errors only (complete); a missing library, an unreadable
+    file, glibc's `not found` and an unexplained failure (each incomplete); a bundled
+    library beside the one needing it (complete);
+  - an incomplete scan is not kept;
+  - this image's real scan is complete and kept.
+- `tests/func/test_fetch.py`: `fec0::1` and `feff:ffff::1` refused.
+- `tests/api/test_post_tag_import.py`, through the post edit handler:
+  - an untyped first spelling, an alias typed `artist`, then a later spelling typed
+    `character`: the tag goes to `artist`;
+  - the same with the spelling's type first: the tag goes to `character`.
+
+**Mutation check:** against the previous source, 9 of the 15 new tests fail. The 6 that
+pass on both are guards: the timeout after the marker, the accepted `ldd` output, the
+scan not kept, the real scan and the second tag order.
+
+**Checks:** the full server suite offline in a fresh testing image: 1629 passed, 10
+skipped (network tests), 1 xfailed. The real-sandbox tests ran there. black, isort and
+flake8 are clean on the changed files.
 
 <a id="t-010"></a>
 

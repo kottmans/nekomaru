@@ -380,14 +380,17 @@ def test_a_sandbox_that_fails_to_start_after_a_passed_probe_disables_it(
 # A stand-in for bubblewrap that runs the probe's protocol without making
 # any namespace: it reports its own process, which shares all of ours.
 FAKE_BWRAP = """
-import os, sys
+import os, sys, time
 fd = int(sys.argv[1])
 if fd >= 0:
     os.write(fd, ('{"child-pid": %d}' % os.getpid()).encode())
     os.close(fd)
-if sys.argv[3] == "marker":
+mode = sys.argv[3]
+if mode in ("marker", "hang-after-marker"):
     sys.stderr.write("nk-sandbox-started\\n")
     sys.stderr.flush()
+if mode.startswith("hang"):
+    time.sleep(30)
 print(sys.argv[2])
 sys.stdout.flush()
 sys.stdin.read()
@@ -429,6 +432,142 @@ def test_a_run_without_the_start_marker_counts_as_a_failed_start(
     ):
         with pytest.raises(video_downloader._StartFailed):
             video_downloader._run(["run", "--", "true"], 10, {})
+
+
+def test_running_out_of_time_before_the_start_marker_is_a_failed_start(
+    fresh_state,
+):
+    with patch.object(
+        video_downloader, "_bwrap_command", _fake_bwrap("hang-silent")
+    ):
+        with pytest.raises(video_downloader._StartFailed):
+            video_downloader._run(["run", "--", "true"], 1, {})
+
+
+def test_running_out_of_time_after_the_start_marker_is_an_extraction_error(
+    fresh_state,
+):
+    with patch.object(
+        video_downloader, "_bwrap_command", _fake_bwrap("hang-after-marker")
+    ):
+        with pytest.raises(video_downloader.ExtractionError):
+            video_downloader._run(["run", "--", "true"], 1, {})
+
+
+def test_a_start_that_runs_out_of_time_disables_the_downloader(
+    fresh_state, monkeypatch
+):
+    with patch.object(video_downloader, "_run", return_value=json.dumps(GOOD)):
+        assert video_downloader.available() is True
+    monkeypatch.setattr(video_downloader, "PROCESS_LIMIT", 1)
+    with patch.object(
+        video_downloader, "_bwrap_command", _fake_bwrap("hang-silent")
+    ):
+        with pytest.raises(video_downloader.Unavailable):
+            video_downloader.extract_url("https://media.test/-v")
+    assert video_downloader.known_available() is False
+
+
+def _ldd_answers(returncode, out, err):
+    def run(args, **_kwargs):
+        return subprocess.CompletedProcess(
+            args, returncode, out.encode(), err.encode()
+        )
+
+    return run
+
+
+LISTING = (
+    "\t/lib/ld-musl-x86_64.so.1 (0x7f0000000000)\n"
+    "\tlibffi.so.8 => /usr/lib/libffi.so.8 (0x7f0000001000)\n"
+)
+
+
+def test_ldd_relocation_errors_still_give_the_complete_list(monkeypatch):
+    # musl's ldd on a Python extension module: every library listed, then
+    # the interpreter's symbols missing.
+    monkeypatch.setattr(
+        video_downloader.subprocess,
+        "run",
+        _ldd_answers(
+            127,
+            LISTING,
+            "Error relocating /x.so: PyObject_SelfIter: symbol not found\n"
+            "Error relocating /x.so: _Py_NoneStruct: symbol not found\n",
+        ),
+    )
+    assert video_downloader._shared_libraries("/x.so") == [
+        "/lib/ld-musl-x86_64.so.1",
+        "/usr/lib/libffi.so.8",
+    ]
+
+
+@pytest.mark.parametrize(
+    "returncode,out,err",
+    [
+        # musl: a library the file needs is missing.
+        (
+            127,
+            LISTING,
+            "Error loading shared library libz.so.1: No such file or "
+            "directory (needed by /x.so)\n",
+        ),
+        # musl: the file could not be read.
+        (1, "", "/lib/ld-musl-x86_64.so.1: cannot load /x.so: I/O error\n"),
+        # glibc: a library the file needs is missing.
+        (0, LISTING + "\tlibz.so.1 => not found\n", ""),
+        # A failure that explains nothing.
+        (1, LISTING, ""),
+    ],
+)
+def test_an_ldd_failure_leaves_the_list_incomplete(
+    monkeypatch, returncode, out, err
+):
+    monkeypatch.setattr(
+        video_downloader.subprocess,
+        "run",
+        _ldd_answers(returncode, out, err),
+    )
+    assert video_downloader._shared_libraries("/x.so") is None
+
+
+def test_a_bundled_library_beside_the_one_needing_it_is_no_failure(
+    monkeypatch, tmpdir
+):
+    needing = tmpdir.join("libheif-1.so.1")
+    needing.write("")
+    tmpdir.join("libde265-2.so.0").write("")
+    monkeypatch.setattr(
+        video_downloader.subprocess,
+        "run",
+        _ldd_answers(
+            127,
+            LISTING,
+            "Error loading shared library libde265-2.so.0: No such file or "
+            "directory (needed by %s)\n" % needing,
+        ),
+    )
+    assert video_downloader._shared_libraries(str(needing)) == [
+        "/lib/ld-musl-x86_64.so.1",
+        "/usr/lib/libffi.so.8",
+    ]
+
+
+def test_an_incomplete_library_scan_is_not_kept(monkeypatch):
+    monkeypatch.setattr(video_downloader, "_binds", {})
+    monkeypatch.setattr(
+        video_downloader, "_shared_libraries", lambda _path: None
+    )
+    video_downloader._runtime_binds()
+    assert "kept" not in video_downloader._binds
+
+
+@pytest.mark.skipif(not shutil.which("ldd"), reason="ldd not installed")
+def test_this_runtime_gives_a_complete_library_scan(monkeypatch):
+    # Every library ldd reads here is listed in full, so the scan is kept.
+    monkeypatch.setattr(video_downloader, "_binds", {})
+    binds = video_downloader._runtime_binds()
+    assert video_downloader._binds.get("kept") == binds
 
 
 def test_yt_dlp_never_receives_a_refused_url(fresh_state):

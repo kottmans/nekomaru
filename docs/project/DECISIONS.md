@@ -549,7 +549,9 @@ busy the request fails as busy. This uses the standard library only (NFR-002).
 address is public only if `is_global` holds and it is in no refused range: IPv6 scoped
 addresses (with a zone) are refused; IPv4-mapped, NAT64 well-known (`64:ff9b::/96`) and
 6to4 (`2002::/16`) addresses are judged by the IPv4 address they carry; Teredo
-(`2001::/32`) and NAT64 local-use (`64:ff9b:1::/48`) are refused. `url_import.refused_networks`
+(`2001::/32`), NAT64 local-use (`64:ff9b:1::/48`) and the deprecated site-local range
+(`fec0::/10`, which `ipaddress` counts as global; added by T-022) are refused.
+`url_import.refused_networks`
 adds ranges a deployment routes to internal services, such as the host's own public
 address; the Phase 5 deployment checks confirm it for production.
 
