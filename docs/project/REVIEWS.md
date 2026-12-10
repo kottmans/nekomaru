@@ -2,7 +2,7 @@
 
 **Purpose:** Navigation to canonical independent review records.
 **Owner:** Reviewer
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 **Update when:** A task receives its first formal review or its canonical record moves.
 
 Review policy is in [TESTING §7](TESTING.md#review-policy). Each linked record holds its
@@ -15,4 +15,15 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-004 | Triage upstream issues and pull requests at the baseline | [T-004 review](reviews/T-004.md) |
 | T-005 | Replace upstream CI workflows and enable Actions | [T-005 review](reviews/T-005.md) |
 | T-006, T-007 | URL download characterization and import design, including the companion contract | [Combined review](reviews/T-007.md) |
+| T-008 | Guarded downloads, sandbox and attribution | [T-008 review](reviews/T-008.md) |
+| T-009 | Danbooru URL resolution | [T-009 review](reviews/T-009.md) |
+| T-011 | Negated string filters | [T-011 review](reviews/T-011.md) |
 | T-013 | Rehearse and document rotating the server secret | [T-013 review](reviews/T-013.md) |
+| T-014 | yande.re URL resolution | [T-014 review](reviews/T-014.md) |
+| T-015 | Gelbooru URL resolution | [T-015 review](reviews/T-015.md) |
+| T-016 | Zerochan URL resolution | [T-016 review](reviews/T-016.md) |
+| T-017 | Typed tag import and upload-page review | [T-017 review](reviews/T-017.md) |
+| T-018 | Offline fetch regression checks | [T-018 review](reviews/T-018.md) |
+| T-019 | yande.re visibility filtering | [T-019 review](reviews/T-019.md) |
+| T-020 | Default category changes during import | [T-020 review](reviews/T-020.md) |
+| T-021 | API route parameter decoding | [T-021 review](reviews/T-021.md) |
