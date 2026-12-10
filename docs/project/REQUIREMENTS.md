@@ -159,8 +159,6 @@ configurable sections. Source: Brief.
 
 ## 9. Open questions
 
-- Which ranks may use URL import with the Danbooru resolver. Upstream lets any user with
-  `uploads:create` download from a URL; yt-dlp is limited to `uploads:use_downloader`.
 - Whether to pursue the upstream weakness in media file naming (`SECURITY.md`, upstream
   PR #580) and when.
 - Image registry and version scheme for released images (Phase 5).

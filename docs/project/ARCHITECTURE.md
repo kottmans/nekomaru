@@ -147,6 +147,168 @@ scheme or destination checks, unvalidated redirects, no timeouts, no `--` before
 yt-dlp URL, fetched data kept unchecked where it can be read back) are listed in
 `SECURITY.md` and are the subject of NEKO-002.
 
+<a id="arch-url-import-design"></a>
+
+## 6a. URL import (approved design, not implemented)
+
+Approved in [ARC-001](DECISIONS.md#arc-001) and [SEC-001](DECISIONS.md#sec-001). Until
+T-008 to T-017 are implemented, §6 describes what the code does. The facts this design
+rests on are recorded in [T-006](TASKS.md#t-006).
+
+### Flow
+
+```text
+<field>Url ──► recognized post page? ──yes──► site API ──► original file + tags with types
+                     │ no
+                     └──► as today: yt-dlp (with uploads:use_downloader), then the URL itself
+
+every outbound request above ──► guarded fetch (SEC-001)
+```
+
+- **Guarded fetch** (`func/net.py`) is the only code that opens a connection for a
+  download. It enforces the rules in [SEC-001](DECISIONS.md#sec-001).
+- **Sources** (`func/sources/`, one module per site and a registry) turn a recognized post
+  page URL into a resolved post: site, post ID, page URL, original media URL, the file's
+  MD5 where the site gives it, and the post's tags with their types.
+- **Tag import** (`func/tag_import.py`) applies one set of rules to imported tags, whether
+  the server resolved them or a client submitted them.
+
+Resolution applies where a post's content is fetched: post creation, post content edits,
+temporary uploads and reverse search. Thumbnail and avatar URLs are fetched as given,
+through the guarded fetch. A recognized URL never goes to yt-dlp or to a fetch of the page
+itself: if its resolver fails, the request fails with that resolver's error.
+
+### Recognized URLs (REQ-020, REQ-021, REQ-029)
+
+Only these exact host names, with `http` or `https`. The post ID is 1 to 12 digits.
+Everything else in the URL is ignored, including search terms. A URL on one of these hosts
+that is not a post page is not recognized and is handled as today. The API is always
+called over `https` at the first host listed.
+
+| Site | Hosts | Post page | API request |
+|---|---|---|---|
+| Danbooru | `danbooru.donmai.us`, `safebooru.donmai.us` | `/posts/<id>` | `/posts/<id>.json` |
+| yande.re | `yande.re` | `/post/show/<id>`, optionally followed by a title | `/post.json?tags=id:<id>&api_version=2&include_tags=1` |
+| Gelbooru | `gelbooru.com` | `/index.php` with `page=post`, `s=view` and `id=<id>` | `/index.php?page=dapi&s=post&q=index&json=1&id=<id>`, then `…&s=tag&q=index&json=1&names=<tags>` for the tag types |
+| Zerochan | `www.zerochan.net`, `zerochan.net` | `/<id>` | `/<id>?json` |
+
+Verified on 2026-12-09 with read-only requests: Danbooru returns `file_url`, `md5` and
+`tag_string_general`, `_artist`, `_copyright`, `_character` and `_meta`, and HTTP 404 for a
+missing post; yande.re returns the post with `file_url` and `md5` and a `tags` object of
+name to type, and an empty list for a missing post; Zerochan returns `full`, `hash` and a
+list of tag names without types (whether `hash` is the file's MD5 is checked in T-016);
+Gelbooru answers HTTP 401 without an API key, so its response format and tag type codes
+are taken from its documentation until T-015 verifies them with an account.
+
+The media URL a site returns is fetched through the guarded fetch like a URL a user typed
+(REQ-027), with the post page as `Referer`. When the site gives an MD5, the downloaded
+file must match it. The file then enters the existing upload pipeline, so type checks and
+duplicate detection are unchanged (REQ-023).
+
+### Site access (REQ-025, REQ-028)
+
+```yaml
+url_import:
+    tags: yes            # transfer tags and tag types (REQ-032)
+    sites:
+        danbooru: {login: null, api_key: null}     # optional
+        gelbooru: {user_id: null, api_key: null}   # required by Gelbooru's API
+        zerochan: {username: null}                 # required by Zerochan's API rules
+```
+
+- Values live only in the instance's `config.yaml`. `config.yaml.dist` carries the keys
+  with empty values.
+- Requests identify the software with the configured `user_agent`, or a default naming
+  Nekomaru. Zerochan's rule is a User-Agent of the form `<project> - <username>`; without
+  a configured username Zerochan links are refused with an error that says so. Gelbooru
+  links are refused the same way without its key. Danbooru's credentials are optional and
+  sent as HTTP Basic authentication.
+- Gelbooru's documentation puts its key in the query string. A site API URL is therefore
+  never logged and never returned: logs and errors name the site and carry the URL the
+  user submitted.
+- Each site has a minimum interval between requests, kept by one limiter in the server
+  process: 1 s for yande.re, Gelbooru and Zerochan (whose limit is 60 a minute), 0.5 s for
+  Danbooru. A request that would wait more than 5 s fails as busy. HTTP 429 or 503 from a
+  site fails the import with an error that includes the site's `Retry-After` when given.
+  Nothing is retried automatically, and no anti-bot measure is worked around.
+
+### Errors (REQ-024)
+
+Each is an HTTP 400 with its own description, naming the site and post: post not found;
+post deleted; the site does not give this post's file to this account (restricted); the
+site refused the request (credentials missing or rejected); the site is rate limiting;
+the site did not answer in time; the site's answer could not be understood; the
+downloaded file does not match the site's checksum. Network
+failures of any download become a `DownloadError` with a plain description in place of
+today's unhandled 500, and a page yt-dlp cannot extract becomes a `DownloadError` in place
+of a server configuration error.
+
+### Tags (REQ-030, REQ-031)
+
+**Names.** Every imported name is trimmed, lowercased, and has each run of whitespace
+replaced by one underscore, then loses leading and trailing underscores. Danbooru,
+yande.re and Gelbooru names already have this form; Zerochan's `Blue Hair` becomes
+`blue_hair`. A name the instance's `tag_name_regex` rejects is left out and reported.
+
+**Types.** Sites' types are brought to one vocabulary, and a type selects the category of
+the same name, compared without case:
+
+| Site | Types as the site gives them | Type used |
+|---|---|---|
+| Danbooru | general, artist, copyright, character, meta | the same |
+| yande.re | general, artist, copyright, character, circle, faults | the same |
+| Gelbooru | tag, artist, copyright, character, metadata (numeric codes 0, 1, 3, 4, 5) | general, artist, copyright, character, meta |
+| Zerochan | none through its API | none |
+
+T-017 moves this table to `docs/DATA_SOURCES.md`, which becomes its home.
+
+**Rules,** for each name and type:
+
+1. If a tag has that name among its names, the post gets that tag. The instance's
+   aliases, being further names of a tag, therefore resolve differences between sites.
+2. Otherwise the tag is created, in the category named after its type when the instance
+   has one and in the default category when it has none or the type is unknown. Creating
+   needs `tags:create`, as today, which already allows choosing a category.
+3. An existing tag still in the default category moves to the category named after its
+   type only if the user holds `tags:edit:category`. Otherwise it stays and is reported.
+4. A tag in any other category is never changed.
+
+The response to a post creation or edit that carried types lists the tags created, the
+tags categorized, and the tags left in the default category.
+
+### API changes, all additive (REQ-002)
+
+- `POST /api/uploads` with a recognized `contentUrl` also returns `import`: the site,
+  post ID and page URL, and, when tag transfer is on, each tag with its normalized name,
+  its type, whether a tag by that name exists and in which category, and the category
+  rule 2 or 3 would give it.
+- `POST /api/posts` and `PUT /api/post/<id>` accept `tagTypes`, an object of tag name to
+  type for names also in `tags`. The rules above apply to those names. It is ignored when
+  tag transfer is off.
+- `GET /api/info` adds `importTags` (the setting) and `importSites` (the sites usable with
+  the current configuration) to `config`. No credential appears there.
+- The privilege of each route is unchanged. Resolvers need no new privilege: anyone who
+  may submit a URL on a route may submit a recognized one.
+
+### Upload page
+
+When a URL is added, the client sends it to `POST /api/uploads` and keeps the returned
+token, so the file is fetched once instead of twice. A failure shows its error on the row
+at once. For a resolved post the row names the site and post and lists the tags by type,
+each with a checkbox, marking those that will be created. Uploading then uses the token
+for the duplicate search and the post, sends the checked names as `tags` with their
+`tagTypes`, and keeps the submitted URL as the source. After the upload the page reports
+how many tags were created and how many were left in the default category. Safety stays
+the user's choice; a site's rating is not imported.
+
+### The setting (REQ-032)
+
+`url_import.tags` is the one setting. Off, the server returns no tags for a resolved post
+and ignores `tagTypes`, and the upload page shows none. The companion extension reads
+`importTags` from `GET /api/info`: on an instance that reports it, the extension follows
+it, sends its scraped tags with `tagTypes` and leaves categorizing to the server
+(nekomaru-importer T-008); on an instance that does not, it uses its own option.
+
 <a id="arch-homepage"></a>
 
 ## 7. Homepage (current)
@@ -186,11 +348,9 @@ Commands and gates are in [TESTING](TESTING.md).
 
 <a id="arch-proposed"></a>
 
-## 10. Proposed changes (not approved)
+## 10. Planned changes
 
-- **NEKO-002:** a source-aware URL resolver in front of the download step, starting with
-  Danbooru post URLs resolved through the official JSON API, plus destination, redirect,
-  scheme, time and size validation for every outbound fetch. The design is produced by
-  `T-007` for maintainer approval before implementation.
-- **NEKO-001:** homepage and theme changes within the existing client architecture,
-  after the maintainer approves design concepts.
+- **NEKO-002 (design approved):** URL import as designed in
+  [§6a](#arch-url-import-design), implemented by T-008, T-009, T-017 and T-014 to T-016.
+- **NEKO-001 (not approved):** homepage and theme changes within the existing client
+  architecture, after the maintainer approves design concepts.

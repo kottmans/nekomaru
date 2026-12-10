@@ -28,6 +28,8 @@ Current navigation, maintained by the Planner.
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-005](#dec-005) |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
+| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | — |
+| [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp through a filtering proxy | Accepted | — |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 
 <a id="provenance-2026-12-09"></a>
@@ -289,6 +291,154 @@ changes in under [DEC-004](#dec-004)'s sync procedure.
 - Amends DEC-004: fixes are not offered upstream.
 - Small, local diffs to upstream files still matter, because they keep upstream merges
   cheap.
+
+---
+
+<a id="arc-001"></a>
+
+## ARC-001 — URL import: per-site resolvers over official APIs, with one set of tag rules
+
+**Status:** Accepted · **Date:** 2026-12-09 · **Source:** Planner, under the maintainer's
+delegation of pending decisions (design approval for T-007)
+
+### Context
+
+Post page URLs from Danbooru, yande.re, Gelbooru and Zerochan must import the post's
+original file with its tags and tag types (REQ-020 to REQ-032). [T-006](TASKS.md#t-006)
+showed why they fail today: the server fetches the page, or hands it to yt-dlp, which
+Cloudflare refuses, and never asks the site's API. Read-only requests on 2026-12-09
+confirmed what each API gives: Danbooru and yande.re return the file and typed tags in one
+request; Gelbooru needs an account's key for every request and a second request for tag
+types; Zerochan requires a User-Agent naming a Zerochan user and returns tag names without
+types.
+
+### Decision
+
+The design in [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+1. A resolver per site recognizes exact host names and post page forms and asks the
+   site's official API. A recognized URL never falls back to yt-dlp or a page fetch.
+2. Resolution happens where post content is fetched. Resolvers need no new privilege.
+3. One rule set for tags, applied by the server whether it resolved the tags or a client
+   submitted them with `tagTypes`: names are normalized to Danbooru's form and matched
+   against every name of the instance's tags; a type selects the category of the same
+   name; tags in a non-default category are never changed.
+4. Creating a tag in its type's category needs `tags:create`. Moving an existing
+   default-category tag needs `tags:edit:category`.
+5. The upload page resolves a URL when it is added, shows the tags for review, and
+   uploads with the returned token.
+6. `url_import.tags` in the instance configuration is the one setting, published through
+   `GET /api/info` for the client and the companion extension.
+7. Site credentials and identification are instance configuration. A site that needs one
+   refuses with a clear error until it is configured.
+
+### Alternatives considered
+
+- **gallery-dl for resolution.** One tool for many sites, but REQ-020 and REQ-029 ask for
+  each site's official API, it adds a dependency whose requests the server does not
+  control, and it does not return tag types uniformly. Its evaluation stays in the future
+  scope.
+- **Resolving in the browser.** Of the four APIs only Danbooru's allows requests from
+  another origin (checked on 2026-12-09; Gelbooru could not be checked without a key),
+  and site credentials would have to reach every user's browser.
+- **Attaching tags on the server without review.** One request fewer, but REQ-031 and
+  T-017 ask that the user sees the tags before posting.
+- **Consulting Danbooru's tag and alias data for other sites' tags.** It would bring
+  Zerochan and Gelbooru names to Danbooru's canonical names and give Zerochan tags a type.
+  Deferred: it makes every other site's import depend on Danbooru's availability and rate
+  limits, and REQ-031 names the instance's own aliases as the means. It can be added
+  behind the same rules later.
+- **A per-user or database-stored setting.** The server has no per-user settings, and a
+  settings table is a larger change than REQ-032 needs. The instance configuration is
+  where every other server setting lives.
+- **A new privilege for resolvers.** A resolver makes a bounded request to a fixed public
+  host, which is less than the route already allows its users.
+- **Importing the site's rating as safety.** Left in the future scope of REQUIREMENTS §4;
+  safety stays the user's choice.
+
+### Consequences
+
+- Zerochan tags get a category only by matching a tag the instance already has. New ones
+  stay in the default category and are reported.
+- Gelbooru imports need a Gelbooru account's API key, and Zerochan imports a Zerochan
+  username, in the instance configuration; the Gelbooru response format is verified in
+  T-015.
+- A URL added to the upload page is fetched when it is added, once, instead of twice at
+  upload time.
+- The open question in REQUIREMENTS §9 about ranks for the resolver is answered: the
+  route's own privilege.
+
+---
+
+<a id="sec-001"></a>
+
+## SEC-001 — Every download goes through one guarded fetch; yt-dlp through a filtering proxy
+
+**Status:** Accepted · **Date:** 2026-12-09 · **Source:** Planner, under the maintainer's
+delegation of pending decisions (design approval for T-007)
+
+### Context
+
+Every route that takes a `…Url` parameter makes the server fetch it with no check on
+scheme, destination or redirects and no time limit (`SECURITY.md`, upstream #792).
+REQ-026 to REQ-028 require that URL import cannot reach internal resources, including
+after DNS resolution and on every redirect, for URLs users type and URLs remote services
+return. yt-dlp makes its own requests, which the server's checks cannot see.
+
+### Decision
+
+**One guarded fetch** in `func/net.py` performs every download: user-typed URLs, site API
+requests, media URLs returned by a site, and the URL yt-dlp prints. For every request and
+every redirect it:
+
+1. accepts only `http` and `https`, and refuses a URL that carries a user name or password;
+2. resolves the host name and refuses unless every address it resolves to is a public
+   one: loopback, private, link-local (which includes the cloud metadata address),
+   carrier-grade NAT, multicast, reserved and unspecified addresses are refused for IPv4
+   and IPv6, and an IPv6 address that embeds an IPv4 address is judged by that address;
+3. connects to the address it checked, keeping the host name for TLS and the `Host`
+   header, so a second DNS answer cannot redirect the connection;
+4. follows at most 5 redirects itself, applying rules 1 to 3 to each;
+5. ignores proxy settings from the environment;
+6. limits the connection time, the time between reads and the total time, and stops at
+   `max_dl_filesize` (site API answers have a smaller limit).
+
+**yt-dlp** runs only for holders of `uploads:use_downloader`, as today, and:
+
+1. receives only a URL that passed rules 1 and 2, after a `--` separator, with its
+   configuration files ignored and a time limit on the process;
+2. makes all its requests through a proxy inside the server process, listening on
+   loopback, that accepts only `CONNECT` and applies rules 2 and 3 to every destination.
+   Plain `http` requests through it are refused;
+3. has the URL it prints fetched by the guarded fetch like any other.
+
+Failures are reported without credentials (REQ-028): errors and logs carry the URL the
+user submitted and never a site API URL.
+
+### Alternatives considered
+
+- **Checking the URL and then fetching with urllib as today.** The check and the
+  connection would resolve the name separately, so a changing DNS answer defeats it, and
+  urllib follows redirects on its own.
+- **An allow-list of download hosts.** Safe, but REQ-022 keeps direct media URLs from any
+  public host working.
+- **Relying on the network** (container egress rules, an external filtering proxy). Useful
+  in addition, but a deployment detail the code cannot assume, and a new component.
+- **Validating only the URL given to yt-dlp.** yt-dlp follows redirects and embedded links
+  itself, so a public page could still send it to an internal address.
+- **Removing yt-dlp's generic extractor, or allowing only listed extractors.** Simpler
+  than a proxy, but some site extractors accept any host, and pages with embedded media
+  would stop working, against REQ-022.
+
+### Consequences
+
+- The `Referer` equal to the URL is kept for URLs users type; media URLs a site returns
+  are fetched with the post page as `Referer`.
+- A video site that serves only plain `http` no longer works through yt-dlp.
+- Fetched data can still be stored unchecked by temporary uploads and custom thumbnails,
+  but it can only come from public addresses. Custom thumbnails and avatars that outlive
+  their post or user ([T-006](TASKS.md#t-006)) are a separate matter, not changed here.
+- Webhooks are configured by the administrator and are not covered.
 
 ---
 

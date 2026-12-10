@@ -565,3 +565,65 @@ lint passed.
 **Limits carried forward:** the lint job uses the floating `python:3.11-slim` image with
 pinned tool versions; the client build still uses the floating `node:lts` image and
 installs an unpinned yt-dlp in the server image, both Phase 5 pinning work (NFR-004).
+
+---
+
+<a id="t-007"></a>
+
+## T-007 — Design the source-aware resolver and fetch protections
+
+**Status:** Complete
+**Completed:** 2026-12-09
+**Owner:** Planner
+**Phase:** 1
+**Depends on:** T-006
+**Relevant context:** REQ-020 to REQ-032; ARCHITECTURE §6, §10; upstream issue #674
+(a `Referer` equal to the URL makes some hosts answer with HTML). Each site's own API
+documentation, read on 2026-12-10: yande.re runs Moebooru's API ("mostly compatible with
+Danbooru API"; login optional); Gelbooru's API looks a post up by ID with JSON output, and
+"occasionally" requires an account's API key and user ID; Zerochan's read-only API serves
+`/<id>?json`, requires a User-Agent naming the project and a Zerochan username, and limits
+clients to 60 requests per minute.
+
+### Scope
+
+Propose where the resolver sits, how post URLs from each of the four sites are recognized
+and resolved, how per-site credentials and identification (such as Gelbooru's key and
+Zerochan's User-Agent) are configured per instance and kept out of the repository and the
+logs, how each site's rate limits are respected, how a resolved post carries its tags and
+their types (REQ-030), how names from sites other than Danbooru are brought to Danbooru's
+naming and matched against the instance's aliases, including whether Danbooru's own alias
+data should be consulted (REQ-031), who may categorize the tags an import creates, how
+the upload page presents imported tags for review, where the setting that enables or
+disables tag transfer lives and how the companion extension learns it and hands its
+scraped tags and types to the server so both paths apply one set of rules (REQ-032), how
+every
+outbound fetch validates scheme, resolved address, redirects, time and size, how yt-dlp is
+invoked safely, and how errors reach the user. Record the alternatives and, after the
+maintainer's decision, an `ARC-` or `SEC-` decision entry.
+
+### Acceptance criteria
+
+- The maintainer has approved the design before implementation starts.
+
+### Closure — 2026-12-09
+
+**Outcome:** the design is [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design),
+decided in [ARC-001](DECISIONS.md#arc-001) (resolvers, tag rules, API, upload page,
+setting) and [SEC-001](DECISIONS.md#sec-001) (guarded fetch, yt-dlp), each with the
+alternatives considered. It rests on the T-006 characterization and on read-only requests
+to each site's API on 2026-12-09. The acceptance criteria of T-008, T-009, T-017 and T-014
+to T-016 are finalized from it.
+
+**Approval:** accepted by the Planner under the maintainer's delegation of pending
+decisions, which covers this design. Documentation only; it is part of the combined review
+the maintainer chose on 2026-12-09.
+
+**Decided against, and why,** is in the two decision entries. The choices most likely to
+be revisited: Danbooru's tag and alias data is not consulted for other sites' tags, so
+Zerochan tags get a category only by matching an existing tag; a site's rating is not
+imported as safety.
+
+**Not verified:** Gelbooru's response format, which needs an account's API key (T-015);
+Zerochan's behavior for a missing entry and for the media host (T-016).
+

@@ -115,50 +115,11 @@ not pinned.
 
 ---
 
-<a id="t-007"></a>
-
-## T-007 — Design the source-aware resolver and fetch protections
-
-**Status:** Proposed
-**Owner:** Planner
-**Phase:** 1
-**Depends on:** T-006
-**Relevant context:** REQ-020 to REQ-032; ARCHITECTURE §6, §10; upstream issue #674
-(a `Referer` equal to the URL makes some hosts answer with HTML). Each site's own API
-documentation, read on 2026-12-10: yande.re runs Moebooru's API ("mostly compatible with
-Danbooru API"; login optional); Gelbooru's API looks a post up by ID with JSON output, and
-"occasionally" requires an account's API key and user ID; Zerochan's read-only API serves
-`/<id>?json`, requires a User-Agent naming the project and a Zerochan username, and limits
-clients to 60 requests per minute.
-
-### Scope
-
-Propose where the resolver sits, how post URLs from each of the four sites are recognized
-and resolved, how per-site credentials and identification (such as Gelbooru's key and
-Zerochan's User-Agent) are configured per instance and kept out of the repository and the
-logs, how each site's rate limits are respected, how a resolved post carries its tags and
-their types (REQ-030), how names from sites other than Danbooru are brought to Danbooru's
-naming and matched against the instance's aliases, including whether Danbooru's own alias
-data should be consulted (REQ-031), who may categorize the tags an import creates, how
-the upload page presents imported tags for review, where the setting that enables or
-disables tag transfer lives and how the companion extension learns it and hands its
-scraped tags and types to the server so both paths apply one set of rules (REQ-032), how
-every
-outbound fetch validates scheme, resolved address, redirects, time and size, how yt-dlp is
-invoked safely, and how errors reach the user. Record the alternatives and, after the
-maintainer's decision, an `ARC-` or `SEC-` decision entry.
-
-### Acceptance criteria
-
-- The maintainer has approved the design before implementation starts.
-
----
-
 <a id="t-008"></a>
 
 ## T-008 — Implement fetch protections for server-side downloads
 
-**Status:** Proposed
+**Status:** Ready
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-007
@@ -167,9 +128,31 @@ content back through `POST /api/uploads` (`SECURITY.md`)
 
 ### Acceptance criteria
 
-To be finalized from the approved design. At minimum, offline tests prove refusal of each
-forbidden scheme and destination class for IPv4 and IPv6, after DNS resolution and on
-redirect, and prove time and size limits.
+From [SEC-001](DECISIONS.md#sec-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- Every download made for a `…Url` parameter, and every later site API request, goes
+  through one guarded fetch in `func/net.py`. No handler opens a connection another way.
+- Offline tests prove each rule: a scheme other than `http` or `https` is refused; a URL
+  with a user name or password is refused; each forbidden address class is refused for
+  IPv4 and IPv6, including IPv6 addresses that embed an IPv4 address; a host that
+  resolves to a public and a forbidden address is refused; the connection goes to the
+  address that was checked even when a second lookup would answer differently; a
+  redirect to a forbidden destination is refused at any hop, and a sixth redirect is
+  refused; proxy settings in the environment are ignored; connection, read and total
+  time limits and the size limit hold.
+- yt-dlp receives only a checked URL after a `--` separator, ignores configuration files,
+  has a time limit, and reaches the network only through the in-process proxy, which
+  accepts only `CONNECT`, applies the destination rules and refuses plain `http`. Tests
+  prove each, and that the URL yt-dlp prints is fetched by the guarded fetch.
+- A network failure of a download is an HTTP 400 `DownloadError` with a plain description,
+  and a page yt-dlp cannot extract is a `DownloadError`. No error or log line contains a
+  credential.
+- The T-006 tests pass unchanged, except the one pinning the error type for a page yt-dlp
+  cannot extract, which this design changes.
+- In the development instance, the T-006 cases behave as before for the direct image,
+  the redirect, the yt-dlp page and the oversized file; the unresolvable host and the
+  address that never answers return a `DownloadError`, the second within the time limit.
+- `SECURITY.md` and ARCHITECTURE §6 describe the implemented protections.
 
 ---
 
@@ -185,9 +168,25 @@ redirect, and prove time and size limits.
 
 ### Acceptance criteria
 
-To be finalized from the approved design. At minimum, offline tests cover recognized and
-rejected URLs, API errors, missing or restricted files, and an end-to-end import verified
-in the development instance, with duplicate detection unchanged.
+From [ARC-001](DECISIONS.md#arc-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- `func/sources/` has the registry and the Danbooru resolver. Offline tests with synthetic
+  API responses cover: the recognized hosts and post page forms; rejected look-alikes
+  (other hosts, sub-domains, non-numeric and over-long IDs); a missing, a deleted and a
+  restricted post; a refused, rate-limited, slow and malformed API answer; a file that
+  does not match the API's MD5; and that a recognized URL never reaches yt-dlp or a page
+  fetch.
+- Resolution applies to post creation, post content edits, temporary uploads and reverse
+  search, and not to thumbnails or avatars.
+- `POST /api/uploads` returns `import` with the site, post ID and page URL for a resolved
+  URL. `GET /api/info` lists `importSites`. `config.yaml.dist` carries the `url_import`
+  keys with empty values; optional Danbooru credentials are sent as Basic authentication
+  and appear in no log, error or API response.
+- The request limiter keeps Danbooru's minimum interval and fails as busy past 5 s.
+- Each error in the design's list has its own description; tests assert them.
+- A Danbooru post URL imports end to end in the development instance through the upload
+  page's existing requests, and importing it again is refused as a duplicate, as for any
+  other upload.
 
 ---
 
@@ -204,15 +203,28 @@ nekomaru-importer T-008, and its own fix for other instances is nekomaru-importe
 
 ### Acceptance criteria
 
-To be finalized from the approved design. At minimum, for a post resolved from Danbooru:
-every tag is created or attached to the existing tag whose names include it; a new or
-default-category tag gets the category named after its source type when that category
-exists, and stays in the default category otherwise; a tag with a non-default category is
-unchanged; the upload page shows the imported tags for review before posting and reports
-tags created and tags left in the default category; offline tests cover each rule; the
-per-site type mapping is recorded in `docs/DATA_SOURCES.md`; with the setting off, an
-import transfers no tags; the API lets a client submit tags with their types under the
-same rules, additively (REQ-002).
+From [ARC-001](DECISIONS.md#arc-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- `func/tag_import.py` implements name normalization and the four rules. Offline tests
+  cover each: a name matching any name of an existing tag attaches that tag; a new tag is
+  created in its type's category, or the default one when the instance has no such
+  category or the type is unknown; an existing default-category tag moves only for a user
+  with `tags:edit:category`; a tag in another category is unchanged; a name the instance
+  rejects is left out and reported; creating still needs `tags:create`.
+- `POST /api/posts` and `PUT /api/post/<id>` accept `tagTypes` and report the tags
+  created, categorized and left in the default category. Requests without it behave as
+  before (REQ-002).
+- `POST /api/uploads` returns each tag of a resolved post with its name, type, whether it
+  exists and in which category, and the category the rules would give it.
+- `url_import.tags` turns all of this off: no tags are returned for a resolved post,
+  `tagTypes` is ignored, and `GET /api/info` reports `importTags` accordingly.
+- The upload page resolves a URL when it is added, shows a failure on its row, lists a
+  resolved post's tags by type with a checkbox each, uploads with the token, the checked
+  tags and their types, and reports the tags created and those left in the default
+  category.
+- `docs/DATA_SOURCES.md` records each site's type mapping and becomes its home.
+- In the development instance, a Danbooru post imports with its tags in the categories
+  the instance has, and with the setting off it imports without tags.
 
 ---
 
@@ -228,10 +240,15 @@ same rules, additively (REQ-002).
 
 ### Acceptance criteria
 
-To be finalized from the approved design. The import includes the post's tags and their
-types (REQ-030, REQ-031). At minimum, offline tests cover recognized and
-rejected yande.re URLs, API errors, missing or restricted files, and an end-to-end import
-verified in the development instance, with duplicate detection unchanged.
+From [ARC-001](DECISIONS.md#arc-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- The yande.re resolver joins the registry: one request returns the post and its tags with their types, including `circle` and `faults`; a missing post is an empty list.
+- Offline tests with synthetic API responses cover the recognized hosts and post page
+  form, rejected look-alikes, a missing or unavailable post, a refused, rate-limited,
+  slow and malformed API answer, and a file that does not match the site's checksum.
+- The limiter keeps yande.re's minimum interval.
+- A yande.re post imports end to end in the development instance with its tags under the
+  tag rules, and importing it again is refused as a duplicate.
 
 ---
 
@@ -248,11 +265,15 @@ the API key and user ID Gelbooru may require are instance configuration, never c
 
 ### Acceptance criteria
 
-To be finalized from the approved design. The import includes the post's tags and their
-types (REQ-030, REQ-031). At minimum, offline tests cover recognized and
-rejected Gelbooru URLs, API errors including a refused unauthenticated request, missing
-or restricted files, and an end-to-end import verified in the development instance, with
-duplicate detection unchanged.
+From [ARC-001](DECISIONS.md#arc-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- The Gelbooru resolver joins the registry: the post and tag-type requests carry the configured key, which appears in no log, error or API response; without a configured key the link is refused with an error that says so; the response format is verified against the live API with an account.
+- Offline tests with synthetic API responses cover the recognized hosts and post page
+  form, rejected look-alikes, a missing or unavailable post, a refused, rate-limited,
+  slow and malformed API answer, and a file that does not match the site's checksum.
+- The limiter keeps Gelbooru's minimum interval.
+- A Gelbooru post imports end to end in the development instance with its tags under the
+  tag rules, and importing it again is refused as a duplicate.
 
 ---
 
@@ -270,11 +291,15 @@ never committed
 
 ### Acceptance criteria
 
-To be finalized from the approved design. The import includes the post's tags and their
-types (REQ-030, REQ-031). At minimum, offline tests cover recognized and
-rejected Zerochan URLs, API errors including rate limiting, missing or restricted files,
-and an end-to-end import verified in the development instance, with duplicate detection
-unchanged.
+From [ARC-001](DECISIONS.md#arc-001) and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- The Zerochan resolver joins the registry: requests carry the User-Agent Zerochan requires, built from the configured username, which appears in no log, error or API response; without a configured username the link is refused with an error that says so; tags arrive without types and names are normalized.
+- Offline tests with synthetic API responses cover the recognized hosts and post page
+  form, rejected look-alikes, a missing or unavailable post, a refused, rate-limited,
+  slow and malformed API answer, and a file that does not match the site's checksum.
+- The limiter keeps Zerochan's minimum interval.
+- A Zerochan post imports end to end in the development instance with its tags under the
+  tag rules, and importing it again is refused as a duplicate.
 
 ---
 

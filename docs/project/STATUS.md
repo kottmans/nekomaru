@@ -43,15 +43,18 @@
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
+- [T-007](COMPLETED_TASKS.md#t-007) — URL import designed
+  ([ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design)) and decided under the
+  maintainer's delegation ([ARC-001](DECISIONS.md#arc-001),
+  [SEC-001](DECISIONS.md#sec-001)); part of the combined review.
 
 ## Next
 
-1. Phase 1 (NEKO-002) starts with T-006, characterizing the current URL download path in
-   the development instance. On 2026-12-10 the maintainer widened it from Danbooru to the
-   major boorus he imports from: yande.re, Gelbooru and Zerochan join it (REQ-029;
-   T-014 to T-016), and imports bring every tag with its type, following Danbooru's
-   naming and the instance's aliases (REQ-030, REQ-031; T-017). T-010 and T-011 are
-   carried in from the triage.
+1. [T-008](TASKS.md#t-008), the fetch protections, is ready; then T-009 (Danbooru), T-017
+   (tags with their types) and T-014 to T-016 (yande.re, Gelbooru, Zerochan). Gelbooru
+   needs an account's API key and Zerochan a username in the instance configuration
+   before their end-to-end imports can be verified. T-010 and T-011 are carried in from
+   the triage.
 
 ## Current risks
 
