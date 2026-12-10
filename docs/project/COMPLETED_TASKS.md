@@ -1265,7 +1265,7 @@ From the [combined review](reviews/T-008.md#round-1):
 
 ## T-017 — Import tags with their types
 
-**Status:** Complete; its review is part of the maintainer's combined review
+**Status:** Complete; review round 1 corrections made, awaiting the focused re-review
 **Completed:** 2026-12-10
 **Owner:** Implementer
 **Phase:** 1
@@ -1360,6 +1360,20 @@ page sends what the field holds and never copies the URL into the source. Checke
 headless Chrome: a Danbooru link saved `https://danbooru.donmai.us/posts/12732687`; a
 direct image with the field left empty saved no source; the same image with a typed source
 saved `https://artist.example/works/1`.
+
+### Review round 1 corrections — 2026-12-10
+
+From the [combined review](reviews/T-017.md#round-1):
+
+- **F001.** The names that resolve to one existing tag become one candidate before any
+  type is applied, typed by the first of them that came with a known type, as ARCHITECTURE
+  §6a states. Previously an untyped first alias settled the tag and a typed later alias
+  was dropped. Test: an untyped `kawaragi_momoka` and a `character`-typed `momoka`, names
+  of one default-category tag, move it to `character`, with `momoka` reported as merged.
+- **F002.** Moving an existing tag sets its version to one more than the version read
+  under the row lock, in the same transaction, as an ordinary tag edit bumps it. Test:
+  after an import moves a tag, a tag edit sent with the version read before the import
+  is refused with `IntegrityError` and the category stays.
 
 ---
 

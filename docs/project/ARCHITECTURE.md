@@ -340,7 +340,8 @@ Gelbooru tag whose type request failed, is sent as `null` and selects none.
    category when it selects none. Creating needs `tags:create`, as today.
 3. An existing tag moves to the category its type selects only if the user holds
    `tags:edit:category` and, checked again under a row lock in the same transaction, the
-   tag is still in the default category. Otherwise it stays and is reported.
+   tag is still in the default category; the move bumps the tag's version, as an ordinary
+   tag edit does. Otherwise it stays and is reported.
 4. A tag in any other category is never changed.
 
 Editing a post's tags still needs `posts:edit:tags`, whether or not types are sent.

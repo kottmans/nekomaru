@@ -198,6 +198,62 @@ def test_a_default_category_tag_moves_only_with_the_privilege(
         assert report["leftInDefault"] == ["some_artist"]
 
 
+def test_aliases_of_one_tag_take_the_first_known_type(
+    categories, saved_post, tag_factory, context_factory, user_factory
+):
+    tag = tag_factory(
+        names=["kawaragi_momoka", "momoka"], category=categories["general"]
+    )
+    db.session.add(tag)
+    db.session.flush()
+
+    # The first alias came without a type; the second, a later name of the
+    # same tag, with one.
+    response = edit_tags(
+        context_factory,
+        saved_post,
+        user_factory(rank=model.User.RANK_POWER),
+        ["kawaragi_momoka", "momoka"],
+        {"kawaragi_momoka": None, "momoka": "character"},
+    )
+
+    assert category_of("kawaragi_momoka") == "character"
+    report = response["tagImport"]
+    assert report["categorized"] == ["kawaragi_momoka"]
+    assert report["merged"] == ["momoka"]
+    assert report["leftInDefault"] == []
+
+
+def test_moving_a_tag_bumps_its_version(
+    categories, saved_post, tag_factory, context_factory, user_factory
+):
+    tag = tag_factory(names=["some_artist"], category=categories["general"])
+    db.session.add(tag)
+    db.session.flush()
+    read_before = tag.version
+
+    edit_tags(
+        context_factory,
+        saved_post,
+        user_factory(rank=model.User.RANK_POWER),
+        ["some_artist"],
+        {"some_artist": "artist"},
+    )
+
+    assert tag.version == read_before + 1
+    # An edit based on the version read before the import is refused.
+    with patch("szurubooru.func.snapshots._post_to_webhooks"):
+        with pytest.raises(errors.IntegrityError):
+            api.tag_api.update_tag(
+                context_factory(
+                    params={"version": read_before, "category": "general"},
+                    user=user_factory(rank=model.User.RANK_ADMINISTRATOR),
+                ),
+                {"tag_name": "some_artist"},
+            )
+    assert category_of("some_artist") == "artist"
+
+
 def test_a_tag_in_another_category_is_never_changed(
     categories, saved_post, tag_factory, context_factory, user_factory
 ):

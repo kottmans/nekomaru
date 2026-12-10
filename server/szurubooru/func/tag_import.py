@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from sqlalchemy.orm.attributes import set_committed_value
+
 from szurubooru import config, db, model
 from szurubooru.func import auth, snapshots, tag_categories, tags
 
@@ -146,16 +148,25 @@ def apply(
     }
     if not import_plan.typed:
         return report
-    default = _locked_default_category()
-    may_move = auth.has_privilege(user, "tags:edit:category")
-    handled = set()
+    # Names that are aliases of one tag become one candidate, typed by the
+    # first of them that came with a known type (T-017).
+    candidates: List[Tuple[model.Tag, Optional[str]]] = []
+    positions: Dict[int, int] = {}
     for name, tag_type in import_plan.typed.items():
         tag = _tag_with_name(post_tags, name)
-        if tag is None or id(tag) in handled:
-            if tag is not None:
-                report["merged"].append(name)
+        if tag is None:
             continue
-        handled.add(id(tag))
+        if id(tag) in positions:
+            report["merged"].append(name)
+            position = positions[id(tag)]
+            if candidates[position][1] is None and tag_type:
+                candidates[position] = (tag, tag_type)
+            continue
+        positions[id(tag)] = len(candidates)
+        candidates.append((tag, tag_type))
+    default = _locked_default_category()
+    may_move = auth.has_privilege(user, "tags:edit:category")
+    for tag, tag_type in candidates:
         target = category_for(tag_type)
         primary = tag.names[0].name
         if tag in new_tags:
@@ -169,15 +180,23 @@ def apply(
         # recategorization is seen; the default category is locked above.
         # FOR NO KEY UPDATE, like the category lock, leaves foreign-key checks
         # on the tag unblocked.
-        locked_category_id = (
-            db.session.query(model.Tag.category_id)
+        locked = (
+            db.session.query(model.Tag.category_id, model.Tag.version)
             .filter(model.Tag.tag_id == tag.tag_id)
             .with_for_update(key_share=True)
-            .scalar()
+            .one_or_none()
         )
-        in_default = locked_category_id == default.tag_category_id
+        in_default = (
+            locked is not None
+            and locked.category_id == default.tag_category_id
+        )
         if in_default and target and target != default.name and may_move:
+            # The version as locked, which the update checks, then one more,
+            # as an ordinary tag edit bumps it: an edit based on the version
+            # read before the import then fails instead of overwriting it.
+            set_committed_value(tag, "version", locked.version)
             tags.update_tag_category_name(tag, target)
+            tag.version = locked.version + 1
             snapshots.modify(tag, user)
             report["categorized"].append(primary)
         elif in_default:
