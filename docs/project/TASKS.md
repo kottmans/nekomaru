@@ -331,6 +331,11 @@ round 2 passes on both.
 - The full server suite offline in a fresh testing image: 1643 passed, 10 skipped
   (network tests), 1 xfailed. The real scan is still complete and kept.
 - black, isort and flake8 are clean on the changed files.
+
+**Development instance,** rebuilt at `90151b71`: `/api/info` reports `videoDownloader`
+true and the smoke test passes 15 of 15. Inside the server container, `extract_url` from
+a fresh process returned the archive.org sample's MP4 in 6.0 s, probe included. The scan
+was complete and kept with 44 binds.
 - black, isort and flake8 are clean on the changed files.
 
 <a id="t-010"></a>
