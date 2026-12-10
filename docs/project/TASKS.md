@@ -190,6 +190,11 @@ scan not kept, the real scan and the second tag order.
 skipped (network tests), 1 xfailed. The real-sandbox tests ran there. black, isort and
 flake8 are clean on the changed files.
 
+**Development instance,** rebuilt at `62372910`: `/api/info` reports `videoDownloader`
+true and the smoke test passes 15 of 15. Inside the server container the probe passed in
+0.2 s, the library scan was complete and kept (44 binds), and yt-dlp found an archive.org
+sample video's MP4 through the sandbox in 1.9 s.
+
 <a id="t-010"></a>
 
 ## T-010 — Prevent duplicate posts from concurrent uploads
