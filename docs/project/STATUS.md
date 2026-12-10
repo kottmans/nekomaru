@@ -3,10 +3,10 @@
 **Current phase:** Phase 1 — URL import repair (NEKO-002)
 **Overall state:** Phase 1 implemented and verified in the development instance except the
 Zerochan end-to-end import; Gelbooru import is on hold. Every task the combined review
-approved is pushed, up to `d34e4f52` (2026-12-10, CI passing). T-022, which closes the
-three High findings it left open, is approved and local.
+approved is pushed, and so is T-022, which closes the three High findings it left open
+(`ed3b60a6`, 2026-12-10).
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `9be48805`, local; `origin/main` at `d34e4f52`)
+**Last verified against repository:** 2026-12-10 (`main` and `origin/main` at `ed3b60a6`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -78,16 +78,15 @@ None.
   review left open are closed. A sandbox start that runs out of time disables yt-dlp. A
   library scan is kept only when every library path opens alike in the sandbox.
   `fec0::/10` is refused, and aliases take the first known type. Approved in round 4, the
-  final pass, with one accepted Medium limit; not pushed.
+  final pass, with one accepted Medium limit; pushed.
 
 ## Next
 
-1. A push of [T-022](COMPLETED_TASKS.md#t-022), after the maintainer's approval.
-2. T-016's end-to-end import needs a Zerochan username in the development instance's
+1. T-016's end-to-end import needs a Zerochan username in the development instance's
    configuration.
-3. T-015 is on hold by the maintainer's decision (2026-12-10): server-side Gelbooru import
+2. T-015 is on hold by the maintainer's decision (2026-12-10): server-side Gelbooru import
    is deferred.
-4. T-010 is carried in from the triage and starts with a read-only duplicate count on
+3. T-010 is carried in from the triage and starts with a read-only duplicate count on
    production.
 
 ## Current risks

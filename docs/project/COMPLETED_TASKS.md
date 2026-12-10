@@ -1702,4 +1702,4 @@ were read inside the real sandbox, and each matched its contents on the host.
 - **Extent:** no shared library in the testing image or the release server image has
   such a name (checked 2026-12-10).
 
-Pushed only with the maintainer's approval.
+Pushed with the maintainer's approval on 2026-12-10 (`ed3b60a6`).
