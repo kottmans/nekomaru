@@ -17,8 +17,12 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-015 — Implement the Gelbooru resolver
 
-**Status:** Implemented; the end-to-end import awaits a Gelbooru account's API key and user
-ID from the maintainer; review deferred to the combined review
+**Status:** Implemented; on hold by the maintainer's decision (2026-12-10). Server-side
+Gelbooru import is deferred. Its end-to-end import would need a Gelbooru account's API key
+and user ID. Gelbooru's terms of service, read on 2026-12-10, forbid using "any automated
+process to retrieve or index any portion of the site", except public search engines. That
+needs a decision before a key is configured. Until one is configured, Gelbooru links are
+refused with an error that says so.
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-017

@@ -2,11 +2,11 @@
 
 **Current phase:** Phase 1 — URL import repair (NEKO-002)
 **Overall state:** Phase 1 implemented and verified in the development instance except the
-Gelbooru and Zerochan end-to-end imports; the combined review approved every reviewed task
-(round 2, the last correction round), with three High findings open that do not block;
-nothing pushed since the baseline
+Zerochan end-to-end import; Gelbooru import is on hold. Every task the combined review
+approved is pushed, up to `d34e4f52` (2026-12-10, CI passing). T-022, which closes the
+three High findings it left open, is in review and local.
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `90151b71`, local)
+**Last verified against repository:** 2026-12-10 (`main` at `9be48805`, local; `origin/main` at `d34e4f52`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -53,19 +53,19 @@ nothing pushed since the baseline
   (server suite 1257 passed). Phase 0 is complete.
 - [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016) — Gelbooru and Zerochan resolvers
   implemented and tested offline; their end-to-end imports wait for a Gelbooru API key and
-  user ID and a Zerochan username. Not pushed.
+  user ID and a Zerochan username. Pushed.
 - [T-014](COMPLETED_TASKS.md#t-014) — yande.re post URLs import end to end with their typed
-  tags, through Moebooru's visibility filter (T-019); not pushed.
+  tags, through Moebooru's visibility filter (T-019); pushed.
 - [T-017](COMPLETED_TASKS.md#t-017) — tags with their types, and the upload page's tag
   review and source field, checked end to end in the development instance and headless
-  Chrome; not pushed.
+  Chrome; pushed.
 - [T-009](COMPLETED_TASKS.md#t-009) — Danbooru post URLs import their original file end to
-  end in the development instance, with duplicates detected; not pushed.
+  end in the development instance, with duplicates detected; pushed.
 - [T-008](COMPLETED_TASKS.md#t-008) — every server-side download guarded, yt-dlp sandboxed,
   and no fetch URL saved as a source, with per-upload staging tokens; verified in the
-  development instance; not pushed.
+  development instance; pushed.
 - [T-011](COMPLETED_TASKS.md#t-011) — negated string filters include posts without a value,
-  so `-source:*` works; not pushed.
+  so `-source:*` works; pushed.
 - [T-006](COMPLETED_TASKS.md#t-006) — the URL download path characterized in the
   development instance, with 14 offline tests; approved in the combined review.
 - [T-007](COMPLETED_TASKS.md#t-007) — URL import designed
@@ -77,24 +77,21 @@ nothing pushed since the baseline
   resolved both in design; the design stands approved with no open finding.
 - [T-021](COMPLETED_TASKS.md#t-021) — API route parameters decoded once, so names holding
   a percent escape or an encoded slash work from both clients (raised by importer T-009);
-  not pushed.
+  pushed.
 - [T-018](COMPLETED_TASKS.md#t-018), [T-019](COMPLETED_TASKS.md#t-019) and
   [T-020](COMPLETED_TASKS.md#t-020) — the design review's accepted limits followed up:
   offline fetch checks against redacted errors, yande.re's visibility filter, and tag
-  import serialized with default-category changes; not pushed.
+  import serialized with default-category changes; pushed.
 
 ## Next
 
-1. A push of `main` up to the last approved commit, after the maintainer's approval. The
-   combined review ([index](REVIEWS.md)) approved T-009, T-011, T-014 and T-019 in round 1
-   and T-008, T-017, T-018, T-020 and T-021 in round 2, the last correction round, after
-   which only Critical findings block.
-2. The re-review of [T-022](TASKS.md#t-022)'s round 3 correction. T-022 closes the three
-   High findings round 2 left open, none of them blocking. It is not part of the push in
-   item 1.
-3. T-015 and T-016 are blocked on a maintainer decision: their end-to-end imports need a
-   Gelbooru API key and user ID and a Zerochan username in the development instance's
-   configuration, or revised acceptance criteria.
+1. The re-review of [T-022](TASKS.md#t-022)'s round 3 correction, the final pass. T-022
+   closes the three High findings round 2 of the combined review left open, none of them
+   blocking.
+2. T-016's end-to-end import needs a Zerochan username in the development instance's
+   configuration.
+3. T-015 is on hold by the maintainer's decision (2026-12-10): server-side Gelbooru import
+   is deferred.
 4. T-010 is carried in from the triage and starts with a read-only duplicate count on
    production.
 
