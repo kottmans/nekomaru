@@ -237,6 +237,65 @@ true and the smoke test passes 15 of 15. Inside the server container the library
 was complete and kept (44 binds, 0.2 s), the probe passed, and `extract_url` returned the
 same archive.org sample's MP4 in 13.2 s, including its probe from a fresh process.
 
+### Review round 2 correction — 2026-12-10
+
+[T-022-F001](reviews/T-022.md#round-2) stayed open for two path cases that still let an
+incomplete bind list be kept:
+- a covered sibling whose final target was inside a directory bound whole, reached
+  through a link outside it;
+- a needing library that musl named by its run-path spelling. Read lexically, a link
+  followed by `..` pointed at a different directory.
+
+The listed libraries had the same weakness: `_shared_libraries` normalized every path
+ldd gave. In the testing image, 6 of the 51 distinct paths ldd lists are spelled with
+`..`, from `$ORIGIN/../…` run paths and `/usr/lib/../lib`.
+
+- **Covered files** are the scanned files with no symbolic link anywhere in their path:
+  not a link, and their real path equal to their path.
+- **The sibling exception** applies only when ldd names the needing library by a
+  normalized path, without `.`, `..` or doubled separators. The sibling beside it
+  must be covered. Nothing is normalized before the comparison.
+- **Every library path ldd lists** is kept as spelled. `_runtime_binds` builds the
+  bind list, then checks each spelling with `_opens_alike`, which follows it part by
+  part:
+  - Each directory it passes through, including one it leaves by `..`, must be a real
+    directory here, not a link. It must also be present in the sandbox: a directory
+    bound whole, inside one, or a parent of a bind destination.
+  - A file inside a directory bound whole must be a regular file.
+  - Any other file must be bound on its own. Only such a file may be a link here,
+    because bubblewrap resolves the link when it binds it.
+  - A file under a later mount (`/etc/ssl/certs`, `/dev`, `/tmp`, the sandbox's own
+    directory) does not count.
+  - Any spelling that fails leaves the scan unkept.
+
+In the testing image every directory in a listed path is a real directory, and all 10
+missing-library errors name the needing library by a normalized path.
+
+**Tests** (`tests/func/test_video_downloader.py`). The round 1 tests through
+`_runtime_binds` are replaced by a synthetic runtime whose ldd listing uses the loader's
+spellings (`…/pkg/../pkg.libs/…` and `…/lib/../lib/…`):
+- the wheel layout keeps the scan and binds the outside library;
+- seven layouts leave it unkept:
+  - a sibling linked outside;
+  - a sibling linked through a link outside (round 2's first case);
+  - a needing library spelled through a link and `..` (round 2's second case);
+  - a listed library spelled through a link and `..`;
+  - a listed library spelled through a directory the sandbox lacks;
+  - a library under a later mount;
+  - a library bound on its own with an unbound sibling;
+- the sibling check alone rejects a needing library spelled with `..`.
+
+**Mutation check:** against `7a446633`, with the test copy tolerating that the old
+module has no `_MOUNTED_AFTER`, 6 of the 9 new tests fail. The 3 that pass on both are
+guards: the wheel layout, the sibling linked outside and the unbound sibling, which
+round 1 already fixed.
+
+**Checks:**
+- The full server suite offline in a fresh testing image: 1639 passed, 10 skipped
+  (network tests), 1 xfailed. The real scan, which includes musl's `..` spellings, is
+  still complete and kept.
+- black, isort and flake8 are clean on the changed files.
+
 <a id="t-010"></a>
 
 ## T-010 — Prevent duplicate posts from concurrent uploads

@@ -566,6 +566,24 @@ def test_an_uncovered_library_beside_the_one_needing_it_is_a_failure(
     assert video_downloader._shared_libraries(needing) is None
 
 
+def test_a_sibling_of_a_library_spelled_with_dot_dot_is_a_failure(
+    monkeypatch, tmpdir
+):
+    # Read lexically, sub/.. names the covered sibling's directory; the
+    # loader may have resolved it elsewhere.
+    _needing, sibling = _missing_sibling(monkeypatch, tmpdir)
+    spelled = os.path.join(str(tmpdir), "sub", "..", "libheif-1.so.1")
+    monkeypatch.setattr(
+        video_downloader.subprocess,
+        "run",
+        _ldd_answers(127, LISTING, _missing("libde265-2.so.0", spelled)),
+    )
+    assert (
+        video_downloader._shared_libraries(spelled, frozenset([sibling]))
+        is None
+    )
+
+
 def test_an_incomplete_library_scan_is_not_kept(monkeypatch):
     monkeypatch.setattr(video_downloader, "_binds", {})
     monkeypatch.setattr(
@@ -575,29 +593,28 @@ def test_an_incomplete_library_scan_is_not_kept(monkeypatch):
     assert "kept" not in video_downloader._binds
 
 
-def _fake_runtime(monkeypatch, tmpdir, link_outside):
-    """A runtime with its packages in site/ and one library outside it.
+def _fake_runtime(monkeypatch, tmpdir):
+    """A runtime with its packages in site/ and a system library outside it.
 
-    ldd lists every file completely, except that libheif in the bundled
-    directory cannot find libde265 beside it.
+    Returns site/ and outside/. Nothing here is under a later mount but
+    mounted/.
     """
     tmpdir = tmpdir.realpath()
     site = tmpdir.mkdir("site")
-    outside = tmpdir.mkdir("outside")
-    site.join("_module.so").write("")
+    site.mkdir("pkg").join("_module.so").write("")
     bundled = site.mkdir("pkg.libs")
-    needing = bundled.join("libheif-1.so.1")
-    needing.write("")
-    if link_outside:
-        outside.join("libde265-2.so.0").write("")
-        bundled.join("libde265-2.so.0").mksymlinkto(
-            outside.join("libde265-2.so.0")
-        )
-    else:
-        bundled.join("libde265-2.so.0").write("")
+    bundled.join("libheif-1.so.1").write("")
+    bundled.join("libde265-2.so.0").write("")
+    outside = tmpdir.mkdir("outside")
+    outside.mkdir("lib").join("libffi.so.8").write("")
+    outside.mkdir("sub")
     interpreter = tmpdir.mkdir("bin").join("python3")
     interpreter.write("")
     monkeypatch.setattr(video_downloader, "PYTHON", str(interpreter))
+    monkeypatch.setattr(
+        video_downloader, "_MOUNTED_AFTER", (str(tmpdir.join("mounted")),)
+    )
+    monkeypatch.setattr(video_downloader, "_binds", {})
     monkeypatch.setattr(
         video_downloader.sysconfig,
         "get_paths",
@@ -606,19 +623,7 @@ def _fake_runtime(monkeypatch, tmpdir, link_outside):
             for key in ("stdlib", "platstdlib", "purelib", "platlib")
         },
     )
-    return str(site), str(outside), str(needing)
-
-
-def _ldd_by_path(errors):
-    def run(args, **_kwargs):
-        return subprocess.CompletedProcess(
-            args,
-            127 if args[1] in errors else 0,
-            LISTING.encode(),
-            errors.get(args[1], "").encode(),
-        )
-
-    return run
+    return str(site), str(outside)
 
 
 def _missing(name, needing):
@@ -628,57 +633,127 @@ def _missing(name, needing):
     )
 
 
-def test_a_library_bundled_in_a_directory_bound_whole_keeps_the_scan(
-    monkeypatch, tmpdir
-):
-    _site, _outside, needing = _fake_runtime(monkeypatch, tmpdir, False)
-    monkeypatch.setattr(video_downloader, "_binds", {})
-    monkeypatch.setattr(
-        video_downloader.subprocess,
-        "run",
-        _ldd_by_path({needing: _missing("libde265-2.so.0", needing)}),
+def _scan(monkeypatch, site, outside, extra=(), errors=None):
+    """Whether the scan is kept, and its binds.
+
+    ldd gives every file the same listing, spelled the way the loader
+    spells run paths, plus extra. libheif, scanned on its own, cannot find
+    libde265 beside it, as in the shipped wheel layout; errors adds to that.
+    """
+    spellings = [
+        os.path.join(outside, "lib", "..", "lib", "libffi.so.8"),
+        os.path.join(site, "pkg", "..", "pkg.libs", "libheif-1.so.1"),
+    ] + list(extra)
+    listing = "".join(
+        "\tlib%d.so => %s (0x7f00000%02d000)\n" % (index, spelled, index)
+        for index, spelled in enumerate(spellings)
     )
+    needing = os.path.join(site, "pkg.libs", "libheif-1.so.1")
+    answers = {needing: _missing("libde265-2.so.0", needing)}
+    answers.update(errors or {})
+
+    def run(args, **_kwargs):
+        error = answers.get(args[1], "")
+        return subprocess.CompletedProcess(
+            args, 127 if error else 0, listing.encode(), error.encode()
+        )
+
+    monkeypatch.setattr(video_downloader.subprocess, "run", run)
     binds = video_downloader._runtime_binds()
-    assert video_downloader._binds.get("kept") == binds
+    return video_downloader._binds.get("kept") == binds, binds
 
 
-def test_a_bundled_library_linked_outside_its_directory_is_incomplete(
+def test_the_loader_spellings_of_a_wheel_layout_keep_the_scan(
     monkeypatch, tmpdir
 ):
-    _site, _outside, needing = _fake_runtime(monkeypatch, tmpdir, True)
-    monkeypatch.setattr(video_downloader, "_binds", {})
-    monkeypatch.setattr(
-        video_downloader.subprocess,
-        "run",
-        _ldd_by_path({needing: _missing("libde265-2.so.0", needing)}),
-    )
-    video_downloader._runtime_binds()
-    assert "kept" not in video_downloader._binds
+    site, outside = _fake_runtime(monkeypatch, tmpdir)
+    kept, binds = _scan(monkeypatch, site, outside)
+    assert kept
+    library = os.path.join(outside, "lib", "libffi.so.8")
+    assert (library, library) in binds
 
 
-def test_a_library_outside_the_directories_bound_whole_is_incomplete(
-    monkeypatch, tmpdir
-):
+def _touch(*parts):
+    open(os.path.join(*parts), "w").close()
+    return os.path.join(*parts)
+
+
+def _sibling_linked_outside(site, outside):
+    sibling = os.path.join(site, "pkg.libs", "libde265-2.so.0")
+    os.remove(sibling)
+    os.symlink(_touch(outside, "libde265-2.so.0"), sibling)
+    return (), {}
+
+
+def _sibling_linked_through_a_link_outside(site, outside):
+    # The final file is in site/, but the way to it passes through a link
+    # in outside/, which the sandbox lacks.
+    sibling = os.path.join(site, "pkg.libs", "libde265-2.so.0")
+    os.remove(sibling)
+    os.mkdir(os.path.join(site, "store"))
+    os.symlink(_touch(site, "store", "libde265-2.so.0"), outside + "/hop")
+    os.symlink(outside + "/hop", sibling)
+    return (), {}
+
+
+def _needing_library_spelled_through_a_link(site, outside):
+    # site/x/.. is outside/ here; read lexically it is site/, whose
+    # pkg.libs holds a libde265.
+    os.symlink(os.path.join(outside, "sub"), os.path.join(site, "x"))
+    os.mkdir(os.path.join(outside, "pkg.libs"))
+    _touch(outside, "pkg.libs", "libheif-1.so.1")
+    needing = os.path.join(site, "x", "..", "pkg.libs", "libheif-1.so.1")
+    module = os.path.join(site, "pkg", "_module.so")
+    return (), {module: _missing("libde265-2.so.0", needing)}
+
+
+def _library_spelled_through_a_link(site, outside):
+    # site/x/../lib/libz.so.1 opens outside/lib/libz.so.1 here; in the
+    # sandbox site/x leads nowhere.
+    os.symlink(os.path.join(outside, "sub"), os.path.join(site, "x"))
+    _touch(outside, "lib", "libz.so.1")
+    return (os.path.join(site, "x", "..", "lib", "libz.so.1"),), {}
+
+
+def _library_spelled_through_an_absent_directory(site, outside):
+    # outside/sub is a real directory here, but no bind needs it.
+    return (os.path.join(outside, "sub", "..", "lib", "libffi.so.8"),), {}
+
+
+def _library_under_a_later_mount(site, outside):
+    mounted = os.path.join(os.path.dirname(site), "mounted")
+    os.mkdir(mounted)
+    return (_touch(mounted, "libm.so.6"),), {}
+
+
+def _library_needing_an_unbound_sibling(site, outside):
     # A library bound on its own whose sibling exists but is bound by
-    # nothing: ldd cannot load the sibling, so the list lacks it.
-    site, outside, _needing = _fake_runtime(monkeypatch, tmpdir, False)
-    open(os.path.join(outside, "libneed.so.1"), "w").close()
-    open(os.path.join(outside, "libsibling.so.1"), "w").close()
-    module = os.path.join(site, "_module.so")
-    monkeypatch.setattr(video_downloader, "_binds", {})
-    monkeypatch.setattr(
-        video_downloader.subprocess,
-        "run",
-        _ldd_by_path(
-            {
-                module: _missing(
-                    "libsibling.so.1", os.path.join(outside, "libneed.so.1")
-                )
-            }
-        ),
-    )
-    video_downloader._runtime_binds()
-    assert "kept" not in video_downloader._binds
+    # nothing.
+    _touch(outside, "lib", "libsibling.so.1")
+    needing = os.path.join(outside, "lib", "libffi.so.8")
+    module = os.path.join(site, "pkg", "_module.so")
+    return (), {module: _missing("libsibling.so.1", needing)}
+
+
+@pytest.mark.parametrize(
+    "arrange",
+    [
+        _sibling_linked_outside,
+        _sibling_linked_through_a_link_outside,
+        _needing_library_spelled_through_a_link,
+        _library_spelled_through_a_link,
+        _library_spelled_through_an_absent_directory,
+        _library_under_a_later_mount,
+        _library_needing_an_unbound_sibling,
+    ],
+)
+def test_a_path_the_sandbox_cannot_resolve_leaves_the_scan_unkept(
+    monkeypatch, tmpdir, arrange
+):
+    site, outside = _fake_runtime(monkeypatch, tmpdir)
+    extra, errors = arrange(site, outside)
+    kept, _binds = _scan(monkeypatch, site, outside, extra, errors)
+    assert not kept
 
 
 @pytest.mark.skipif(not shutil.which("ldd"), reason="ldd not installed")

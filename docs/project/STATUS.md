@@ -25,7 +25,9 @@ nothing pushed since the baseline
   only a complete library scan is kept, `fec0::/10` is refused, and aliases take the
   first known type in submission order. Review round 1 left one finding,
   [T-022-F001](reviews/T-022.md#round-1): the library scan could be kept with a sibling
-  library the sandbox lacks. Corrected; awaiting re-review, not pushed.
+  library the sandbox lacks. Round 2 found two path cases still open. Corrected:
+  every library path ldd gives must open the same file in the sandbox. Awaiting
+  re-review, not pushed.
 
 ## Completed
 
@@ -86,7 +88,7 @@ nothing pushed since the baseline
    combined review ([index](REVIEWS.md)) approved T-009, T-011, T-014 and T-019 in round 1
    and T-008, T-017, T-018, T-020 and T-021 in round 2, the last correction round, after
    which only Critical findings block.
-2. The re-review of [T-022](TASKS.md#t-022)'s round 1 correction. T-022 closes the three
+2. The re-review of [T-022](TASKS.md#t-022)'s round 2 correction. T-022 closes the three
    High findings round 2 left open, none of them blocking. It is not part of the push in
    item 1.
 3. T-015 and T-016 are blocked on a maintainer decision: their end-to-end imports need a

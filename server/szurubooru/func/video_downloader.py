@@ -24,7 +24,16 @@ import sysconfig
 import tempfile
 import threading
 import time
-from typing import Callable, Container, Dict, List, Optional, Tuple
+from typing import (
+    Callable,
+    Container,
+    Dict,
+    Iterable,
+    List,
+    Optional,
+    Set,
+    Tuple,
+)
 
 from szurubooru import config
 from szurubooru.func import fetch
@@ -269,12 +278,14 @@ def _accepted_ldd_error(line: str, covered: Container[str]) -> bool:
     # library is itself covered: bound with a directory bound whole, and
     # scanned, so its own libraries are listed.
     missing = _LDD_MISSING.match(line)
+    if missing is None:
+        return False
+    # The path as the loader spelled it. Normalizing it could cross a
+    # symbolic link followed by "..", which the loader resolved elsewhere.
+    needing = missing.group(2)
     return (
-        missing is not None
-        and os.path.normpath(
-            os.path.join(os.path.dirname(missing.group(2)), missing.group(1))
-        )
-        in covered
+        needing == os.path.normpath(needing)
+        and os.path.join(os.path.dirname(needing), missing.group(1)) in covered
     )
 
 
@@ -287,11 +298,13 @@ def _shared_libraries(
     musl's ldd also relocates the file on its own. A Python extension module
     then lacks the interpreter's symbols, so ldd exits nonzero, but only
     after listing every library it loaded. Scanned on its own, a library a
-    wheel bundles cannot find the bundled libraries beside it either; that
-    error is accepted only for a library in covered, the files scanned from
-    the directories bound whole. Those two errors are the only failures
-    accepted. Any other, and a library listed as not found, may leave the
-    list incomplete.
+    wheel bundles cannot find the bundled libraries beside it either. That
+    error is accepted only when ldd names the needing library by a
+    normalized path and the missing one beside it is in covered: the files
+    scanned from the directories bound whole with no symbolic link in their
+    path. Those two errors are the only failures accepted. Any other, and a
+    library listed as not found, may leave the list incomplete. The paths
+    are as ldd spelled them.
     """
     try:
         listed = subprocess.run(
@@ -315,16 +328,58 @@ def _shared_libraries(
         return None
     if "not found" in out:
         return None
-    return [os.path.normpath(match) for match in _LDD_PATH.findall(out)]
+    return _LDD_PATH.findall(out)
 
 
 _binds: Dict[str, Tuple[Tuple[str, str], ...]] = {}
 
 
-def _within(path: str, directories: List[str]) -> bool:
+def _within(path: str, directories: Iterable[str]) -> bool:
     return any(
         path.startswith(directory + os.sep) for directory in directories
     )
+
+
+# Mounted over the runtime's binds in the sandbox (_bwrap_command).
+_MOUNTED_AFTER = ("/etc/ssl/certs", "/dev", "/tmp", SANDBOX_DIR)
+
+
+def _opens_alike(
+    spelled: str,
+    directories: List[str],
+    files: Container[str],
+    present: Container[str],
+) -> bool:
+    """Whether the loader, given spelled, opens the same file here and in the
+    sandbox.
+
+    The sandbox has a symbolic link only where a directory bound whole holds
+    one, so spelled may pass through none. Only its last part may be a link
+    here, and only to a file bound on its own, which bubblewrap resolves as
+    it binds it. Every directory spelled passes through, one it leaves by
+    ".." included, must be a real directory here and present in the
+    sandbox: a directory bound whole or inside one, or a parent bubblewrap
+    makes for a bind. A file a later mount covers is not present.
+    """
+    parts = [part for part in spelled.split("/") if part not in ("", ".")]
+    if not spelled.startswith("/") or not parts or parts[-1] == "..":
+        return False
+    current = "/"
+    for part in parts[:-1]:
+        if part == "..":
+            current = os.path.dirname(current)
+            continue
+        current = os.path.join(current, part)
+        if os.path.islink(current) or not os.path.isdir(current):
+            return False
+        if current not in present and not _within(current, directories):
+            return False
+    target = os.path.join(current, parts[-1])
+    if target in _MOUNTED_AFTER or _within(target, _MOUNTED_AFTER):
+        return False
+    if _within(target, directories):
+        return os.path.isfile(target) and not os.path.islink(target)
+    return target in files
 
 
 def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
@@ -334,7 +389,8 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
     installed packages, and the shared libraries the interpreter and its
     extension modules load, as ldd lists them. A library ldd cannot list is
     left out, so a runtime that needs it fails the probe: closed. The result
-    is kept once every ldd call succeeded.
+    is kept once every ldd call succeeded and every path ldd gave opens the
+    same file in the sandbox.
     """
     if "kept" in _binds:
         return _binds["kept"]
@@ -356,21 +412,25 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
                 for name in sorted(files)
                 if name.endswith(".so") or ".so." in name
             )
-    # Present in the sandbox at the same path, symbolic links included, and
-    # scanned below.
+    # Present in the sandbox at the same path and scanned below: no symbolic
+    # link anywhere in the path, so it resolves inside the sandbox exactly
+    # as it does here.
     covered = frozenset(
-        os.path.normpath(module)
+        module
         for module in modules
-        if _within(os.path.realpath(module), directories)
+        if not os.path.islink(module) and os.path.realpath(module) == module
     )
     libraries: List[str] = []
+    spellings: Set[str] = set()
     complete = True
     for binary in [interpreter] + modules:
         listed = _shared_libraries(binary, covered)
         if listed is None:
             complete = False
             continue
-        for library in listed:
+        spellings.update(listed)
+        for spelled in listed:
+            library = os.path.normpath(spelled)
             inside = _within(library, directories)
             if not inside and library not in libraries:
                 if os.path.exists(library):
@@ -378,6 +438,18 @@ def _runtime_binds() -> Tuple[Tuple[str, str], ...]:
     binds = [(interpreter, PYTHON)]
     binds += [(directory, directory) for directory in directories]
     binds += [(library, library) for library in sorted(libraries)]
+    if complete:
+        present = set(directories)
+        for _source, destination in binds:
+            parent = os.path.dirname(destination)
+            while parent not in present:
+                present.add(parent)
+                parent = os.path.dirname(parent)
+        files = frozenset(libraries)
+        complete = all(
+            _opens_alike(spelled, directories, files, present)
+            for spelled in sorted(spellings)
+        )
     if complete:
         _binds["kept"] = tuple(binds)
     return tuple(binds)
