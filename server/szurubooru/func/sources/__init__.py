@@ -11,7 +11,14 @@ import urllib.parse
 from typing import List, Optional
 
 from szurubooru.func import fetch
-from szurubooru.func.sources import base, danbooru, limiter, yandere
+from szurubooru.func.sources import (
+    base,
+    danbooru,
+    gelbooru,
+    limiter,
+    yandere,
+    zerochan,
+)
 from szurubooru.func.sources.base import (  # noqa: F401
     InvalidPostUrlError,
     Recognized,
@@ -19,7 +26,7 @@ from szurubooru.func.sources.base import (  # noqa: F401
     SourceError,
 )
 
-RESOLVERS = (danbooru, yandere)
+RESOLVERS = (danbooru, yandere, gelbooru, zerochan)
 
 
 def recognize(url: str) -> Optional[base.Recognized]:
@@ -113,4 +120,8 @@ def download(recognized: base.Recognized) -> bytes:
 
 def usable_sites() -> List[str]:
     """Sites usable with the current configuration."""
-    return [resolver.SITE for resolver in RESOLVERS]
+    return [
+        resolver.SITE
+        for resolver in RESOLVERS
+        if getattr(resolver, "configured", lambda: True)()
+    ]

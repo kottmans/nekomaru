@@ -40,6 +40,9 @@ Nothing; T-007's correction to F002 awaits verification.
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
+- [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016) — Gelbooru and Zerochan resolvers
+  implemented and tested offline; their end-to-end imports wait for a Gelbooru API key and
+  user ID and a Zerochan username. Not pushed.
 - [T-014](COMPLETED_TASKS.md#t-014) — yande.re post URLs import end to end with their typed
   tags, through Moebooru's visibility filter (T-019); not pushed.
 - [T-017](TASKS.md#t-017) — tags with their types, server and upload page, checked end to
@@ -64,10 +67,9 @@ Nothing; T-007's correction to F002 awaits verification.
 
 ## Next
 
-1. T-015 and T-016 (Gelbooru, Zerochan). The source rules of T-008 and T-017 wait for
-   the F002 verification. Gelbooru
-   needs an account's API key and Zerochan a username in the instance configuration
-   before their end-to-end imports can be verified. T-010 is carried in from the
+1. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
+   Zerochan username in the development instance's configuration. The source rules of
+   T-008 and T-017 wait for the F002 verification. T-010 is carried in from the
    triage.
 
 ## Current risks

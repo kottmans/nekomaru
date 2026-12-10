@@ -332,6 +332,8 @@ def preview_import(
     }
     if tag_import.enabled():
         response["tags"] = tag_import.preview(resolved.tags, ctx.user)
+        if not resolved.types_complete:
+            response["typesIncomplete"] = True
     return response
 
 

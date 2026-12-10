@@ -225,7 +225,8 @@ F002 verification; a direct URL still becomes the source as before.
 
 ## T-015 — Implement the Gelbooru resolver
 
-**Status:** Proposed
+**Status:** Implemented; the end-to-end import awaits a Gelbooru account's API key and user
+ID from the maintainer; review deferred to the combined review
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-017
@@ -247,13 +248,36 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - A Gelbooru post imports end to end in the development instance with its tags under the
   tag rules, and importing it again is refused as a duplicate.
 
+### Implementation record — 2026-12-10
+
+`server/szurubooru/func/sources/gelbooru.py` joins the registry. `gelbooru.com`
+`/index.php` with exactly one each of `page=post`, `s=view` and `id=<id>` is a post URL;
+a missing or repeated selector or an invalid ID there is an error. Without
+`url_import.sites.gelbooru.user_id` and `api_key`, a link fails with "Importing from
+Gelbooru needs settings this instance does not have." before any request, and Gelbooru
+is not listed in `importSites`. With them, the post request and the tag-type requests (at
+most 100 names and about 1,800 characters of names each) carry the key in the query
+string, as Gelbooru documents, to the API origin only, with no redirects; neither the key
+nor the user ID appears in an error, a log or a media request. Type codes 0, 1, 3, 4 and
+5 map to general, artist, copyright, character and meta; a name a type request did not
+answer gets no type, and the preview then says `typesIncomplete`, which the upload page
+shows. `md5` is checked.
+
+Tests: `tests/func/test_sources_gelbooru_zerochan.py`, with synthetic answers shaped
+after Gelbooru's documentation. In the development instance an unconfigured Gelbooru link
+is refused with that error.
+
+**Not verified:** the live response format and type codes, and an end-to-end import, both
+of which need the account values in the development instance's configuration.
+
 ---
 
 <a id="t-016"></a>
 
 ## T-016 — Implement the Zerochan resolver
 
-**Status:** Proposed
+**Status:** Implemented; the end-to-end import awaits a Zerochan username from the
+maintainer; review deferred to the combined review
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-017
@@ -275,6 +299,27 @@ From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITEC
 - Every Zerochan API request counts in the limiter, and a 429 starts the shared cooldown.
 - A Zerochan post imports end to end in the development instance with its tags under the
   tag rules, and importing it again is refused as a duplicate.
+
+### Implementation record — 2026-12-10
+
+`server/szurubooru/func/sources/zerochan.py` joins the registry. `www.zerochan.net` and
+`zerochan.net` `/<id>` are post URLs (other single segments are tag pages and are not
+recognized); a malformed ID there is an error. The API is asked at `www.zerochan.net`,
+because `zerochan.net` only redirects there. Without `url_import.sites.zerochan.username`,
+a link fails with "Importing from Zerochan needs settings this instance does not have."
+before any request; with it, the API request carries the User-Agent
+`Nekomaru - <username>` that Zerochan's rules require, and media requests carry the
+general User-Agent. Tags arrive without types and are normalized by the tag rules; the
+upload page lists them under "no type".
+
+**Established on 2026-12-10:** `hash` is the MD5 of the full file (it matched a downloaded
+file), so it is checked; a missing entry is HTTP 404 with an empty JSON object.
+
+Tests: `tests/func/test_sources_gelbooru_zerochan.py`. In the development instance an
+unconfigured Zerochan link is refused with that error.
+
+**Not verified:** an end-to-end import, which needs the username in the development
+instance's configuration.
 
 ---
 

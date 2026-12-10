@@ -261,7 +261,7 @@ const TYPE_ORDER = ["artist", "copyright", "character", "general", "meta"];
 function groupImportTags(tags) {
     const groups = new Map();
     for (let tag of tags) {
-        const type = tag.type || "other";
+        const type = tag.type || "no type";
         if (!groups.has(type)) {
             groups.set(type, []);
         }

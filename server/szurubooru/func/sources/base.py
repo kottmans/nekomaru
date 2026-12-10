@@ -30,6 +30,8 @@ class ResolvedPost:
     media_url: str
     md5: Optional[str]
     tags: List[Tuple[str, Optional[str]]] = field(default_factory=list)
+    # False when some tag types could not be had (a failed type lookup).
+    types_complete: bool = True
 
 
 class SourceError(fetch.DownloadError):

@@ -16,8 +16,8 @@ in the instance's `config.yaml` under `url_import.sites`, never in this reposito
 |---|---|---|---|---|---|
 | Danbooru, Safebooru | Implemented (T-009) | `/posts/<id>` | `/posts/<id>.json` at the submitted origin | `file_url` | `md5`, checked |
 | yande.re | Implemented (T-014) | `/post/show/<id>` | `/post.json?tags=id:<id>&api_version=2&include_tags=1&filter=1`; `filter=1` applies Moebooru's visibility check (T-019) | `file_url` | `md5`, checked |
-| Gelbooru | Planned (T-015) | `/index.php?page=post&s=view&id=<id>` | `/index.php?page=dapi&s=post&q=index&json=1&id=<id>`, with the configured key | to be verified with an account | to be verified |
-| Zerochan | Planned (T-016) | `/<id>` | `/<id>?json` at `www.zerochan.net`, with the User-Agent its rules require | `full` | `hash`, meaning to be confirmed |
+| Gelbooru | Implemented, not yet verified live (T-015) | `/index.php?page=post&s=view&id=<id>` | `/index.php?page=dapi&s=post&q=index&json=1&id=<id>`, then tag requests of up to 100 names, with the configured key | `file_url`, per the documentation | `md5`, checked |
+| Zerochan | Implemented, not yet verified end to end (T-016) | `/<id>` | `/<id>?json` at `www.zerochan.net`, with the User-Agent its rules require | `full` | `hash`, the file's MD5 (confirmed), checked |
 
 ## Tag types
 

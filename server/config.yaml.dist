@@ -40,6 +40,11 @@ url_import:
         danbooru:
             login:    # optional
             api_key:  # optional
+        gelbooru:     # required by Gelbooru's API
+            user_id:
+            api_key:
+        zerochan:     # required by Zerochan's API rules
+            username:
 
 # automatically convert animated GIF uploads to video formats
 convert:

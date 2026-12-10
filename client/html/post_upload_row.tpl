@@ -74,6 +74,9 @@
                     <p class='import-source'>
                         Importing <a href='<%- ctx.uploadable.importPreview.pageUrl %>' target='_blank' rel='noopener noreferrer'><%- ctx.uploadable.importPreview.siteName %> post <%- ctx.uploadable.importPreview.postId %></a>
                     </p>
+                    <% if (ctx.uploadable.importPreview.typesIncomplete) { %>
+                        <p class='import-note'>Some tag types could not be fetched; those tags are listed without a type.</p>
+                    <% } %>
                     <% if (ctx.uploadable.importPreview.tags && ctx.uploadable.importPreview.tags.length) { %>
                         <div class='import-tags'>
                             <% for (let group of ctx.groupImportTags(ctx.uploadable.importPreview.tags)) { %>
