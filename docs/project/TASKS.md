@@ -17,7 +17,7 @@ Review · Complete · Cancelled. Review policy: [TESTING §7](TESTING.md#review-
 
 ## T-006 — Characterize the current URL download path
 
-**Status:** Proposed
+**Status:** Ready
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-003
