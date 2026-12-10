@@ -1,9 +1,11 @@
 # Project Status — Nekomaru
 
 **Current phase:** Phase 1 — URL import repair (NEKO-002)
-**Overall state:** Phase 0 complete; no functional change from upstream
-**Last updated:** 2026-12-09
-**Last verified against repository:** 2026-12-09 (baseline `2c4686b8`)
+**Overall state:** Phase 1 implemented and verified in the development instance except the
+Gelbooru and Zerochan end-to-end imports; awaits the combined review; nothing pushed since
+the baseline
+**Last updated:** 2026-12-10
+**Last verified against repository:** 2026-12-10 (`main` at `cc670f0b`, local)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -62,14 +64,21 @@ Nothing.
   maintainer's delegation ([ARC-001](DECISIONS.md#arc-001),
   [SEC-001](DECISIONS.md#sec-001)). Combined review round 1 approved T-006 and found two
   Critical and five High findings in the design. Round 2 resolved or accepted the rest
-  (follow-ups T-018 to T-020) and kept F001 and F002 Critical. The verification pass
-  resolved F001 in design; F002's further correction awaits verification.
+  (follow-ups T-018 to T-020) and kept F001 and F002 Critical. Three verification passes
+  resolved both in design; the design stands approved with no open finding.
+- [T-018](COMPLETED_TASKS.md#t-018), [T-019](COMPLETED_TASKS.md#t-019) and
+  [T-020](COMPLETED_TASKS.md#t-020) — the design review's accepted limits followed up:
+  offline fetch checks against redacted errors, yande.re's visibility filter, and tag
+  import serialized with default-category changes; not pushed.
 
 ## Next
 
-1. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
-   Zerochan username in the development instance's configuration. T-010 is carried in
-   from the triage and starts with a read-only duplicate count on production.
+1. The maintainer's combined review of the Phase 1 work (T-008, T-009, T-011, T-014 to
+   T-020), then a push.
+2. The end-to-end imports of T-015 and T-016 wait for a Gelbooru API key and user ID and a
+   Zerochan username in the development instance's configuration.
+3. T-010 is carried in from the triage and starts with a read-only duplicate count on
+   production.
 
 ## Current risks
 
@@ -79,7 +88,8 @@ Nothing.
   unchecked, so an account allowed to use either that can reach `/data/` can read the
   fetched data back, including local files the server can read.
   Mitigated only by trusted accounts and the access proxy, whose route coverage is
-  unverified, until NEKO-002.
+  unverified. Fixed in the fork by T-008; production keeps the risk until the Phase 5
+  deployment.
 - **Server secret.** On 2026-12-09 the maintainer deferred the rotation (T-013) to the
   Phase 5 deployment window, to avoid a separate manual session. Until then the secret's
   protection of media URLs and password hashes cannot be relied on (`SECURITY.md`), so
