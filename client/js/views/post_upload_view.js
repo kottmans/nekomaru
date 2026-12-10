@@ -106,6 +106,9 @@ class Url extends Uploadable {
     constructor(url) {
         super();
         this.url = url;
+        // What the instance would import for a site's post URL (ARC-001).
+        this.importPreview = null;
+        this.importTags = [];
         this.dispatchEvent(new CustomEvent("finish"));
     }
 
@@ -274,7 +277,19 @@ class PostUploadView extends events.EventTarget {
     }
 
     _evtUrlsAdded(e) {
-        this.addUploadables(e.detail.urls.map((url) => new Url(url)));
+        const uploadables = e.detail.urls.map((url) => new Url(url));
+        this.addUploadables(uploadables);
+        this.dispatchEvent(
+            new CustomEvent("urlsadded", { detail: { uploadables } })
+        );
+    }
+
+    setImportPreview(uploadable, preview) {
+        if (this._uploadables.find(uploadable) === -1) {
+            return;
+        }
+        uploadable.importPreview = preview;
+        this._renderRowNode(uploadable);
     }
 
     _evtCancelButtonClick(e) {
@@ -319,6 +334,23 @@ class PostUploadView extends events.EventTarget {
             }
             if (lookalikeNode.querySelector("[name=add-relation]").checked) {
                 uploadable.relations.push(lookalike.post.id);
+            }
+        }
+
+        uploadable.importTags = [];
+        const preview = uploadable.importPreview;
+        if (preview && preview.recognized && preview.tags) {
+            const checked = new Set(
+                [
+                    ...rowNode.querySelectorAll(
+                        ".import-tags input[name=import-tag]:checked"
+                    ),
+                ].map((node) => node.value)
+            );
+            for (let tag of preview.tags) {
+                if (checked.has(tag.name)) {
+                    uploadable.importTags.push(tag);
+                }
             }
         }
     }

@@ -40,8 +40,9 @@ Nothing; T-007's correction to F002 awaits verification.
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
-- [T-017](TASKS.md#t-017) — tags with their types: the server side works end to end in
-  the development instance; the upload page is still to do. Not pushed.
+- [T-017](TASKS.md#t-017) — tags with their types, server and upload page, checked end to
+  end in the development instance and a headless browser; the source field awaits the F002
+  verification. Not pushed.
 - [T-009](COMPLETED_TASKS.md#t-009) — Danbooru post URLs import their original file end to
   end in the development instance, with duplicates detected; not pushed.
 - [T-008](TASKS.md#t-008) — download protections implemented and verified in the

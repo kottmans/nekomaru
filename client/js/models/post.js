@@ -200,9 +200,11 @@ class Post extends events.EventTarget {
     }
 
     static get(id, options) {
-        return api.get(uri.formatApiLink("post", id), options).then((response) => {
-            return Promise.resolve(Post.fromResponse(response));
-        });
+        return api
+            .get(uri.formatApiLink("post", id), options)
+            .then((response) => {
+                return Promise.resolve(Post.fromResponse(response));
+            });
     }
 
     _savePoolPosts() {
@@ -242,6 +244,26 @@ class Post extends events.EventTarget {
         return Promise.all(ops);
     }
 
+    // Types of tags imported from a site, by tag name (sent as tagTypes).
+    get tagTypes() {
+        return this._tagTypes || null;
+    }
+
+    set tagTypes(value) {
+        this._tagTypes = value;
+    }
+
+    // The server's report on the tags imported by the last save, if any.
+    get lastTagImport() {
+        return this._lastTagImport || null;
+    }
+
+    static previewImport(url) {
+        return api.post(uri.formatApiLink("posts", "import-preview"), {
+            contentUrl: url,
+        });
+    }
+
     save(anonymous) {
         const files = {};
         const detail = { version: this._version };
@@ -258,6 +280,9 @@ class Post extends events.EventTarget {
         }
         if (misc.arraysDiffer(this._tags, this._orig._tags)) {
             detail.tags = this._tags.map((tag) => tag.names[0]);
+            if (this._tagTypes) {
+                detail.tagTypes = this._tagTypes;
+            }
         }
         if (misc.arraysDiffer(this._relations, this._orig._relations)) {
             detail.relations = this._relations;
@@ -284,6 +309,7 @@ class Post extends events.EventTarget {
 
         return apiPromise
             .then((response) => {
+                this._lastTagImport = response.tagImport || null;
                 if (misc.arraysDiffer(this._pools, this._orig._pools)) {
                     return this._savePoolPosts().then(() =>
                         Promise.resolve(response)

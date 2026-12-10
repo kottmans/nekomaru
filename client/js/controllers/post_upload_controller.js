@@ -31,7 +31,10 @@ class PostUploadController {
             canUploadAnonymously: api.hasPrivilege("posts:create:anonymous"),
             canViewPosts: api.hasPrivilege("posts:view"),
             enableSafety: api.safetyEnabled(),
+            groupImportTags: groupImportTags,
         });
+        this._tagImportTotals = { created: 0, leftInDefault: 0 };
+        this._view.addEventListener("urlsadded", (e) => this._evtUrlsAdded(e));
         this._view.addEventListener("change", (e) => this._evtChange(e));
         this._view.addEventListener("submit", (e) => this._evtSubmit(e));
         this._view.addEventListener("cancel", (e) => this._evtCancel(e));
@@ -43,6 +46,22 @@ class PostUploadController {
         } else {
             misc.disableExitConfirmation();
             this._view.clearMessages();
+        }
+    }
+
+    _evtUrlsAdded(e) {
+        // Ask what each URL would import; site API requests only (ARC-001).
+        for (let uploadable of e.detail.uploadables) {
+            Post.previewImport(uploadable.url).then(
+                (preview) => {
+                    if (preview.recognized) {
+                        this._view.setImportPreview(uploadable, preview);
+                    }
+                },
+                (error) => {
+                    this._view.showError(error.message, uploadable);
+                }
+            );
         }
     }
 
@@ -107,7 +126,9 @@ class PostUploadController {
                     this._view.clearMessages();
                     misc.disableExitConfirmation();
                     const ctx = router.show(uri.formatClientLink("posts"));
-                    ctx.controller.showSuccess("Posts uploaded.");
+                    ctx.controller.showSuccess(
+                        "Posts uploaded." + this._tagImportSummary()
+                    );
                 },
                 (error) => {
                     this._view.showError(genericErrorMessage);
@@ -162,6 +183,12 @@ class PostUploadController {
                 // no duplicates, proceed with saving
                 let post = this._uploadableToPost(uploadable);
                 let savePromise = post.save(uploadable.anonymous).then(() => {
+                    const report = post.lastTagImport;
+                    if (report && report.enabled) {
+                        this._tagImportTotals.created += report.created.length;
+                        this._tagImportTotals.leftInDefault +=
+                            report.leftInDefault.length;
+                    }
                     this._view.removeUploadable(uploadable);
                     return Promise.resolve();
                 });
@@ -181,6 +208,17 @@ class PostUploadController {
             );
     }
 
+    _tagImportSummary() {
+        const totals = this._tagImportTotals;
+        if (!totals.created && !totals.leftInDefault) {
+            return "";
+        }
+        return (
+            ` Imported tags: ${totals.created} created, ` +
+            `${totals.leftInDefault} left in the default category.`
+        );
+    }
+
     _uploadableToPost(uploadable) {
         let post = new Post();
         post.safety = uploadable.safety;
@@ -190,15 +228,52 @@ class PostUploadController {
             tag.names = [tagName];
             post.tags.add(tag);
         }
+        if (uploadable.importTags && uploadable.importTags.length) {
+            const tagTypes = {};
+            for (let imported of uploadable.importTags) {
+                if (!uploadable.tags.includes(imported.name)) {
+                    const tag = new Tag();
+                    tag.names = [imported.name];
+                    post.tags.add(tag);
+                }
+                tagTypes[imported.name] = imported.type;
+            }
+            post.tagTypes = tagTypes;
+        }
         post.relations = uploadable.relations;
         post.newContent = uploadable.url || uploadable.file;
         // if uploadable.source is ever going to be a valid field (e.g when setting source directly in the upload window)
         // you'll need to change the line below to `post.source = uploadable.source || uploadable.url;`
         if (uploadable.url) {
-            post.source = uploadable.url;
+            const preview = uploadable.importPreview;
+            post.source =
+                preview && preview.recognized
+                    ? preview.pageUrl
+                    : uploadable.url;
         }
         return post;
     }
+}
+
+const TYPE_ORDER = ["artist", "copyright", "character", "general", "meta"];
+
+// Tags of an import preview, grouped by type in a stable order.
+function groupImportTags(tags) {
+    const groups = new Map();
+    for (let tag of tags) {
+        const type = tag.type || "other";
+        if (!groups.has(type)) {
+            groups.set(type, []);
+        }
+        groups.get(type).push(tag);
+    }
+    const rank = (type) =>
+        TYPE_ORDER.includes(type)
+            ? TYPE_ORDER.indexOf(type)
+            : TYPE_ORDER.length;
+    return [...groups.entries()]
+        .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+        .map(([type, groupTags]) => ({ type: type, tags: groupTags }));
 }
 
 module.exports = (router) => {

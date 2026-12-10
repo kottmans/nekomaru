@@ -127,7 +127,8 @@ port only when it is not the default, with a test.
 
 ## T-017 — Import tags with their types
 
-**Status:** In progress — the server side is implemented; the upload page is not yet
+**Status:** Implemented except the upload page's source field, which awaits the F002
+verification; review deferred to the maintainer's combined review
 **Owner:** Implementer
 **Phase:** 1
 **Depends on:** T-009
@@ -194,9 +195,29 @@ categories; importing it with those tags and types created the artist, copyright
 character tags in their categories and left the general and meta tags in the default
 category, as `tagImport` reported. The test post was deleted.
 
-**Not done yet:** the upload page (preview on adding a URL, the tag list with checkboxes,
-uploading with `tagTypes`, the report) and its source field, which waits for the F002
-verification.
+**Upload page, done 2026-12-10:** adding a URL asks `POST /api/posts/import-preview`; a
+failure shows on the row; a resolved post's row names the site and post and lists its
+tags grouped by type (artist, copyright, character, general, meta, then others), each with
+a checkbox, ticked by default, marking new tags and their planned category; uploading
+adds the ticked tags with `tagTypes` and uses the canonical post page as the source; the
+success message reports the tags created and left in the default category
+(`client/js/controllers/post_upload_controller.js`, `client/js/views/post_upload_view.js`,
+`client/html/post_upload_row.tpl`, `client/js/models/post.js`, `client/js/api.js`,
+`client/css/post-upload.styl`). Changed files are formatted with Prettier 2.7.1 and the
+client's configuration; the client image builds.
+
+**Browser check** (headless Chrome with a throwaway profile, against the development
+instance, logged in as `dev-user`): for Danbooru post 12732687 the row listed its 18 tags
+by type, all ticked, new ones marked with their planned category; uploading imported the
+artist and copyright tags into their categories and the rest into the default category,
+with the source `https://danbooru.donmai.us/posts/12732687`, and the posts page said
+"Posts uploaded. Imported tags: 15 created, 16 left in the default category." On a second
+import with `flower` unticked, the post had 17 tags and no `flower`. A first run showed
+the checkboxes drawn unticked although ticked; the row now uses the client's own
+checkbox helper. Not checked: the dark theme and narrow screens.
+
+**Not done yet:** the upload page's source field for direct URLs, which waits for the
+F002 verification; a direct URL still becomes the source as before.
 
 ---
 
