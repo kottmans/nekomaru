@@ -39,4 +39,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-029 | Server-side tag implications | [T-029 review](reviews/T-029.md) |
 | T-030 | Safebooru URL resolution | [T-030 review](reviews/T-030.md) |
 | T-031 | Konachan URL resolution | [T-031 review](reviews/T-031.md) |
-| T-033 | Unsupported page refusals and Gelbooru retirement | [T-033 review](reviews/T-033.md) |
+| T-033 | Unsupported page refusals and Gelbooru retirement | [T-033 review](reviews/T-033.md) · [Round 2](reviews/T-033.md#round-2) |
