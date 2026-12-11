@@ -117,8 +117,16 @@ created only if the name is free; an unchanged content or custom thumbnail is li
 the new name. No committed row names them and the token cannot be guessed, so nothing
 serves them before the row commits. The replaced version's files are deleted when the
 change commits, and the new ones when it does not, with the same savepoint rules as
-deletions; a savepoint left without an end of its own counts as not committed. At worst,
-after a crash or a failed deletion, a file no row names is left behind. A new post's
+deletions. A savepoint that ends without being released undoes its changes, and those of
+savepoints begun inside it that get no end of their own, at once, and expires the posts
+it changed, so that the same post object is read again as the database has it before it
+changes again. When the outermost transaction ends without a commit the session saw, the
+database may have committed all the same, its answer lost: each changed post's row is
+read again, and only the files its version no longer names are deleted; if the row
+cannot be read, both versions stay. New files and new directories are synced in their
+parents before the row can name them, and a write that fails after creating its file
+removes it. At worst, after a crash, a failed deletion or an outcome that could not be
+read, a file no row names is left behind. A new post's
 files keep the name without a token and are written in place at its insert: its ID is
 never given out again. Posts from before T-034 keep their names until their files next
 change. `ops/secret-rotation.py` and `szuru-admin --reset-filenames` keep a name's token

@@ -550,7 +550,7 @@ def _before_post_delete(
             get_post_content_path(post),
             get_post_thumbnail_path(post),
         ):
-            post_files.delete_after_commit(session, path)
+            post_files.delete_after_commit(session, path, post, None)
 
 
 # The paths of an existing post's files as they were before the change being
@@ -622,10 +622,14 @@ def _sync_post_content(post: model.Post) -> None:
         write(get_post_thumbnail_path(post), _thumbnail_of(source))
     finally:
         for path in written:
-            post_files.delete_unless_committed(session, path)
+            post_files.delete_unless_committed(
+                session, path, post, post.file_token
+            )
     for path in replaced:
         if path not in written:
-            post_files.delete_after_commit(session, path)
+            post_files.delete_after_commit(
+                session, path, post, post.file_token
+            )
 
 
 def _write_new_post_files(post: model.Post) -> None:

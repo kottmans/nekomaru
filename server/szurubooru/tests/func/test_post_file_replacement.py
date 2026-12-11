@@ -16,6 +16,7 @@ import threading
 from unittest.mock import patch
 
 import pytest
+import sqlalchemy as sa
 
 from szurubooru import api, db, model
 from szurubooru.func import files, post_files, posts, util
@@ -282,6 +283,113 @@ def test_an_abandoned_savepoint_leaves_no_files(
     outer.close()
     db.session.commit()
 
+    assert _stored(data_dir) == before
+
+
+def test_an_abandoned_savepoint_gives_nothing_to_a_later_edit(
+    data_dir, post_factory, read_asset
+):
+    # T-034-F003: the same post object, not expired by the caller, edited
+    # again after the savepoint around the abandoned one closed.
+    post = _post_with_files(post_factory, read_asset, thumbnail="jpeg.jpg")
+    checksum = post.checksum
+    original = files.get(posts.get_post_content_path(post))
+    outer = db.session.begin_nested()
+    db.session.begin_nested()
+    posts.update_post_content(post, _png("red"))
+    db.session.flush()
+    outer.close()
+    posts.update_post_thumbnail(post, None)
+    db.session.commit()
+
+    stored = posts.get_post_by_id(post.post_id)
+    assert stored.checksum == checksum
+    assert files.get(posts.get_post_content_path(stored)) == original
+    assert files.get(posts.get_post_thumbnail_path(stored)) == (
+        posts._thumbnail_of(original)
+    )
+    assert _unnamed(data_dir) == []
+
+
+def _commit_unheard():
+    """Commit, with the database's answer lost on its way back."""
+    engine = db.session.get_bind()
+    real = engine.dialect.do_commit
+
+    def committed_then_lost(dbapi_connection):
+        real(dbapi_connection)
+        raise sa.exc.OperationalError(
+            "COMMIT", {}, Exception("connection lost")
+        )
+
+    with patch.object(
+        engine.dialect, "do_commit", side_effect=committed_then_lost
+    ):
+        with pytest.raises(sa.exc.OperationalError):
+            db.session.commit()
+    db.session.rollback()
+
+
+def test_a_commit_whose_answer_was_lost_keeps_the_committed_files(
+    data_dir, post_factory, read_asset
+):
+    # T-034-F002: the session did not hear of the commit; the row decides.
+    post = _post_with_files(post_factory, read_asset)
+    post_id = post.post_id
+    old = set(_named(post))
+    posts.update_post_content(post, _png("red"))
+
+    _commit_unheard()
+
+    stored = posts.get_post_by_id(post_id)
+    assert stored.file_token
+    assert files.get(posts.get_post_content_path(stored)) == _png("red")
+    assert not any(files.has(path) for path in old)
+    assert _unnamed(data_dir) == []
+
+
+def test_an_outcome_that_cannot_be_read_keeps_both_versions(
+    data_dir, post_factory, read_asset, caplog
+):
+    post = _post_with_files(post_factory, read_asset)
+    post_id = post.post_id
+    old = dict(_named(post))
+    posts.update_post_content(post, _png("red"))
+
+    with patch.object(
+        post_files, "_row_tokens", side_effect=OSError("unreachable")
+    ), caplog.at_level(logging.WARNING, logger="szurubooru.func.post_files"):
+        _commit_unheard()
+
+    assert "both versions are kept" in caplog.text
+    stored = posts.get_post_by_id(post_id)
+    assert files.get(posts.get_post_content_path(stored)) == _png("red")
+    assert all(files.get(path) == data for path, data in old.items())
+
+
+def test_a_failed_sync_removes_the_file_it_created(
+    data_dir, post_factory, read_asset
+):
+    post = _post_with_files(post_factory, read_asset)
+    before = _stored(data_dir)
+    posts.update_post_content(post, _png("red"))
+    real = post_files._sync_directory
+    calls = []
+
+    def first_sync_fails(directory):
+        calls.append(directory)
+        if len(calls) == 1:
+            raise OSError("sync failed")
+        real(directory)
+
+    with patch.object(
+        post_files, "_sync_directory", side_effect=first_sync_fails
+    ):
+        with pytest.raises(OSError):
+            db.session.flush()
+    db.session.rollback()
+
+    assert calls
     assert _stored(data_dir) == before
 
 

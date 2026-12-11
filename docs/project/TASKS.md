@@ -269,7 +269,7 @@ The task stays open for its acceptance criterion on a copy of the production dat
 
 ## T-034 — Write a post's replaced files only once the change commits
 
-**Status:** In Review (built 2026-12-11; corrected after review rounds 1 and 2)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 to 3)
 **Owner:** Implementer
 **Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
 **Depends on:** T-010
@@ -485,6 +485,47 @@ publication, backups, journal and recovery of round 1 are removed:
   15 of 15; through the API, an edit refused after the tags step's flush left the
   post's files and checksum as they were, and an accepted edit got new content and
   thumbnail addresses with the new bytes, while both old addresses answered 404.
+
+
+### Review round 3 corrections — 2026-12-11
+
+[Review round 3](reviews/T-034.md#round-3) resolved F004 and kept F001 resolved, and found
+two remaining faults:
+- **[T-034-F002](reviews/T-034.md#t-034-f002) (Critical):** when PostgreSQL committed but
+  its answer was lost, the session rolled back and the cleanup deleted the new files the
+  committed row named. A new directory's entry in its parent was not synced either.
+- **[T-034-F003](reviews/T-034.md#t-034-f003) (Critical, reopened):** closing a savepoint
+  does not restore the post objects it changed, so the same object, edited again before
+  the outermost transaction ended, carried the abandoned version's content under a new
+  token while the row kept the original checksum.
+
+Now:
+- Each queued deletion records its post, the post's ID (taken at once) and the version it
+  concerns: the new file token, or none for the post's deletion.
+- **Uncertain outcomes.** When the outermost transaction ends without a commit the session
+  saw, `_settle` reads each changed post's row again (on a new connection, or on the
+  caller's for a joined session) and deletes only what the committed version no longer
+  names: the old files when the row has the new token (or, for a deletion, no row), the
+  new ones otherwise. If the rows cannot be read, nothing is deleted and both versions
+  stay, logged.
+- **Savepoints.** A savepoint that ends without being released also takes the changes of
+  savepoints begun inside it, which get no end of their own then, deletes their new files
+  and expires the posts they changed, so that the same object is read again as the
+  database has it.
+- **Durability.** Directories a write creates are synced in their parents, and a write or
+  link that fails after creating its file removes it.
+- **Tests** (4 more): the same post object edited again after a savepoint around an
+  abandoned one closed, without an expire; a commit whose answer is lost; the same with
+  the rows unreadable, which keeps both versions; a sync that fails after the file was
+  created. The round-2 code fails all four.
+- **Mutation check:** treating an unheard commit as a rollback fails 2; not taking the
+  inner savepoints' changes 1; not expiring the posts 1; deleting when the rows cannot be
+  read 1; keeping a file whose sync failed 1.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1818 passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
+  isort and flake8 pass on the changed files. The development instance, rebuilt, passed
+  smoke 15 of 15 and the live edit check again (a refused edit kept the files and
+  checksum; an accepted one got new addresses, the old ones answering 404).
 
 ---
 
