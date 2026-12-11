@@ -62,6 +62,21 @@ pairs of posts that share a checksum.
 - The test against a production copy is planned with the Phase 5 rehearsal, which needs
   the same copy.
 
+### Deployment plan — 2026-12-10
+
+Agreed with the maintainer. The unique index is added by migration, as scoped above; an
+advisory lock was considered and set aside, because it protects only the paths that take
+it. T-010 ships in the Phase 5 maintenance window together with the PostgreSQL upgrade
+(T-012) and the secret rotation (T-013), as separate steps in this order:
+1. back up the PostgreSQL 11 database;
+2. restore it into the new version, and check that the counts match (T-012);
+3. start the new Nekomaru images, which add this task's index automatically;
+4. rotate the server secret;
+5. run the final checks.
+
+The rehearsal on a copy of the production database covers the same sequence. The
+maintainer is adding no posts until the development work is done.
+
 ---
 
 ## Phase 3 — Visual identity and homepage (NEKO-001)
@@ -276,11 +291,11 @@ instance's configuration.
 
 ## T-012 — Plan and rehearse a PostgreSQL major-version upgrade
 
-**Status:** Proposed
+**Status:** Ready for its preparation; the rehearsal and upgrade wait for Phase 5
 **Owner:** Implementer; the maintainer performs every production step
-**Phase:** 5
-**Depends on:** the Phase 5 backup and rollback procedure; a recorded maintainer decision
-before production data is copied for the rehearsal (AGENTS §7)
+**Phase:** 5, with its preparation brought forward (maintainer, 2026-12-10)
+**Depends on:** for the rehearsal, the Phase 5 backup and rollback procedure and a
+recorded maintainer decision before production data is copied (AGENTS §7)
 **Relevant context:** upstream #612; NFR-005; triage proposal P-3 in
 [UPSTREAM](../UPSTREAM.md#proposed-tasks)
 **Risk:** High — production data
@@ -290,6 +305,13 @@ before production data is copied for the rehearsal (AGENTS §7)
 Choose the target PostgreSQL version; write a dump-and-restore upgrade with a verified
 backup and a rollback; rehearse it on a restored copy using the development instance; and
 record the result in the Phase 5 operations documentation.
+
+**Order (maintainer, 2026-12-10):**
+- **Preparation, early, after T-010:** the target version, the server suite against it,
+  and the development instance moved to it.
+- **Later, in Phase 5:** the rehearsal and the production upgrade, in the same
+  maintenance window as T-010's migration and the secret rotation.
+- The steps and their order are in [T-010](#t-010).
 
 ### Acceptance criteria
 
