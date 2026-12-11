@@ -1,14 +1,14 @@
 # Project Status — Nekomaru
 
 **Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): exit criteria met
-and pushed; follow-ups T-026 to T-028 complete, local ([PRD-001](DECISIONS.md#prd-001),
+and pushed; follow-ups T-026 to T-028 complete and pushed ([PRD-001](DECISIONS.md#prd-001),
 [WEB_SPEC](../WEB_SPEC.md)). Phases 1 and 3 complete; Phase 4 waits for scoping
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
 resolvers are implemented and refuse links until configured.
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`origin/main` at `7d8bd616`)
+**Last verified against repository:** 2026-12-10 (`origin/main` at `d32641dd`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -95,7 +95,7 @@ resolvers are implemented and refuse links until configured.
     visible text.
   - The final-pass review approved T-027. The corrections to T-026 and T-028 were checked
     in Chrome and Firefox and accepted under the maintainer's delegation.
-  - Local; the push awaits the maintainer's approval.
+  - Pushed with the maintainer's approval (`d32641dd`).
 - **Phase 3 exit criteria met** (2026-12-10):
   - REQ-040 to REQ-046, with the three accepted limits tracked as T-026 to T-028;
   - the WEB_SPEC §9 browser matrix passes in Chrome and Firefox;
@@ -112,14 +112,13 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. The push of T-026 to T-028, after the maintainer's approval.
-2. T-010, then T-012's preparation: the target PostgreSQL version, the suite against it,
+1. T-010, then T-012's preparation: the target PostgreSQL version, the suite against it,
    and the development instance moved to it. Both ship in one Phase 5 window with the
    secret rotation ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of
    2026-12-10.
-3. Phase 4 scoping: the server's feature candidates and sites, with the importer's Phase 4
+2. Phase 4 scoping: the server's feature candidates and sites, with the importer's Phase 4
    scope.
-4. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
+3. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
    together, including site accounts and Gelbooru's terms of service.
 
 ## Current risks

@@ -2257,6 +2257,8 @@ shortcuts, and requested one change: T-026-F001 (Medium).
 - The correction above was checked by the implementer in Chrome and Firefox.
 - It was accepted under the maintainer's delegation without a further independent review.
 
+Pushed with the maintainer's approval on 2026-12-10 (`d32641dd`).
+
 <a id="t-027"></a>
 
 ## T-027 — Keep translucent category labels readable
@@ -2312,6 +2314,8 @@ this limit for Phase 3 and records this follow-up.
 
 The independent review approved T-027 in round 1, the final pass
 ([record](reviews/T-027.md#round-1)).
+
+Pushed with the maintainer's approval on 2026-12-10 (`d32641dd`).
 
 <a id="t-028"></a>
 
@@ -2414,3 +2418,5 @@ maintainer designated. It requested two changes: T-028-F001 and T-028-F002 (both
 - The corrections above were checked by the implementer.
 - They were accepted under the maintainer's delegation without a further independent
   review.
+
+Pushed with the maintainer's approval on 2026-12-10 (`d32641dd`).
