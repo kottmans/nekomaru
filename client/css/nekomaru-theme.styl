@@ -57,18 +57,21 @@ a:where(:hover)
 :where(.darktheme) a:where(:hover)
     color: $link-hover-color-darktheme
 
-/* Keyboard focus */
+/* Keyboard focus. Upstream's nav.buttons ul :focus sets outline: 0, which also
+   reached the phone menu button. */
 :focus-visible,
 a:focus-visible,
 nav.buttons ul a:focus-visible,
-nav#top-navigation ul a:focus-visible
+nav#top-navigation ul a:focus-visible,
+nav#top-navigation #mobile-navigation-toggle:focus-visible
     outline: 3px solid $focus-ring-color
     outline-offset: 2px
 .darktheme
     :focus-visible,
     a:focus-visible,
     nav.buttons ul a:focus-visible,
-    nav#top-navigation ul a:focus-visible
+    nav#top-navigation ul a:focus-visible,
+    nav#top-navigation #mobile-navigation-toggle:focus-visible
         outline-color: $focus-ring-color-darktheme
 input[type=radio]:focus-visible + .radio:before,
 input[type=checkbox]:focus-visible + .checkbox:before
@@ -283,12 +286,32 @@ form.show-validation .input
     input:focus-visible
         outline-color: $focus-ring-color-darktheme
 
+/* Compact tag and pool lists clip overflow, so upstream marks focus with an inset
+   shadow in the main colour, which is too dark on the dark panel (2.95:1). */
+.darktheme
+    ul.compact-tags li a:focus,
+    ul.compact-pools li a:focus
+        box-shadow: inset 0 0 0 2px $focus-ring-color-darktheme
+
 .radio:before, .checkbox:before
     border-color: $input-enabled-border-color
 .darktheme
     .radio:before, .checkbox:before
         background: $input-enabled-background-color-darktheme
         border-color: $input-enabled-border-color-darktheme
+    // Upstream marks checked, hovered and focused boxes in the main colour, which is
+    // too dark on the dark panel (2.95:1).
+    .radio:hover:before,
+    .checkbox:hover:before,
+    input[type=radio]:checked:not(:disabled) + .radio:before,
+    input[type=checkbox]:checked:not(:disabled) + .checkbox:before,
+    input[type=radio]:focus:not(:disabled) + .radio:before,
+    input[type=checkbox]:focus:not(:disabled) + .checkbox:before
+        border-color: $link-color-darktheme
+    .radio:after
+        background: $link-color-darktheme
+    .checkbox:after
+        border-color: $link-color-darktheme
 
 /* Messages and pop-ups */
 .messages .message

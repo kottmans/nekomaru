@@ -277,6 +277,57 @@ BiDi):
   resize, registration and self-test passes ran after the image was rebuilt from the
   final tree.
 
+### Corrections for review round 2 (implementer, 2026-12-10)
+
+Review: [reviews/T-024.md](reviews/T-024.md#round-2). T-024-F001 and T-024-F002 were
+resolved there. Under the maintainer's delegation, T-024-F003 goes into round 3 alongside
+the High findings of T-023 and T-025, as the final pass.
+
+- **T-024-F003:** upstream marks focus in compact tag and pool lists with an inset shadow
+  in the main colour, which measured 2.95:1 in dark. The theme now uses the dark focus
+  pink there, at 8.11:1, keeping an inset ring because the lists clip overflow.
+- **Phone menu button** (found by the new focus pass): upstream's
+  `nav.buttons ul :focus { outline: 0 }` also covered the button, so it had no focus
+  indicator. The theme's focus rule now includes it.
+- **Checked boxes and radios in dark** (found by the new control check): upstream draws
+  the checked border and mark in the main colour, 2.95:1 on the dark panel. Upstream's
+  lighter main colour had passed. In dark they now use the link colour, `#7CC4FA`, for
+  the checked, hovered and focused states, but not when disabled.
+- **Category colours,** decided under the maintainer's delegation:
+  - No single colour reaches 4.5:1 on both the light ground and the dark surface: it would
+    need a luminance of at most 0.16 for one and at least 0.26 for the other.
+  - `client/js/util/category_colors.js` gives each theme the category's hue and saturation
+    at the nearest lightness reaching 4.5:1 on that theme's binding background.
+  - `tags.js` and `pools.js` now emit one rule per theme. The dark rule uses
+    `:where(.darktheme)`, so specificity stays as upstream's.
+  - A value the browser does not parse as an opaque colour keeps upstream's single rule.
+  - The development categories become `#CA2626`, `#357637` and `#9F40AF` in light. In
+    dark they become `#E78080`, `#81C784` (unchanged) and `#C786D3`.
+
+**Checks** (development instance rebuilt from the final tree; Chrome over CDP, Firefox
+over WebDriver BiDi):
+- eslint 8.33.0 and prettier 2.7.1 are clean on the new and changed files.
+- **Rendered sweep with control boundaries:** 92 combinations in each browser, with 2,352
+  (Chrome) and 2,337 (Firefox) measurements.
+  - No failures, and no horizontal scrolling.
+  - The safety toggles are listed as the T-026 exception: 3 toggles in light, at 1280 and
+    375 px.
+  - Signed in, 46 rendered; signed out, 18 rendered and 28 showed the permission message.
+- **Focus pass:** 954 stops in Chrome and 950 in Firefox, over 18 pages and both themes.
+  Every stop had an indicator of at least 2 px reaching 3:1, the lowest being 4.24:1.
+- **Form and registration passes**, both browsers and themes: every ring check and
+  contrast sweep passed. Self-registration was enabled on the development instance for
+  the run, then restored to `nobody`; no account was created.
+- **Self-test**, with the earlier rules put back in the page:
+  - the earlier failures are reported: the missing ring, 1.06:1, and 3.77:1;
+  - upstream's dark compact-tag shadow is reported at 2.95:1;
+  - the phone menu button without its outline is reported as having no indicator.
+  - The checked-box failure was reported by the run before its correction (2.95:1 on
+    account editing and settings).
+- **Development data added** for the focus pass: the tag `focus_check`, which implies
+  `sample_artwork` and suggests `pepper_and_carrot`, and the pool `focus_check_pool` with
+  post 181.
+
 <a id="t-025"></a>
 
 ## T-025 — Implement the homepage
