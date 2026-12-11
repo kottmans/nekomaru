@@ -246,7 +246,7 @@ For production, the same key is set in the instance's configuration at deploymen
 
 ## T-029 — Apply tag implications on the server
 
-**Status:** Ready
+**Status:** Ready for review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-017
@@ -270,6 +270,75 @@ imports and direct API calls get none.
   of implied tags still matches what is saved.
 - Bulk operations and tag merges keep their current behaviour, or the difference is
   stated.
+
+### Implementation record — 2026-12-11
+
+The rule was decided under the maintainer's delegation as [ARC-002](DECISIONS.md#arc-002)
+and is described in [ARCHITECTURE](ARCHITECTURE.md#arch-implied-tags).
+
+**Server.** `posts.update_post_tags` now adds every tag implied by a named tag the post
+did not have before the request. `tags.get_implied_tags` follows implications breadth
+first and visits each tag once, so a cycle ends.
+- Tags the post already had bring no implications, so an implied tag removed earlier
+  stays removed.
+- Removing a tag never removes what it implied.
+- Post creation, post edits, URL import and the extension's uploads all use this
+  function, so one change covers every path.
+
+**Web client.** The tag input still adds implied tags as the user types. One difference
+showed in the development instance. A user adds a tag, removes one of its implied tags
+in the same edit, and saves. The server keeps the implied tag, but the edit page went on
+showing the list without it. The edit page now redraws its tag list from the stored tags
+after a save or a merge (`TagInputControl.refresh`). That edge case is the only
+difference from before (ARC-002), and removing the tag in a later edit sticks.
+
+**Unchanged, as stated in ARC-002:**
+- tag merges (shown by a test);
+- changes to a tag's implications, which do not touch posts;
+- bulk tagging, which already sends implied tags;
+- the tag-import report, which covers the submitted tags only.
+
+**Tests.**
+- `tests/func/test_post_tag_implications.py` (10):
+  - implications of implications, and a cycle;
+  - no duplicates, including through an alias;
+  - new tags bring none;
+  - only added tags bring implications;
+  - removal keeps implied tags;
+  - a tag added again brings them again;
+  - traversal through a tag already present;
+  - breadth-first order;
+  - tag merges unchanged.
+- `tests/api/test_post_tag_implications.py` (7), through the real create and edit
+  paths:
+  - post creation and a post edit;
+  - URL import with tag import;
+  - the extension's request fields;
+  - the web client's request with implied tags already listed;
+  - no `tags:create` needed;
+  - the post snapshot.
+- **Negative controls:**
+  - with the previous `update_post_tags`, 12 of the 17 fail; the 5 that pass check
+    unchanged behaviour;
+  - applying the implications of every submitted tag fails the two tests of that rule.
+- Server suite: 1735 passed, 10 skipped, 1 xfailed, both against PostgreSQL 19 and the
+  image's own PostgreSQL.
+- Client: prettier and eslint pass on the changed lines.
+  `post_edit_sidebar_control.js` already failed prettier at the baseline on one other
+  line, which was left alone.
+
+**Development instance** (checked on 2026-12-11):
+- **API:**
+  - test tags in a chain, character implies copyright implies franchise;
+  - an upload with the extension's fields got all three;
+  - an edit that removed the implied tags kept them removed;
+  - adding another tag brought none back;
+  - a client-style full list was stored once.
+- **Edit page, in headless Chrome:**
+  - adding the character tag listed copyright and franchise;
+  - the save stored exactly that list, and the page showed it;
+  - removing franchise before saving: the server kept it, and the page then showed it.
+- The test posts and tags were deleted.
 
 <a id="t-030"></a>
 

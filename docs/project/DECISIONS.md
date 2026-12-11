@@ -30,6 +30,7 @@ Current navigation, maintained by the Planner.
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [DEC-006](#dec-006) | Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback | Accepted | [gallery-dl declined](#dec-006-gallery-dl) |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1); [Safebooru at Danbooru](#arc-001-safebooru) |
+| [ARC-002](#arc-002) | Implied tags: the server adds the implications of the tags a request adds | Accepted | — |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
@@ -525,6 +526,57 @@ case. Here Danbooru is the origin asked from the start, and Safebooru's own filt
 applied to its answer.
 
 ---
+
+<a id="arc-002"></a>
+
+## ARC-002 — Implied tags: the server adds the implications of the tags a request adds
+
+**Status:** Accepted · **Date:** 2026-12-11 · **Source:** Implementer, under the
+maintainer's delegation of pending decisions (T-029)
+
+### Context
+
+REQ-037 asks that tags added to a post through any path get the tags they imply, added
+by the server. Until now only the web client's tag input added them, as the user typed
+each tag. The user could then remove an implied tag before saving, or in a later edit,
+and it stayed removed. Every save sends the post's whole tag list, so the server cannot
+tell a removed implied tag from one that was never added.
+
+### Decision
+
+- **Which tags:** when a post is created or its tags are set, the server adds every tag
+  implied by a tag the post did not have before the request. Implications of implied
+  tags follow, and each tag is visited once, so a cycle ends.
+  - Tags the post already had bring no implications. So an implied tag removed in a later
+    edit stays removed, as in the web client before.
+  - Removing a tag never removes the tags it implied.
+- **Where:** in `posts.update_post_tags`, which post creation, post edits, URL import and
+  the companion extension's uploads all use.
+- **The web client** after a save shows the tags the server stored. Its edit page used to
+  keep showing the list as the user left it.
+
+### Alternatives considered
+
+- **Apply the implications of every submitted tag.** Rejected: an implied tag the user
+  removed would come back on every later save.
+- **Let the web client tell the server it applied implications itself.** Rejected: it
+  needs a new request field, and REQ-037 asks for the server to add them on every path.
+- **Skip the implications of a tag when the request already names some of them.**
+  Rejected: imported posts often carry a character's copyright tag too, and would then
+  miss that character's other implications.
+
+### Consequences
+
+- **One edge case:** adding a tag and removing one of its implied tags in the same edit
+  keeps the implied tag. The edit page shows it after saving, and removing it in a later
+  edit sticks.
+- **Unchanged:**
+  - tag merges move posts to the target tag without its implications;
+  - changing a tag's implications does not change existing posts (upstream #664 asks
+    for that);
+  - bulk tagging from the post list already sends implied tags, as the tag input adds
+    them.
+- The tag-import report covers only the submitted tags, not the implied ones.
 
 ---
 

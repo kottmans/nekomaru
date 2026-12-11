@@ -344,6 +344,18 @@ class TagInputControl extends events.EventTarget {
         return listItemNode;
     }
 
+    // Shows the list again from the tags, after the post took the tags the
+    // server saved: the server adds implied tags the list may not show (T-029).
+    refresh() {
+        this._tagToListItemNode.clear();
+        while (this._tagListNode.firstChild) {
+            this._tagListNode.removeChild(this._tagListNode.firstChild);
+        }
+        for (let tag of [...this.tags]) {
+            this._tagListNode.appendChild(this._createListItemNode(tag));
+        }
+    }
+
     _deleteListItemNode(tag) {
         const listItemNode = this._getListItemNode(tag);
         if (listItemNode) {

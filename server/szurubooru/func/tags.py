@@ -204,6 +204,26 @@ def get_or_create_tags_by_names(
     return existing_tags, new_tags
 
 
+def get_implied_tags(start: List[model.Tag]) -> List[model.Tag]:
+    """Every tag the given tags imply, directly or through the implications
+    of implied tags, in the order found; the given tags are left out.
+
+    Implications may form a cycle; each tag is visited once, so a cycle ends
+    where it meets a tag already seen (T-029).
+    """
+    seen = set(start)
+    found: List[model.Tag] = []
+    pending = list(start)
+    while pending:
+        tag = pending.pop(0)
+        for implied in tag.implications:
+            if implied not in seen:
+                seen.add(implied)
+                found.append(implied)
+                pending.append(implied)
+    return found
+
+
 def get_tag_siblings(tag: model.Tag) -> List[model.Tag]:
     assert tag
     tag_alias = sa.orm.aliased(model.Tag)

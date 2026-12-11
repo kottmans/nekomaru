@@ -229,6 +229,15 @@ class PostEditSidebarControl extends events.EventTarget {
             this._syncExpanderTitles();
         });
 
+        // After a save the post holds the tags the server stored, which may
+        // include implied tags removed from the list (T-029).
+        this._post.addEventListener("change", (e) => {
+            if (this._tagControl) {
+                this._tagControl.refresh();
+            }
+            this._syncExpanderTitles();
+        });
+
         if (this._noteTextareaNode) {
             this._noteTextareaNode.addEventListener("change", (e) =>
                 this._evtNoteTextChangeRequest(e)

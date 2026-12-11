@@ -752,9 +752,23 @@ def generate_post_thumbnail(post: model.Post) -> None:
 def update_post_tags(
     post: model.Post, tag_names: List[str]
 ) -> List[model.Tag]:
+    """Give a post the named tags, creating those that do not exist, and
+    the tags implied by each one it did not have (REQ-037, T-029).
+
+    Only tags this call adds bring their implications, so an implied tag
+    the post once lost is not added back by keeping the tag that implies it.
+    Returns the tags created.
+    """
     assert post
     existing_tags, new_tags = tags.get_or_create_tags_by_names(tag_names)
-    post.tags = existing_tags + new_tags
+    named = existing_tags + new_tags
+    had = set(post.tags)
+    added = [tag for tag in named if tag not in had]
+    chosen = set(named)
+    implied = [
+        tag for tag in tags.get_implied_tags(added) if tag not in chosen
+    ]
+    post.tags = named + implied
     return new_tags
 
 

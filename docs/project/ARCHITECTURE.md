@@ -381,6 +381,27 @@ resolvers.
 
 Editing a post's tags still needs `posts:edit:tags`, whether or not types are sent.
 
+<a id="arch-implied-tags"></a>
+
+### Implied tags (REQ-037, T-029)
+
+Decided in [ARC-002](DECISIONS.md#arc-002). `posts.update_post_tags` gives a post the
+named tags, then adds every tag implied by a named tag the post did not have before.
+- `tags.get_implied_tags` follows implications breadth first and visits each tag once,
+  so a cycle ends.
+- Tags the post already had bring no implications, so an implied tag removed earlier is
+  not added back.
+- Implied tags always exist already, so adding one needs no `tags:create`. The tag-import
+  report covers only the submitted tags.
+
+Every path that sets a post's tags goes through this function: post creation, post
+edits, URL import and the companion extension's uploads. Tag merges and changes to a
+tag's implications do not touch posts.
+
+The web client's tag input still adds implied tags as the user types. After a save or
+a merge, the post edit page redraws the tag list from the tags the server stored
+(`TagInputControl.refresh`).
+
 ### API changes, all additive (REQ-002)
 
 - `POST /api/posts/import-preview` with `contentUrl` is new and read-only. It needs a post

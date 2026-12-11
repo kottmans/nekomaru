@@ -25,7 +25,8 @@ and its resolver is retired by T-033.
 
 - Built on 2026-12-10, committed locally, not pushed, and waiting for review:
   [T-010](TASKS.md#t-010), [T-012](TASKS.md#t-012)'s preparation,
-  [T-030](TASKS.md#t-030), [T-033](TASKS.md#t-033) and [T-031](TASKS.md#t-031).
+  [T-030](TASKS.md#t-030), [T-033](TASKS.md#t-033), [T-031](TASKS.md#t-031) and
+  [T-029](TASKS.md#t-029).
 
 ## Completed
 
@@ -121,7 +122,8 @@ and its resolver is retired by T-033.
    runs 19). Both ship in one Phase 5 window with the secret rotation
    ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of 2026-12-10.
 2. Phase 4, scoped by the maintainer on 2026-12-10 ([DEC-006](DECISIONS.md#dec-006)):
-   - [T-029](TASKS.md#t-029): tag implications applied by the server;
+   - [T-029](TASKS.md#t-029): tag implications applied by the server (built 2026-12-11,
+     in review; [ARC-002](DECISIONS.md#arc-002));
    - [T-030](TASKS.md#t-030): Safebooru links through Danbooru's API (built
      2026-12-10, in review);
    - [T-031](TASKS.md#t-031): a Konachan resolver (built 2026-12-10, in review);
