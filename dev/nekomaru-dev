@@ -68,9 +68,10 @@ IMAGES = {
 POSTGRES_IMAGE = "docker.io/library/postgres:19.0-alpine3.25"
 # Where the database volume is mounted. From version 18 the image keeps its
 # data under /var/lib/postgresql/<major>/docker and declares the parent;
-# images before 18 keep it in /var/lib/postgresql/data. Going back to the
-# PostgreSQL 11 volume means changing VOLUMES, POSTGRES_IMAGE and this
-# together (DEVELOPMENT, "PostgreSQL 19 since 2026-12-10").
+# images before 18 keep it in /var/lib/postgresql/data. Starting the
+# PostgreSQL 11 volume for a check means changing both VOLUMES entries,
+# POSTGRES_IMAGE and this together; it never shares the current media
+# volume (DEVELOPMENT, "PostgreSQL 19 since 2026-12-10").
 POSTGRES_DATA = "/var/lib/postgresql"
 # Probe TCP, not the socket: during first-run initialization the PostgreSQL
 # image runs a temporary socket-only server that the API cannot reach.

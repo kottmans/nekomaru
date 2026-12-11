@@ -861,3 +861,43 @@ fixture, 3 of the 4 fail.
 **Checks:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
 1767 passed, 10 skipped, 1 xfailed (with the T-010 and T-033 corrections). The tool
 passes black, isort and flake8 at the server's settings.
+
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-012.md#round-2) resolved T-012-F001 and T-012-F002, and found
+[T-012-F003](reviews/T-012.md#t-012-f003). The documented way back started the old
+database on the current media volume. Since the move, PostgreSQL 19 has replaced or
+deleted files there that the old database still lists. The old sequence also gives out
+post IDs that PostgreSQL 19 has already used, and the same ID gives the same paths, so an
+upload there overwrites the newer post's files.
+
+No media snapshot was taken at the development move, so there is no matching media for a
+real return to PostgreSQL 11. DEVELOPMENT now describes starting the old database as an
+isolated check, not a way back:
+- `down` leaves the current database and media volumes unused and together, with an
+  optional export of both;
+- the read-only `PG_VERSION` check comes first;
+- four settings change together, the fourth being `VOLUMES["media"]`, set to its own
+  volume, `<project>-media-pg11`;
+- `up` creates that volume empty and upgrades the old schema.
+
+The comment in `dev/nekomaru-dev` says the same.
+
+**Rehearsal (2026-12-11),** with a labelled copy of the retained volume in place of the
+volume itself, and the four settings changed as written:
+- the server started healthy on PostgreSQL 11.22, at migration `a26be277dcfd`, with an
+  empty `<project>-media-pg11`;
+- `smoke` passed 15 of 15;
+- its uploads took post IDs 185 and 186, which PostgreSQL 19 had already given out (its
+  sequence stood at 308), and their files went to the check's volume;
+- afterwards the current database volume (1394 files) and media volume (582 files) had
+  the same SHA-256 digest over every file's path and contents as before;
+- with the settings restored, PostgreSQL 19 passed `smoke` 15 of 15;
+- the copy and the check's media volume were deleted, and the retained volume still
+  holds `PG_VERSION` 11.
+
+`dev/nekomaru-dev` passes black, isort and flake8 at the server's settings.
+
+**For the Phase 5 runbook:** the production move stops the server and takes the database
+dump and a media snapshot together. A rollback restores both as a pair, never the old
+database alone on media the new one has written.

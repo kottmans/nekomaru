@@ -64,25 +64,49 @@ later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain`
 
 **PostgreSQL 19 since 2026-12-10.** An instance created before then kept its database in
 `<project>-database`, under PostgreSQL 11. It was moved with a dump and restore: every
-table's row count matched (T-012). The tool no longer uses or removes that volume. It is
-the way back. Run `down`, then change three settings together in `dev/nekomaru-dev`:
+table's row count matched (T-012). The tool no longer uses or removes that volume.
 
-| Setting | PostgreSQL 19 (current) | PostgreSQL 11 (way back) |
-|---|---|---|
-| `VOLUMES["database"]` | `f"{PROJECT}-database-pg19"` | `f"{PROJECT}-database"` |
-| `POSTGRES_IMAGE` | `"docker.io/library/postgres:19.0-alpine3.25"` | `"docker.io/library/postgres:11-alpine"` |
-| `POSTGRES_DATA` | `"/var/lib/postgresql"` | `"/var/lib/postgresql/data"` |
+**Starting that database again is an isolated check, not a way back.** No copy of the
+media was taken at the move, and PostgreSQL 19 has written to the media volume since. The
+old database must never share it. It would list files that have since been replaced or
+deleted, and its uploads would reuse post IDs that PostgreSQL 19 has already given out.
+The same ID gives the same file paths, so such an upload would overwrite the newer post's
+files for good. The check therefore gets a media volume of its own:
 
-Images before version 18 keep the cluster in `/var/lib/postgresql/data`; mounted anywhere
-else, the old image starts a new, empty cluster. Before `up`, check that the volume holds
-the old cluster: `podman --remote=false run --rm --network none -v
-<project>-database:/v:ro docker.io/library/postgres:11-alpine cat /v/PG_VERSION` prints
-`11`. Two things to know before using it: `up` starts the server, which upgrades the old
-database to the current schema, and the media volume is shared, so it also holds the
-files of posts made since the move, which the old database does not list. On
-2026-12-11 these settings opened a copy of the retained volume as the PostgreSQL 11
-cluster, with every table's row count equal to the count taken before the move. To
-delete the volume once it is no longer wanted: `podman volume rm <project>-database`.
+1. Run `down`. Nothing below mounts or changes `<project>-database-pg19` or
+   `<project>-media`, so the current database and its media stay together. For a copy
+   outside podman, export both now, while nothing runs: `podman --remote=false volume
+   export <project>-database-pg19 -o <file>`, and the same for `<project>-media`.
+2. Check that the old volume holds the old cluster: `podman --remote=false run --rm
+   --network none -v <project>-database:/v:ro docker.io/library/postgres:11-alpine cat
+   /v/PG_VERSION` prints `11`.
+3. Change four settings together in `dev/nekomaru-dev`:
+
+   | Setting | PostgreSQL 19 (current) | PostgreSQL 11 check |
+   |---|---|---|
+   | `VOLUMES["database"]` | `f"{PROJECT}-database-pg19"` | `f"{PROJECT}-database"` |
+   | `VOLUMES["media"]` | `f"{PROJECT}-media"` | `f"{PROJECT}-media-pg11"` |
+   | `POSTGRES_IMAGE` | `"docker.io/library/postgres:19.0-alpine3.25"` | `"docker.io/library/postgres:11-alpine"` |
+   | `POSTGRES_DATA` | `"/var/lib/postgresql"` | `"/var/lib/postgresql/data"` |
+
+   Images before version 18 keep the cluster in `/var/lib/postgresql/data`; mounted
+   anywhere else, the old image starts a new, empty cluster.
+4. Run `up`. It creates `<project>-media-pg11`, empty and labelled for this checkout. The
+   old posts are listed without their files. The server upgrades the old database to the
+   current schema; to keep it as it was at the move, export `<project>-database` before
+   this step.
+
+To finish, run `down`, put the four settings back and run `up`. With the check's
+settings, `reset --yes` deletes `<project>-database` and `<project>-media-pg11`, never
+the current pair. To delete the check's volumes once they are no longer wanted: `podman
+--remote=false volume rm <project>-database <project>-media-pg11`.
+
+On 2026-12-11 these steps were followed with a labelled copy of the old volume in place of
+the volume itself. The server started on PostgreSQL 11.22 with its own empty media
+volume, upgraded the copy to the current schema and passed the smoke test 15 of 15. Its
+uploads took post IDs 185 and 186, which PostgreSQL 19 had already given out, and went to
+the check's media volume. Afterwards the current database and media volumes held the same
+files with the same contents as before, and PostgreSQL 19 passed the smoke test again.
 
 **Safeguards.**
 
