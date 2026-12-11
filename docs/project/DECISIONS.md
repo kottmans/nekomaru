@@ -632,6 +632,15 @@ change together with a database row ([T-034 reviews](reviews/T-034.md)).
 - A crash or a failed deletion can leave a file no row names; it takes space only.
 - Upstream changes to the post file functions need merging with care.
 
+### Amendment — 2026-12-11 (review round 4)
+
+Which files go when the session cannot tell how its transaction ended is decided by the
+database's record of that transaction (`pg_xact_status`, by the ID noted before the
+first files are written), not by reading the post's row, which shows the old row while a
+commit is under way. Only an engine-bound session's own commit is taken as certain. The
+server therefore needs PostgreSQL 13 or later; production moves to 19 before the new
+images start ([T-034](TASKS.md#t-034), [T-012](TASKS.md#t-012)).
+
 <a id="sec-001"></a>
 
 ## SEC-001 — Every download goes through one guarded fetch; yt-dlp through a filtering proxy

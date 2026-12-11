@@ -120,13 +120,21 @@ change commits, and the new ones when it does not, with the same savepoint rules
 deletions. A savepoint that ends without being released undoes its changes, and those of
 savepoints begun inside it that get no end of their own, at once, and expires the posts
 it changed, so that the same post object is read again as the database has it before it
-changes again. When the outermost transaction ends without a commit the session saw, the
-database may have committed all the same, its answer lost: each changed post's row is
-read again, and only the files its version no longer names are deleted; if the row
-cannot be read, both versions stay. New files and new directories are synced in their
-parents before the row can name them, and a write that fails after creating its file
-removes it. At worst, after a crash, a failed deletion or an outcome that could not be
-read, a file no row names is left behind. A new post's
+changes again. A change not flushed yet is registered with the savepoint or transaction
+it is made in from the moment it takes its token; such an end, or a transaction's
+rollback, forgets it. Only a commit the database answered is certain: the replaced and
+deleted files go at once only when a session bound to the engine, as the server's
+request sessions are, sees its own commit. In any other end (a rollback, a commit whose
+answer was lost, or the commit of a session joined to a transaction its caller owns,
+which commits nothing yet) the database's record of the transaction decides. Its ID
+(`pg_current_xact_id()`) is noted before the transaction's first files are written, and
+`pg_xact_status` is read on a connection of its own: committed, the replaced and deleted
+files go; aborted, the new ones; still in progress or not known, both versions stay. A
+read of the row would not do: while a commit is under way it shows the old row. The
+server therefore needs PostgreSQL 13 or later. New files and new directories are synced
+in their parents before the row can name them, and a write that fails after creating its
+file removes it. At worst, after a crash, a failed deletion or an outcome that could not
+be known, a file no row names is left behind. A new post's
 files keep the name without a token and are written in place at its insert: its ID is
 never given out again. Posts from before T-034 keep their names until their files next
 change. `ops/secret-rotation.py` and `szuru-admin --reset-filenames` keep a name's token

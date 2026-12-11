@@ -527,6 +527,55 @@ Now:
   smoke 15 of 15 and the live edit check again (a refused edit kept the files and
   checksum; an accepted one got new addresses, the old ones answering 404).
 
+### Review round 4 corrections — 2026-12-11
+
+[Review round 4](reviews/T-034.md#round-4) found two remaining faults, both Critical:
+- **[T-034-F002](reviews/T-034.md#t-034-f002):** a session joined to a transaction its
+  caller owns deleted the old files at its own commit, which commits nothing yet; the
+  caller then rolled back and the row named missing files. Reading the row again after an
+  unheard commit could also show the old row while the commit was still under way, so the
+  new files went and the commit then landed.
+- **[T-034-F003](reviews/T-034.md#t-034-f003):** a change not flushed yet waits on the
+  post object itself. Closing its savepoint left it there, and a later edit of the same
+  post committed the abandoned custom thumbnail.
+
+Now:
+- **Only a commit the database answered is certain.** The replaced and deleted files go at
+  once only when a session bound to the engine sees its own commit, which is how the
+  server's request sessions work. A session bound to a connection may have joined its
+  caller's transaction, and its commit then releases a savepoint at most.
+- **The database's record decides the rest.** The first change of a transaction notes the
+  database transaction's ID (`pg_current_xact_id()`), before any of its files is written.
+  In any other end of the outermost transaction (a rollback, a lost answer, a joined
+  session's commit), `pg_xact_status` read on a connection of its own decides: committed,
+  the replaced and deleted files go; aborted, the new ones; in progress or not known, both
+  versions stay, logged. The row is no longer read again.
+- **Pending changes.** Taking a new version registers the post with the savepoint or
+  transaction it is made in. A savepoint that ends without being released, or a
+  transaction that rolls back, forgets the post's pending content, thumbnail and replaced
+  names, and a savepoint's end also expires the post, so that its token is read again.
+- **PostgreSQL 13 or later** is needed for these functions. Production moves from 11 to 19
+  before the new images start ([T-010's deployment plan](#t-010), steps 2 and 3).
+- **Tests** (10 more, counting parameters): a commit still under way when its answer is
+  lost; an edit through a joined session, in both join modes, with the caller rolling back
+  or committing; a post's deletion through a joined session; a custom thumbnail abandoned
+  before its flush by closing or rolling back its savepoint, or by rolling back the
+  transaction, then a content edit. The round-3 code fails all 10: a commit still under
+  way left the committed row naming missing content, and a joined session's rollback left
+  the post's original files deleted.
+- **Mutation check:** treating a joined session's commit as certain fails 6; taking "in
+  progress" for "aborted" 5; reading the status on the session's own connection 4;
+  keeping a savepoint's pending changes 2; keeping a rolled-back transaction's 1; not
+  expiring a post whose pending change was forgotten 1. Noting the transaction's ID only
+  when the first deletion is queued, not before writing, fails none: queueing notes it as
+  well. The earlier call is a second layer, so that a failed read of the ID stops the edit
+  before any file exists.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1828 passed, 10 skipped, 1 xfailed, with the same warnings as before; no test database
+  was left on PostgreSQL 19. black, isort and flake8 pass on the changed files. The
+  development instance, rebuilt, passed smoke 15 of 15 and the live edit check, and no
+  media file the checks created was left behind.
+
 ---
 
 ## Phase 3 — Visual identity and homepage (NEKO-001)

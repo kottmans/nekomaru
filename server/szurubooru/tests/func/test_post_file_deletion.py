@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 import sqlalchemy as sa
 
-from szurubooru import db
+from szurubooru import db, model
 from szurubooru.func import files, post_files, posts
 
 
@@ -51,8 +51,15 @@ def _paths(post):
 
 
 def _nothing_waits():
-    """No deletion is left waiting with a transaction that has ended."""
-    return not db.session.info.get(post_files._CHANGES)
+    """Nothing is left waiting with a transaction that has ended."""
+    return not any(
+        db.session.info.get(key)
+        for key in (
+            post_files._CHANGES,
+            post_files._PENDING,
+            post_files._TRANSACTIONS,
+        )
+    )
 
 
 def _bump_version_elsewhere(sessions, post_id):
@@ -310,5 +317,26 @@ def test_a_session_removed_inside_a_savepoint_keeps_the_files(
     sessions.remove()
     db.session.add(post_factory())
     db.session.commit()
+    assert posts.try_get_post_by_id(post_id) is not None
+    assert all(files.has(path) for path in paths)
+
+
+@pytest.mark.parametrize("mode", ["conditional_savepoint", "create_savepoint"])
+def test_a_joined_sessions_deletion_waits_for_its_callers_transaction(
+    sessions, post_factory, mode
+):
+    # T-034-F002: the joined session's commit commits nothing yet, and the
+    # caller rolls back.
+    post = _stored_post(post_factory)
+    post_id = post.post_id
+    paths = _paths(post)
+    with sessions.get_bind().connect() as connection:
+        outer = connection.begin()
+        joined = sa.orm.Session(bind=connection, join_transaction_mode=mode)
+        with patch("szurubooru.db.session", joined):
+            posts.delete(joined.get(model.Post, post_id))
+            joined.commit()
+        joined.close()
+        outer.rollback()
     assert posts.try_get_post_by_id(post_id) is not None
     assert all(files.has(path) for path in paths)

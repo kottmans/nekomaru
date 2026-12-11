@@ -6,7 +6,8 @@ that rejected the edit left the old row naming the new bytes. Now each change
 writes a new version under a random token kept in the row: nothing serves it
 before the row commits, the old version goes after the commit, and the new
 one goes if the change does not commit. These tests commit for real, in a
-schema of their own.
+schema of their own: when the session cannot tell how its transaction
+ended, the database's record of it decides.
 """
 
 import io
@@ -333,7 +334,8 @@ def _commit_unheard():
 def test_a_commit_whose_answer_was_lost_keeps_the_committed_files(
     data_dir, post_factory, read_asset
 ):
-    # T-034-F002: the session did not hear of the commit; the row decides.
+    # T-034-F002: the session did not hear of the commit; the database's
+    # record of the transaction decides.
     post = _post_with_files(post_factory, read_asset)
     post_id = post.post_id
     old = set(_named(post))
@@ -357,14 +359,130 @@ def test_an_outcome_that_cannot_be_read_keeps_both_versions(
     posts.update_post_content(post, _png("red"))
 
     with patch.object(
-        post_files, "_row_tokens", side_effect=OSError("unreachable")
+        post_files, "_transaction_status", side_effect=OSError("unreachable")
     ), caplog.at_level(logging.WARNING, logger="szurubooru.func.post_files"):
         _commit_unheard()
 
+    assert "unreachable" in caplog.text
     assert "both versions are kept" in caplog.text
     stored = posts.get_post_by_id(post_id)
     assert files.get(posts.get_post_content_path(stored)) == _png("red")
     assert all(files.get(path) == data for path, data in old.items())
+
+
+def test_a_commit_still_under_way_keeps_both_versions(
+    data_dir, post_factory, read_asset, caplog
+):
+    # T-034-F002: the answer is lost before the commit lands. Others still
+    # read the old row then, though the commit goes through afterwards.
+    post = _post_with_files(post_factory, read_asset)
+    post_id = post.post_id
+    old = dict(_named(post))
+    posts.update_post_content(post, _png("red"))
+    db.session.flush()
+    engine = db.session.get_bind()
+    # An idle connection older than the session's: the pool hands it out
+    # first, so the outcome is read beside the transaction, not in it.
+    with engine.connect():
+        pass
+    held = []
+    real_rollback = engine.dialect.do_rollback
+
+    def lost_before_it_lands(connection):
+        held.append(getattr(connection, "dbapi_connection", connection))
+        raise sa.exc.OperationalError(
+            "COMMIT", {}, Exception("connection lost")
+        )
+
+    def not_the_held_one(connection):
+        if getattr(connection, "dbapi_connection", connection) not in held:
+            real_rollback(connection)
+
+    with patch.object(
+        engine.dialect, "do_commit", side_effect=lost_before_it_lands
+    ), patch.object(
+        engine.dialect, "do_rollback", side_effect=not_the_held_one
+    ), caplog.at_level(
+        logging.WARNING, logger="szurubooru.func.post_files"
+    ):
+        with pytest.raises(sa.exc.OperationalError):
+            db.session.commit()
+        db.session.rollback()
+    assert all(files.get(path) == data for path, data in old.items())
+
+    held[0].commit()
+
+    stored = posts.get_post_by_id(post_id)
+    assert stored.file_token
+    assert files.get(posts.get_post_content_path(stored)) == _png("red")
+    assert files.get(posts.get_post_thumbnail_path(stored)) == (
+        posts._thumbnail_of(_png("red"))
+    )
+    assert "in progress" in caplog.text
+
+
+@pytest.mark.parametrize("ending", ["rollback", "commit"])
+@pytest.mark.parametrize("mode", ["conditional_savepoint", "create_savepoint"])
+def test_a_joined_session_waits_for_its_callers_transaction(
+    data_dir, post_factory, read_asset, caplog, mode, ending
+):
+    # T-034-F002: the commit of a session joined to a transaction its caller
+    # owns commits nothing yet; the caller can still roll it back.
+    post = _post_with_files(post_factory, read_asset)
+    post_id = post.post_id
+    old = dict(_named(post))
+    db.session.remove()
+    with db.session.get_bind().connect() as connection:
+        outer = connection.begin()
+        joined = sa.orm.Session(
+            bind=connection, autoflush=False, join_transaction_mode=mode
+        )
+        with patch("szurubooru.db.session", joined), caplog.at_level(
+            logging.WARNING, logger="szurubooru.func.post_files"
+        ):
+            edited = posts.get_post_by_id(post_id)
+            posts.update_post_content(edited, _png("red"))
+            new = posts.get_post_content_path(edited)
+            joined.commit()
+        joined.close()
+        getattr(outer, ending)()
+
+    stored = posts.get_post_by_id(post_id)
+    if ending == "rollback":
+        assert stored.file_token is None
+        assert _named(stored) == old
+    else:
+        assert posts.get_post_content_path(stored) == new
+        assert files.get(new) == _png("red")
+    assert "in progress" in caplog.text
+
+
+@pytest.mark.parametrize("end", ["close", "rollback", "transaction"])
+def test_a_change_abandoned_before_its_flush_gives_nothing_to_a_later_edit(
+    data_dir, post_factory, read_asset, end
+):
+    # T-034-F003: nothing was flushed, so no file was written; the change
+    # waited on the post object itself.
+    post = _post_with_files(post_factory, read_asset)
+    if end == "transaction":
+        posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
+        db.session.rollback()
+    else:
+        savepoint = db.session.begin_nested()
+        posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
+        getattr(savepoint, end)()
+
+    posts.update_post_content(post, _png("red"))
+    db.session.commit()
+
+    stored = posts.get_post_by_id(post.post_id)
+    named = _named(stored)
+    assert named[posts.get_post_content_path(stored)] == _png("red")
+    assert posts.get_post_thumbnail_backup_path(stored) not in named
+    assert named[posts.get_post_thumbnail_path(stored)] == (
+        posts._thumbnail_of(_png("red"))
+    )
+    assert _unnamed(data_dir) == []
 
 
 def test_a_failed_sync_removes_the_file_it_created(

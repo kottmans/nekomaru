@@ -32,7 +32,7 @@ links refused with a pointer to the extension.
 - Built on 2026-12-11, committed locally, not pushed. The batch's reviews approved T-036
   (round 1), the importer's T-016 (round 2) and T-035 (round 3).
   [T-034](TASKS.md#t-034), a post's changed files under names of their own
-  ([ARC-003](DECISIONS.md#arc-003)), corrected after round 3, waits for round 4 together
+  ([ARC-003](DECISIONS.md#arc-003)), corrected after round 4, waits for round 5 together
   with the importer's T-015.
 - [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
   request's session. Ready, before the Phase 5 deployment.
@@ -144,7 +144,7 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 4 of [T-034](TASKS.md#t-034), together with the importer's T-015.
+1. Review round 5 of [T-034](TASKS.md#t-034), together with the importer's T-015.
 2. [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
    request's session can fail a list request with HTTP 500. Before the Phase 5 deployment.
 3. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy

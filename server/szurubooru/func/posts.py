@@ -574,6 +574,20 @@ def _new_file_version(post: model.Post) -> None:
         ),
     )
     post.file_token = secrets.token_hex(16)
+    session = sa.orm.object_session(post)
+    if session is not None:
+        post_files.change_pending(
+            session, post, lambda: _forget_pending_files(post)
+        )
+
+
+def _forget_pending_files(post: model.Post) -> None:
+    """Drop a change of the post's files that no flush has written: its
+    savepoint ended without being released, or its transaction rolled back.
+    """
+    for name in ("__content", "__thumbnail", _REPLACED):
+        if hasattr(post, name):
+            delattr(post, name)
 
 
 def _sync_post_content(post: model.Post) -> None:
@@ -593,6 +607,7 @@ def _sync_post_content(post: model.Post) -> None:
         return
     delattr(post, _REPLACED)
     session = sa.orm.object_session(post)
+    post_files.begin_change(session)
     content_path = get_post_content_path(post)
     custom_path = get_post_thumbnail_backup_path(post)
     written = []  # type: List[str]
