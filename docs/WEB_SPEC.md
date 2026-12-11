@@ -58,14 +58,20 @@ existing "dark theme" setting, which adds `darktheme` to `<body>`. The tokens li
 | Focus ring | `#0B6FC2` | `#F7A8B0` |
 | Accent (decoration only, never body text) | `#1E90E8` blue, `#F28C96` pink | `#3BA4F5` blue, `#F7A8B0` pink |
 | Active tab and chip fill | `#D6ECFB` | `#22355A` |
+| Current-page chip fill / text (Account, Register, Log in) | `#14213D` / `#FFFFFF` | `#22355A` / `#EAF1FB`, pink `#F7A8B0` outline |
+| Placeholder text | `#4A5670` (muted) | `#A9B7CF` (muted) |
+| Invalid field border / fill | `#C42B2B` / `#FFF5F5` | `#FF8E8E` / `#2C1A2E` |
+| Valid field border / fill | `#2B7A3D` / `#F5FFF5` | `#6FD08C` / `#10291F` |
 | Disabled button fill / text | `#D3DCE8` / `#4A5670` | `#2A3B5C` / `#A9B7CF` |
 
 <a id="contrast"></a>
 
 ## 3. Measured contrast
 
-The ratios use the WCAG 2.x relative-luminance formula, computed on 2026-12-10. A pair
-not listed is not used for text or control boundaries.
+The ratios use the WCAG 2.x relative-luminance formula, computed on 2026-12-10. The table
+covers the theme's token pairs, including form states. The rendered sweep in §9 measures
+what the browser actually draws, so it also catches a pair that a state or an upstream rule
+produces without a token.
 
 | Theme | Pair | Ratio | Needs |
 |---|---|---|---|
@@ -79,6 +85,13 @@ not listed is not used for text or control boundaries.
 | Light | Control border on surface | 3.87 | 3 |
 | Light | Focus ring on surface / on ground | 5.16 / 4.67 | 3 |
 | Light | Accent blue as large display text on surface | 3.38 | 3 |
+| Light | Placeholder on input surface | 7.35 | 4.5 |
+| Light | Text on invalid fill / on valid fill | 14.93 / 15.60 | 4.5 |
+| Light | Placeholder on invalid fill / on valid fill | 6.87 / 7.18 | 4.5 |
+| Light | Invalid border on surface / on its fill | 5.63 / 5.27 | 3 |
+| Light | Valid border on surface / on its fill | 5.31 / 5.19 | 3 |
+| Light | Current-page chip text on its fill | 15.97 | 4.5 |
+| Light | Current-page outline on navigation | 15.97 | 3 |
 | Dark | Text on surface / on ground | 13.39 / 15.30 | 4.5 |
 | Dark | Muted text on surface / on ground | 7.51 / 8.58 | 4.5 |
 | Dark | Link on surface / on ground | 8.07 / 9.22 | 4.5 |
@@ -89,9 +102,17 @@ not listed is not used for text or control boundaries.
 | Dark | Outline on surface | 11.58 | 3 |
 | Dark | Control border on surface | 4.89 | 3 |
 | Dark | Focus ring on surface / on ground | 8.11 / 9.26 | 3 |
+| Dark | Placeholder on input fill (`#0F1A2E`) | 8.58 | 4.5 |
+| Dark | Text on invalid fill / on valid fill | 14.27 / 13.59 | 4.5 |
+| Dark | Placeholder on invalid fill / on valid fill | 8.01 / 7.62 | 4.5 |
+| Dark | Invalid border on surface / on its fill | 6.89 / 7.35 | 3 |
+| Dark | Valid border on surface / on its fill | 8.03 / 8.15 | 3 |
+| Dark | Current-page chip text on its fill | 10.71 | 4.5 |
+| Dark | Current-page outline on navigation (pink on chips) | 11.58 (8.11) | 3 |
 
 The light theme's focus ring is the link blue, not the accent pink: pink on white measures
-2.34:1.
+2.34:1. The ring sits 2 px outside a field, so on a marked field it is measured against the
+surface around it, as above.
 
 <a id="type"></a>
 
@@ -111,8 +132,11 @@ The light theme's focus ring is the link blue, not the accent pink: pink on whit
 
 - **Top navigation:** a surface-coloured bar with a 3 px outline along its bottom.
   - The Home item shows the small logo, with "Home" kept as its accessible name.
-  - Links are rounded pills; the current page has the active fill.
-  - Account, Register and Log in are outlined pills on the pink chip fill.
+  - Links are rounded pills. The current page has the active fill and a 2 px inset outline,
+    and its link carries `aria-current="page"`.
+  - Account, Register and Log in are outlined pills on the pink chip fill. On its own page
+    the chip inverts to the current-page chip colours (§2), so it stays distinct from the
+    other chips.
   - Below 1000 px, upstream's menu button shows the instance name and a menu icon, and opens
     the stacked list as before.
 - **Content panels** (`.content-wrapper` that is not `.transparent`): a surface with a 3 px
@@ -123,8 +147,16 @@ The light theme's focus ring is the link blue, not the accent pink: pink on whit
   - when pressed, the shadow closes and the button shifts by the same amount;
   - when disabled, the disabled colours and no shadow.
 - **Inputs, selects and text areas:** a 2 px control border, 12 px radius, on the surface.
+  Placeholder text is the muted colour at full opacity.
+- **Validation states:** after a submit attempt, upstream's validator marks each field of
+  the form.
+  - An invalid field has the invalid border and fill (§2), and a valid field the valid ones.
+  - Text keeps the theme's text colour on both fills.
+  - The browser's own validation message names the first invalid field, so colour is not
+    the only cue.
 - **Focus:** a 3 px solid ring with a 2 px offset in the focus-ring colour, on every
-  focusable element, shown on keyboard focus (`:focus-visible`).
+  focusable element, shown on keyboard focus (`:focus-visible`). Fields marked by
+  validation keep the ring.
 - **Messages:** info, error and success keep their meaning colours, with rounded corners and
   a 2 px border.
 - **Post thumbnails:** framed in the link blue, as upstream frames them in its main colour.
@@ -146,10 +178,22 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
 | Recent uploads: the 12 newest posts as square thumbnails that link to their posts | the viewer may list posts | the existing post search, with the viewer's safety settings applied as on the post list |
 | Footer: version, build date, history link | as upstream | as upstream |
 
-- No new API endpoint or response field is used. What a signed-out visitor sees follows
-  the anonymous rank's privileges exactly as before, so nothing new reaches them.
-- Each thumbnail's alternative text is "Post #<id>". The featured post keeps upstream's
-  content and notes behaviour, including video.
+- No new API endpoint or response field is used. What a signed-out visitor sees is decided
+  by the deployment's privilege policy for the anonymous rank, which the server enforces.
+  The homepage shows them only data that policy already allows:
+  - Under the policy of the development template (`dev/config.yaml.template`), listing and
+    viewing posts need a regular account. A signed-out visitor sees the logo, the
+    statistics and the footer, and the client sends no post search.
+  - Under upstream's shipped defaults (`server/config.yaml.dist`), the anonymous rank may
+    list and view posts and see the featured post. A signed-out visitor then also sees the
+    featured post and recent uploads. These are the same posts the post list already shows
+    them.
+- Each thumbnail's alternative text is "Post #<id>".
+- The featured artwork's alternative text is the post and its tags: "Post #<id>, tagged
+  <tags>". Tags are listed with underscores read as spaces, up to 20, then "and <n> more".
+  For a video, the same text is the video's accessible name.
+- The featured post keeps upstream's content and notes behaviour, including video. Its
+  resize handling ends when the homepage is left.
 - If `/api/info` fails, the existing error message appears. If the recent-uploads search
   fails, that section says so in one line and the rest of the page stays.
 - **Display sizes:** the logo is up to 560 px wide; statistics figures are Fredoka at
@@ -197,8 +241,30 @@ The NEKO-001 browser matrix, which [TESTING §5](project/TESTING.md#manual) refe
 - **States:** signed in as a regular user, and signed out.
 - **Views:** the homepage, post list, post, upload, tags, pools, comments, users, settings,
   login and help.
+- **Combinations:** every view at both widths, in both themes and both states (88), plus
+  the homepage at 320 px in each theme and state (4), so 92 in each browser.
+  - A view the state cannot use is still visited.
+  - The record gives each outcome: rendered, redirected, or showing a permission message.
+- **Rendered contrast:** in each combination, every visible text run, input value and
+  placeholder is compared with the background composited under it.
+  - The required ratio comes from the rendered size and weight (§1).
+  - Disabled controls are exempt (1.4.3), and text drawn over an image is not measured.
+  - Tag and pool category colours are instance data set by administrators. They are listed
+    separately rather than counted against the theme.
+- **Form pass**, both themes:
+  - forms: login and registration (signed out, with self-registration enabled for the
+    latter), and account editing (signed in);
+  - states: before submitting, after an invalid submit, Tab and Shift+Tab between an
+    invalid field and its neighbour, and a field made valid while focused;
+  - at each state, the focused field shows the ring, and the text and placeholder contrast
+    is measured.
 - **Keyboard pass:** the navigation and the homepage, with a visible focus ring at every
   stop.
+- **Accessible names:** the homepage logo, the Home and Settings links, the featured
+  artwork, and `aria-current` on the current page's link.
+- **Homepage lifecycle:** open Home with a featured post, leave through the navigation and
+  resize, repeated over several visits. Expected: no script errors, and later resize
+  handling still runs (the post view refits).
 
-Automated screenshots in headless browsers against the development instance are
-acceptable. A task records each combination it checked and the result.
+Automated checks in headless browsers against the development instance are acceptable. A
+task records each combination it checked and its outcome.

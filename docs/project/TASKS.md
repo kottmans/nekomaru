@@ -89,6 +89,36 @@ tag creation (#498) is out of scope.
 
 REQ-046 and PRD-001 record the target. The AGENTS context table now points to WEB_SPEC.
 
+### Corrections for review round 1 (implementer, 2026-12-10)
+
+Review: [reviews/T-023.md](reviews/T-023.md#round-1).
+
+- **T-023-F001:** [WEB_SPEC](../WEB_SPEC.md) now covers the rendered form states.
+  - §2 adds tokens for placeholders, invalid and valid fields, and the current-page chip.
+  - §3 lists their pairs: placeholders, text and placeholder on both validation fills,
+    both borders against the surface and their own fill, and the current-page chip and
+    outline.
+  - §3 no longer claims to list every rendered pair. The rendered sweep in §9 measures
+    what the browser draws, which is how the two missed pairs were found.
+  - §5 specifies the validation states, the focus ring on marked fields and the
+    current-page treatment.
+  - §9 now requires:
+    - every combination visited, with its outcome recorded;
+    - a rendered-contrast sweep in each combination;
+    - a form pass covering login, registration and account editing in both themes, with
+      focused invalid and valid fields;
+    - an accessible-name check;
+    - the homepage route-change and resize check.
+- **T-023-F002:** §6 now says the deployment's anonymous privileges decide what signed-out
+  visitors see. It gives the outcome under the development template and under upstream's
+  shipped defaults.
+- **The 84 combinations of round 1:** the 88 combinations minus login while signed in at
+  both widths and in both themes. Those 4 were skipped because opening the login page
+  signs the user out (upstream's `LoginController` calls `api.forget()`). Round 2 visits
+  all 92 and signs in again after that page.
+
+The checks this plan specifies ran for T-024 and T-025; their results are recorded there.
+
 <a id="t-024"></a>
 
 ## T-024 — Bring the Sticker theme and brand assets into the client
