@@ -14,6 +14,7 @@ from szurubooru.func import fetch
 from szurubooru.func.sources import (
     base,
     danbooru,
+    konachan,
     limiter,
     yandere,
     zerochan,
@@ -25,7 +26,7 @@ from szurubooru.func.sources.base import (  # noqa: F401
     SourceError,
 )
 
-RESOLVERS = (danbooru, yandere, zerochan)
+RESOLVERS = (danbooru, yandere, konachan, zerochan)
 
 # Sites whose page links the server never fetches (REQ-036): their terms
 # forbid automated retrieval. The companion extension imports from them while

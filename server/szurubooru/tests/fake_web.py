@@ -25,6 +25,8 @@ BOORU_HOSTS = (
     "cdn.donmai.us",
     "yande.re",
     "files.yande.re",
+    "konachan.com",
+    "konachan.net",
     "www.zerochan.net",
     "static.zerochan.net",
 )

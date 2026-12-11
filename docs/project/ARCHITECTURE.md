@@ -129,9 +129,10 @@ Any upload parameter named `<field>Url` (for example `contentUrl`, `thumbnailUrl
 checking only its own privilege: temporary uploads (`uploads:create`), post creation
 (`posts:create:*`), post update (`posts:edit:content`, `posts:edit:thumbnail`), reverse
 search (`posts:reverse_search`), user creation and avatar changes (`users:create:*`,
-`users:edit:*:avatar`). For content, a Danbooru, Safebooru or yande.re post page URL is
-first resolved through the site's API and its original file fetched, never handed to yt-dlp
-(`server/szurubooru/func/sources/`, T-009 and T-014; §6a). Otherwise `net.download`
+`users:edit:*:avatar`). For content, a Danbooru, Safebooru, yande.re, Konachan or Zerochan
+post page URL is first resolved through the site's API and its original file fetched,
+never handed to yt-dlp (`server/szurubooru/func/sources/`, T-009, T-014, T-016, T-030 and
+T-031; §6a). Otherwise `net.download`
 (`server/szurubooru/func/net.py`), since T-008:
 
 1. If the caller has `uploads:use_downloader`, asks yt-dlp for the media URL, running it
@@ -229,12 +230,18 @@ signature, and either an HTML content type or a body that starts as HTML.
 |---|---|---|---|
 | Danbooru | `danbooru.donmai.us`; Safebooru: `safebooru.donmai.us`, `donmai.moe` | `/posts/<id>`, optionally ending in `/` | `/posts/<id>.json`, always at `danbooru.donmai.us` |
 | yande.re | `yande.re` | `/post/show/<id>`, optionally followed by `/` and one title segment | `/post.json?tags=id:<id>&api_version=2&include_tags=1` |
+| Konachan | `konachan.com`, `konachan.net`, and each with `www.` | as yande.re | as yande.re, at `konachan.com` or `konachan.net` |
 | Zerochan | `www.zerochan.net`, `zerochan.net` | `/<id>` | `/<id>?json` |
 
 API requests always use `https` at the host submitted, and a refusal is reported, never
-retried at another origin. There are two exceptions:
+retried at another origin. There are three exceptions:
 - `zerochan.net` only redirects to `www.zerochan.net` (checked on 2026-12-09). It is asked
   there, because API requests follow no redirects.
+- `www.konachan.com` and `www.konachan.net` serve the same sites as `konachan.com` and
+  `konachan.net` (checked on 2026-12-10), which are asked instead. `konachan.net` is
+  Konachan's safe mode: its API leaves out every post not rated safe, as its pages do.
+  So the two are never swapped, and a `konachan.net` link to another post is "not found
+  or not visible".
 - **Safebooru** is Danbooru's safe mode: the same posts under the same numbers, showing
   only those rated general. Since T-030 ([ARC-001
   amendment](DECISIONS.md#arc-001-safebooru)), its links are asked at Danbooru's API and
@@ -245,7 +252,8 @@ retried at another origin. There are two exceptions:
 Verified on 2026-12-09 with read-only requests: Danbooru returns `file_url`, `md5` and
 `tag_string_general`, `_artist`, `_copyright`, `_character` and `_meta`, and HTTP 404 for a
 missing post; yande.re returns the post with `file_url`, `md5`, `status` and a `tags`
-object of name to type, and an empty list for a missing post; Zerochan returns `full`,
+object of name to type, and an empty list for a missing post (Konachan, checked on
+2026-12-10, answers the same way); Zerochan returns `full`,
 `hash` and a list of tag names without types. (Gelbooru, whose resolver T-015 built and
 T-033 retired, answered HTTP 401 without an API key.) Safebooru answered HTTP 403 to the
 same anonymous request that Danbooru answered; T-009 checks it with the configured
@@ -255,16 +263,16 @@ identification.
 for that origin and the configured account, offers. If the answer omits the original file
 URL, the import fails as restricted; a page, sample, preview or other origin is never
 substituted. Deleted and restricted are told apart only from the site's own fields:
-Danbooru's `is_deleted` and `is_banned`, yande.re's `status` of `deleted`. yande.re's API
-returns nothing for a post it does not show to this account, so an empty answer is "not
-found or not visible". The same resolution serves the import preview, reverse search and
-post content, so they cannot disagree.
+Danbooru's `is_deleted` and `is_banned`, the Moebooru sites' `status` of `deleted`.
+yande.re's and Konachan's APIs return nothing for a post they do not show to this account,
+so an empty answer is "not found or not visible". The same resolution serves the import
+preview, reverse search and post content, so they cannot disagree.
 
 **The file.** The media URL is fetched through the guarded fetch like a typed URL
-(REQ-027), without site credentials. Where the site's field is documented as the file's
-MD5 (Danbooru and yande.re `md5`), the downloaded file must match it. Zerochan's `hash` is
-not used as a checksum unless T-016 confirms its meaning. The file then enters the existing
-upload pipeline, so type checks and duplicate detection are unchanged (REQ-023).
+(REQ-027), without site credentials. Where the site's field is the file's MD5 (Danbooru,
+yande.re and Konachan `md5`, and Zerochan's `hash`, which T-016 confirmed), the downloaded
+file must match it. The file then enters the existing upload pipeline, so type checks and
+duplicate detection are unchanged (REQ-023).
 
 ### Site access (REQ-025, REQ-028)
 
@@ -289,13 +297,13 @@ url_import:
 - A site that needs a value refuses its links with an error that says so until the value
   is configured.
 - **Request limits.** One limiter in the server process keeps a minimum interval per site:
-  1 s for yande.re and Zerochan (whose limit is 60 a minute), 0.5 s for Danbooru. A
-  caller reserves the next free slot atomically under a lock and waits for it; if the
-  wait would exceed 5 s it reserves nothing and fails as busy. Every API request counts,
-  including preview requests. HTTP 429 or 503 from a site starts a cooldown for that site
-  shared by all callers: until it ends, every request to the site fails at once with an
-  error giving the time left. The cooldown is
-  the site's `Retry-After`, or 60 s without one, at most 10 minutes. Nothing is retried
+  1 s for yande.re, Konachan (both hosts together) and Zerochan (whose limit is 60 a
+  minute), 0.5 s for Danbooru. A caller reserves the next free slot atomically under a
+  lock and waits for it; if the wait would exceed 5 s it reserves nothing and fails as
+  busy. Every API request counts, including preview requests. HTTP 429 or 503 from a site
+  starts a cooldown for that site shared by all callers: until it ends, every request to
+  the site fails at once with an error giving the time left. The cooldown is the site's
+  `Retry-After`, or 60 s without one, at most 10 minutes. Nothing is retried
   automatically, and no anti-bot measure is worked around.
 
 ### Diagnostics (REQ-028)
@@ -336,8 +344,8 @@ Tag import happens only for names a client submits in `tags` with an entry in `t
 Names without an entry are handled as today. A content-only edit never changes tags.
 
 **Names.** A name with a type is trimmed, lowercased, has each run of whitespace replaced
-by one underscore, and loses leading and trailing underscores. Danbooru and yande.re
-names already have this form; Zerochan's `Blue Hair` becomes `blue_hair`. A name
+by one underscore, and loses leading and trailing underscores. Danbooru, yande.re and
+Konachan names already have this form; Zerochan's `Blue Hair` becomes `blue_hair`. A name
 the instance's `tag_name_regex` then rejects is left out and reported as rejected. Names
 that normalize to the same name, or that match names of the same existing tag, become one
 tag, reported as merged; its type is the first known type in submission order.
@@ -354,6 +362,7 @@ resolvers.
 |---|---|---|
 | Danbooru | general, artist, copyright, character, meta | the same |
 | yande.re | general, artist, copyright, character, circle, faults | the same |
+| Konachan | general, artist, copyright, character, style, circle | the same |
 | Zerochan | none through its API | `null` |
 
 [DATA_SOURCES](../DATA_SOURCES.md) is now this table's home and holds each site's API details.

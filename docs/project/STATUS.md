@@ -25,7 +25,7 @@ and its resolver is retired by T-033.
 
 - Built on 2026-12-10, committed locally, not pushed, and waiting for review:
   [T-010](TASKS.md#t-010), [T-012](TASKS.md#t-012)'s preparation,
-  [T-030](TASKS.md#t-030) and [T-033](TASKS.md#t-033).
+  [T-030](TASKS.md#t-030), [T-033](TASKS.md#t-033) and [T-031](TASKS.md#t-031).
 
 ## Completed
 
@@ -124,7 +124,7 @@ and its resolver is retired by T-033.
    - [T-029](TASKS.md#t-029): tag implications applied by the server;
    - [T-030](TASKS.md#t-030): Safebooru links through Danbooru's API (built
      2026-12-10, in review);
-   - [T-031](TASKS.md#t-031): a Konachan resolver;
+   - [T-031](TASKS.md#t-031): a Konachan resolver (built 2026-12-10, in review);
    - [T-033](TASKS.md#t-033): Gelbooru and Pixiv links refused clearly, and the Gelbooru
      resolver retired (built 2026-12-10, in review; T-015 cancelled);
    - [T-016](TASKS.md#t-016): Zerochan imports end to end in the development instance

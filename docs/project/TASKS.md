@@ -347,7 +347,7 @@ Built overnight under the maintainer's instruction to work through what needs no
 
 ## T-031 — Implement the Konachan resolver
 
-**Status:** Ready
+**Status:** Ready for review (built 2026-12-10)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-014, T-019
@@ -364,6 +364,81 @@ Built overnight under the maintainer's instruction to work through what needs no
 - Its visibility filter, rate limit and errors are handled as for yande.re (T-019).
 - Offline tests cover success, failure, malformed responses and the security rules. One
   import is verified end to end in the development instance.
+
+### Implementation record — 2026-12-10
+
+**Konachan's terms and API rules, read on 2026-12-10:**
+- **Terms of service** (`konachan.com/static/terms_of_service`, and the wiki page of the
+  same name): they cover accounts, uploads, prohibited content and copyright notices.
+  They say nothing about automated retrieval or API use.
+- **API help** (`/help/api`, Moebooru 1.13.0+update.3): the API exists "to make scripting
+  easy". It documents logging in for actions that change data, which reading does not
+  need. It states no rate limit.
+- **robots.txt** (the same on both hosts): only Cloudflare's content-signal preamble. It
+  sets no signal and has no rules.
+- **Hosts:** `konachan.net` is Konachan's safe mode. Its API answered an empty list for
+  an explicit post that `konachan.com` returned, and for a search of posts rated
+  questionable. `www.konachan.com` and `www.konachan.net` serve the same sites.
+
+Nothing forbids the resolver, so the task went ahead.
+
+**Shared Moebooru code.** yande.re's resolver moved to `func/sources/moebooru.py`, which
+takes the site's name and a map of accepted hosts to API origins. `yandere.py` and the
+new `konachan.py` are thin wrappers over it. yande.re's behaviour and tests are
+unchanged.
+
+**Konachan** (`func/sources/konachan.py`):
+- **Hosts:** `konachan.com` and `konachan.net`, each also with `www.`, on `/post/show/<id>`
+  with at most one title segment, as for yande.re.
+- **Where it asks:** each link is asked at its own site, `konachan.com` or
+  `konachan.net`, with `filter=1`. The `www.` hosts are asked at the bare host. The page
+  kept as the post's source is that site's `/post/show/<id>`.
+  - A `konachan.net` link to a post not rated safe is therefore "Konachan post N was not
+    found or is not visible to this instance.", as it is on that site.
+- **Rate limit:** both hosts share the limiter key `konachan`, at a 1 s interval as for
+  yande.re, with the shared cooldown on HTTP 429 or 503.
+- **Checksum and tags:** `md5` is checked. Tag types pass through by name, as for
+  yande.re. A sample of 100 recent posts had general, artist, copyright, character,
+  style and circle. A type without a category of that name goes to the default category,
+  unless `url_import.type_categories` maps it.
+
+**Test fixtures.** The fake web's TLS certificate had to name the Konachan hosts, and its
+CA key had been discarded. A new throwaway CA reissued all three test certificates, with
+its key discarded again. The booru certificate drops the retired Gelbooru hosts.
+
+**Tests** (`tests/func/test_sources_konachan.py`):
+- post URLs on all four hosts, with their origins and pages;
+- look-alikes, other routes, ports and a media URL not recognized;
+- invalid IDs refused before any request;
+- an import with typed tags, the API and media on the link's host, and the page as
+  Referer;
+- `konachan.net` links asked at `konachan.net`;
+- an empty answer is "not visible", and `filter=1` is sent;
+- deleted, restricted, mismatched, 401, 403, 404 and 500 answers;
+- malformed, oversized and redirected answers;
+- checksum mismatch, and a malformed checksum ignored;
+- a 429 cooling down both hosts, and the shared limiter key;
+- `importSites` lists `konachan`.
+
+Server suite: 1718 passed, 10 skipped, 1 xfailed, both against PostgreSQL 19 and the
+image's own PostgreSQL.
+
+**Development instance** (checked on 2026-12-10, through the API):
+- **Previews:** `konachan.com`, `konachan.net` and `www.konachan.com` post 1 each showed
+  its 8 tags with their types. Artist, character and copyright tags were planned for
+  those categories, and general tags for the default.
+- **Upload:** `konachan.net` post 1 uploaded as a 1280 × 1024 image of 364,870 bytes.
+  Its MD5 matched Konachan's, and its tags went to those categories.
+- **Duplicate:** the same post through `konachan.com` was refused with "Post already
+  uploaded". The test post was then deleted.
+- **Safe mode:** `konachan.net` post 411685, rated explicit, was refused as "not found or
+  not visible".
+- **Upload page:** in headless Chrome, the preview showed "Importing Konachan post 1",
+  with its tags grouped under Artist, Copyright, Character and General.
+- **yande.re,** through the shared code: a post preview still showed its typed tags.
+
+**Records.** ARCHITECTURE §6a and DATA_SOURCES list Konachan. ARCHITECTURE also no longer
+says Zerochan's `hash` waits on T-016, which confirmed it as the file's MD5.
 
 <a id="t-032"></a>
 

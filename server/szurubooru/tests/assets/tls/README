@@ -2,3 +2,5 @@ Synthetic TLS fixtures for the download tests. A throwaway CA, whose key was
 discarded, signed certificates for media.test, other.test, and the booru API and
 media host names the resolver tests answer for (boorus.pem). They protect
 nothing and are trusted only by the tests, through szurubooru.tests.fake_web.
+Reissued for T-031 under a new throwaway CA, to add konachan.com and
+konachan.net and drop the retired Gelbooru hosts.
