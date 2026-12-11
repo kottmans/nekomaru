@@ -29,13 +29,14 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- Built on 2026-12-11, committed locally, not pushed. Review round 1 (2026-12-11)
-  approved T-036 and requested changes to the others; their corrections wait for round 2
-  together with the importer's T-015 and T-016:
-  - [T-034](TASKS.md#t-034): an edit's files are published just before the commit, under
-    the row lock, with a journal for recovery at the next start;
+- Built on 2026-12-11, committed locally, not pushed. Review round 1 approved T-036 and
+  round 2 the importer's T-016; the corrections below wait for round 3 together with the
+  importer's T-015:
+  - [T-034](TASKS.md#t-034): a post's changed files get names of their own, with a
+    random version token, so nothing is replaced in place
+    ([ARC-003](DECISIONS.md#arc-003));
   - [T-035](TASKS.md#t-035): the proxy checks a plain request's fields before any
-    connection, and sends the checked host by name.
+    connection, sends the checked host by name and only the declared body.
 - [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
   request's session. Ready, before the Phase 5 deployment.
 
@@ -143,8 +144,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 2 of [T-034](TASKS.md#t-034) and [T-035](TASKS.md#t-035), together with
-   the importer's T-015 and T-016.
+1. Review round 3 of [T-034](TASKS.md#t-034) and [T-035](TASKS.md#t-035), together with
+   the importer's T-015.
 2. [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
    request's session can fail a list request with HTTP 500. Before the Phase 5 deployment.
 3. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
