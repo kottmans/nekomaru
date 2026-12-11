@@ -56,8 +56,9 @@ pairs of posts that share a checksum.
   task prevents.
 - In each pair the two posts have the same type, safety, tag count and source flag. None
   has comments, favourites, notes, pools, relations or a feature.
-- The maintainer deleted the duplicates on 2026-12-10, through the application. A
-  read-only recount is to confirm none remain.
+- The maintainer deleted the extra copy of each pair on 2026-12-10, through the
+  application. A read-only recount the same day found no duplicates, and the post total
+  had dropped by exactly three.
 - The test against a production copy is planned with the Phase 5 rehearsal, which needs
   the same copy.
 
