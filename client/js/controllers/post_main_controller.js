@@ -146,16 +146,30 @@ class PostMainController extends BasePostController {
     _evtFeaturePost(e) {
         this._view.sidebarControl.disableForm();
         this._view.sidebarControl.clearMessages();
-        e.detail.post.feature().then(
-            () => {
-                this._view.sidebarControl.showSuccess("Post featured.");
-                this._view.sidebarControl.enableForm();
-            },
-            (error) => {
-                this._view.sidebarControl.showError(error.message);
-                this._view.sidebarControl.enableForm();
-            }
-        );
+        // The homepage describes featured artwork by its tags and does not
+        // show an untagged featured post (WEB_SPEC §6), so check the saved
+        // post, not the unsaved edits.
+        Post.get(e.detail.post.id)
+            .then((savedPost) => {
+                if (!savedPost.tags.length) {
+                    throw new Error(
+                        "Tag this post and save it before featuring it: " +
+                            "the homepage describes featured artwork by " +
+                            "its tags."
+                    );
+                }
+                return e.detail.post.feature();
+            })
+            .then(
+                () => {
+                    this._view.sidebarControl.showSuccess("Post featured.");
+                    this._view.sidebarControl.enableForm();
+                },
+                (error) => {
+                    this._view.sidebarControl.showError(error.message);
+                    this._view.sidebarControl.enableForm();
+                }
+            );
     }
 
     _evtMergePost(e) {

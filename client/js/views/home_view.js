@@ -18,14 +18,9 @@ const FEATURED_ALT_TAG_COUNT = 20;
 
 // The featured artwork's text alternative: the post and its tags, which the
 // viewer can already read on the post's own page. Underscores are read as
-// spaces; a long tag list is cut short.
+// spaces; a long tag list is cut short. Only tagged posts are shown.
 function featuredAltText(post) {
-    const tagNames = (post.tagNames || []).map((name) =>
-        name.replace(/_/g, " ")
-    );
-    if (!tagNames.length) {
-        return `Post #${post.id}`;
-    }
+    const tagNames = post.tagNames.map((name) => name.replace(/_/g, " "));
     const shown = tagNames.slice(0, FEATURED_ALT_TAG_COUNT).join(", ");
     const more = tagNames.length - FEATURED_ALT_TAG_COUNT;
     return (
@@ -101,6 +96,11 @@ class HomeView {
     }
 
     setFeaturedPost(postInfo) {
+        // Featured artwork is described by its tags, so a featured post
+        // without tags is not shown (WEB_SPEC §6).
+        if (postInfo.featuredPost && !postInfo.featuredPost.tags.length) {
+            postInfo = Object.assign({}, postInfo, { featuredPost: null });
+        }
         views.replaceContent(
             this._postInfoContainerNode,
             featuredPostTemplate(postInfo)

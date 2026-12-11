@@ -426,6 +426,30 @@ being corrected.
   under T-024 covers the stylesheet findings only.
 - Contrast, form and matrix results for the homepage are under T-024.
 
+### Corrections for review round 2 (implementer, 2026-12-10)
+
+Review: [reviews/T-025.md](reviews/T-025.md#round-2). T-025-F002 was resolved there.
+
+- **T-025-F001 (narrowed),** decided under the maintainer's delegation: featured artwork
+  must be tagged. Tags are how the collection describes artwork, and nothing else
+  describes an untagged post.
+  - The post view's feature action loads the saved post. If it has no tags, the action
+    refuses with: "Tag this post and save it before featuring it: the homepage describes
+    featured artwork by its tags."
+  - The homepage does not show the featured card for a featured post without tags. This
+    covers tags removed later and posts featured through the API.
+  - The alternative-text function no longer has an untagged branch.
+
+**Checks** (Chrome, development instance, final tree):
+- An untagged post (#6) featured through the API (HTTP 200): in both themes, the homepage
+  showed no featured card or media. The container was empty, and the statistics and
+  quick links shared the row.
+- The feature action on #6 showed the refusal above. On the tagged #181 it reached the
+  server, which answered "Post 181 is already featured."
+- The featured post was restored to #181 and checked afterwards.
+- The accessible names, the lifecycle sequence and the homepage contrast passed again (see
+  T-024).
+
 <a id="t-026"></a>
 
 ## T-026 — Make the post list's safety filter buttons accessible
