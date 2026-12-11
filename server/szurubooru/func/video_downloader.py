@@ -137,12 +137,10 @@ class Proxy:
                 return _refuse(client, 400)
             method, target, version = parts
             if method == "CONNECT":
-                host, _, port_text = target.rpartition(":")
-                host = host.strip("[]").lower()
-                if not port_text.isdigit() or not host:
+                authority = _connect_authority(target)
+                if authority is None:
                     return _refuse(client, 400)
-                port = int(port_text)
-                upstream = self._open(host, port)
+                upstream = self._open(authority.host, authority.port)
                 if upstream is None:
                     return _refuse(client, 403)
                 self._send(
@@ -159,19 +157,24 @@ class Proxy:
                 upstream = self._open(parsed.host, parsed.port)
                 if upstream is None:
                     return _refuse(client, 403)
+                # The request goes to the host that was checked, by name
+                # too: the client's own Host headers are dropped (T-035).
                 headers = [
                     line
                     for line in rest.split(b"\r\n")
                     if line
                     and not line.lower().startswith(b"proxy-")
                     and not line.lower().startswith(b"connection:")
+                    and not line.lower().startswith(b"host:")
                 ]
+                host = parsed.origin.split("://", 1)[1]
                 leftover = (
                     ("%s %s %s\r\n" % (method, parsed.path, version)).encode(
                         "latin-1"
                     )
-                    + b"\r\n".join(headers)
-                    + b"\r\nConnection: close\r\n\r\n"
+                    + ("Host: %s\r\n" % host).encode("ascii")
+                    + b"".join(line + b"\r\n" for line in headers)
+                    + b"Connection: close\r\n\r\n"
                     + extra
                 )
             self._relay(client, upstream, leftover)
@@ -229,6 +232,17 @@ class Proxy:
                     return
                 self._send(upstream if source is client else client, data)
                 moved += len(data)
+
+
+def _connect_authority(target: str) -> Optional[fetch.Target]:
+    """The host and port a CONNECT request names, read as the guarded fetch
+    reads a URL's authority (T-035), or None. The port must be given."""
+    if not re.fullmatch(r"[^/?#@\s]+:\d{1,5}", target):
+        return None
+    try:
+        return fetch.parse_url("https://%s/" % target)
+    except fetch.DownloadError:
+        return None
 
 
 def _read_head(

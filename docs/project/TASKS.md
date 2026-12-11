@@ -415,7 +415,7 @@ T-033 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-033).
 
 ## T-035 — Check the video downloader's proxy requests as the guarded fetch does
 
-**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-033)
 **Depends on:** T-033
@@ -445,6 +445,30 @@ whose `Host` differs.
   another host through the proxy.
 - Offline tests with the real proxy cover each case, and the `Host` case fails against
   the previous code.
+
+### Implementation record — 2026-12-11
+
+- **CONNECT:** `_connect_authority` reads the target with `fetch.parse_url`, as the guarded
+  fetch reads a URL's authority (case, IDNA, no user information), and requires an
+  explicit port of at most five digits and no path. Anything else gets 400 before any
+  connection. The extension-only check and the address rules then apply as before.
+- **Plain HTTP:** every `Host` header the client sent is dropped, and the request carries
+  the checked authority as its `Host` (with the port only when it is not the default).
+  This also fixes an inherited fault: a request with no headers at all was forwarded with
+  an empty line after its request line, which ended its head early.
+- **Tests** (`tests/func/test_video_downloader.py`, 9 more):
+  - a request naming `www.pixiv.net` and `gelbooru.com` in its `Host` headers reaches the
+    checked host as `Host: media.test`, its other headers kept;
+  - a request without headers is sent with its `Host`;
+  - CONNECT with user information, without a port, with a path, without a host or with a
+    six-digit port is refused before any connection;
+  - CONNECT to a host named in capitals still tunnels.
+  - **Mutation check:** the previous proxy fails 4: both `Host` tests, the user
+    information and the oversized port. The other refusals were already made, by the
+    resolver or the earlier parsing.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1794
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
+  isort and flake8 pass.
 
 ---
 

@@ -140,6 +140,69 @@ def test_proxy_refuses_extension_only_sites(proxy, fake_web, request_line):
     assert fake_web.connections == []
 
 
+def test_proxy_sends_plain_http_to_the_checked_host_by_name(proxy, fake_web):
+    # T-035: a Host header the client sent cannot name another host.
+    fake_web.routes["/a.png"] = Route(body=PNG)
+
+    answer = _ask(
+        proxy,
+        b"GET http://media.test/a.png HTTP/1.1\r\nHost: www.pixiv.net\r\n"
+        b"User-Agent: test\r\nhost: gelbooru.com\r\n\r\n",
+    )
+
+    assert answer.startswith(b"HTTP/1.1 200")
+    headers = fake_web.requests[0]["headers"]
+    assert headers["Host"] == "media.test"
+    assert headers["User-Agent"] == "test"
+    assert not any(
+        "pixiv" in value or "gelbooru" in value for value in headers.values()
+    )
+
+
+def test_proxy_names_the_host_of_a_request_without_one(proxy, fake_web):
+    fake_web.routes["/a.png"] = Route(body=PNG)
+
+    answer = _ask(proxy, b"GET http://media.test:80/a.png HTTP/1.1\r\n\r\n")
+
+    assert answer.startswith(b"HTTP/1.1 200")
+    assert fake_web.requests[0]["headers"]["Host"] == "media.test"
+
+
+@pytest.mark.parametrize(
+    "request_line",
+    [
+        b"CONNECT user@media.test:80 HTTP/1.1",
+        b"CONNECT media.test HTTP/1.1",
+        b"CONNECT media.test:80/x HTTP/1.1",
+        b"CONNECT :80 HTTP/1.1",
+        b"CONNECT media.test:999999 HTTP/1.1",
+    ],
+)
+def test_proxy_reads_a_connect_target_as_the_fetch_reads_one(
+    proxy, fake_web, request_line
+):
+    # T-035: the target is an authority the guarded parser accepts, with its
+    # port; anything else is refused before any connection.
+    answer = _ask(proxy, request_line + b"\r\n\r\n")
+
+    assert answer.startswith(b"HTTP/1.1 400")
+    assert fake_web.connections == []
+
+
+def test_proxy_tunnels_to_a_host_named_in_capitals(proxy, fake_web):
+    fake_web.routes["/a.png"] = Route(body=PNG)
+
+    answer = _ask(
+        proxy,
+        b"CONNECT MEDIA.TEST:80 HTTP/1.1\r\n\r\n"
+        b"GET /a.png HTTP/1.1\r\nHost: media.test\r\n"
+        b"Connection: close\r\n\r\n",
+    )
+
+    assert answer.startswith(b"HTTP/1.1 200 Connection established")
+    assert answer.endswith(PNG)
+
+
 def test_proxy_limits_the_bytes_of_a_tunnel(proxy, fake_web):
     big = b"x" * (proxy.byte_limit + 500_000)
     fake_web.routes["/big"] = Route(body=big)
