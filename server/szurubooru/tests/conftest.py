@@ -325,13 +325,14 @@ def post_factory():
         id=None,
         safety=model.Post.SAFETY_SAFE,
         type=model.Post.TYPE_IMAGE,
-        checksum="...",
+        checksum=None,
     ):
         post = model.Post()
         post.post_id = id
         post.safety = safety
         post.type = type
-        post.checksum = checksum
+        # Checksums are unique (T-010), so each post gets its own placeholder.
+        post.checksum = checksum or "checksum-" + get_unique_name()
         post.flags = []
         post.mime_type = "application/octet-stream"
         post.creation_time = datetime(1996, 1, 1)

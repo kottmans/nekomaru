@@ -1,5 +1,7 @@
+import contextlib
 import hmac
 import logging
+import re
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -365,6 +367,53 @@ def get_post_count() -> int:
     return db.session.query(sa.func.count(model.Post.post_id)).one()[0]
 
 
+# The unique index on post checksums (T-010), and the detail PostgreSQL gives
+# when an insert or update would break it.
+CHECKSUM_INDEX = "ix_post_checksum"
+_CHECKSUM_DETAIL = re.compile(r"Key \(checksum\)=\((?P<checksum>[^)]*)\)")
+
+
+def try_get_post_by_checksum(checksum: str) -> Optional[model.Post]:
+    """The oldest post with the checksum. Duplicates stored before the unique
+    index existed (T-010) do not make the lookup fail."""
+    with db.session.no_autoflush:
+        return (
+            db.session.query(model.Post)
+            .filter(model.Post.checksum == checksum)
+            .order_by(model.Post.post_id)
+            .first()
+        )
+
+
+@contextlib.contextmanager
+def duplicates_stored_concurrently(session: Any) -> Any:
+    """Report a file another request stored first as already uploaded.
+
+    Two uploads of one file can both pass update_post_content's check when
+    neither has committed. The unique index then refuses the later insert or
+    update when it is flushed; this rolls the session back and raises the
+    same PostAlreadyUploadedError the check raises, naming the stored post.
+    """
+    try:
+        yield
+    except sa.exc.IntegrityError as ex:
+        diag = getattr(ex.orig, "diag", None)
+        if getattr(diag, "constraint_name", None) != CHECKSUM_INDEX:
+            raise
+        match = _CHECKSUM_DETAIL.search(
+            getattr(diag, "message_detail", None) or ""
+        )
+        session.rollback()
+        other_post = (
+            try_get_post_by_checksum(match.group("checksum"))
+            if match
+            else None
+        )
+        if other_post is None:
+            raise
+        raise PostAlreadyUploadedError(other_post) from None
+
+
 def try_get_post_by_id(post_id: int) -> Optional[model.Post]:
     return (
         db.session.query(model.Post)
@@ -626,20 +675,25 @@ def update_post_content(post: model.Post, content: Optional[bytes]) -> None:
             "Unhandled file type: %r" % post.mime_type
         )
 
-    post.checksum = util.get_sha1(content)
-    post.checksum_md5 = util.get_md5(content)
-    other_post = (
-        db.session.query(model.Post)
-        .filter(model.Post.checksum == post.checksum)
-        .filter(model.Post.post_id != post.post_id)
-        .one_or_none()
-    )
+    # Look for another post with the file before changing this one, so no
+    # flush can store the duplicate first (T-010).
+    checksum = util.get_sha1(content)
+    with db.session.no_autoflush:
+        other_post = (
+            db.session.query(model.Post)
+            .filter(model.Post.checksum == checksum)
+            .filter(model.Post.post_id != post.post_id)
+            .order_by(model.Post.post_id)
+            .first()
+        )
     if (
         other_post
         and other_post.post_id
         and other_post.post_id != post.post_id
     ):
         raise PostAlreadyUploadedError(other_post)
+    post.checksum = checksum
+    post.checksum_md5 = util.get_md5(content)
 
     if update_signature:
         purge_post_signature(post)
@@ -921,12 +975,7 @@ def merge_posts(
 
 
 def search_by_image_exact(image_content: bytes) -> Optional[model.Post]:
-    checksum = util.get_sha1(image_content)
-    return (
-        db.session.query(model.Post)
-        .filter(model.Post.checksum == checksum)
-        .one_or_none()
-    )
+    return try_get_post_by_checksum(util.get_sha1(image_content))
 
 
 def search_by_image(image_content: bytes) -> List[Tuple[float, model.Post]]:

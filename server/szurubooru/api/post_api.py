@@ -57,6 +57,12 @@ def get_posts(
 def create_post(
     ctx: rest.Context, _params: Dict[str, str] = {}
 ) -> rest.Response:
+    # A file another request stored at the same moment is already uploaded.
+    with posts.duplicates_stored_concurrently(ctx.session):
+        return _create_post(ctx)
+
+
+def _create_post(ctx: rest.Context) -> rest.Response:
     anonymous = ctx.get_param_as_bool("anonymous", default=False)
     if anonymous:
         auth.verify_privilege(ctx.user, "posts:create:anonymous")
@@ -148,6 +154,12 @@ def get_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
 
 @rest.routes.put("/post/(?P<post_id>[^/]+)/?")
 def update_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
+    # A file another request stored at the same moment is already uploaded.
+    with posts.duplicates_stored_concurrently(ctx.session):
+        return _update_post(ctx, params)
+
+
+def _update_post(ctx: rest.Context, params: Dict[str, str]) -> rest.Response:
     post = _get_post(params)
     versions.verify_version(post, ctx)
     versions.bump_version(post)

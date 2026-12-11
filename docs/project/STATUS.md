@@ -113,9 +113,10 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. T-010, then the review of T-012's preparation (done 2026-12-10: the suite passes
-   against PostgreSQL 19, CI gains a PostgreSQL 19 job, and the development instance runs
-   19). Both ship in one Phase 5 window with the secret rotation
+1. The reviews of T-010 (built 2026-12-10: a unique index on post checksums, with a
+   guarded migration and a tested race) and of T-012's preparation (the suite passes
+   against PostgreSQL 19, CI gains a PostgreSQL 19 job, and the development instance
+   runs 19). Both ship in one Phase 5 window with the secret rotation
    ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of 2026-12-10.
 2. Phase 4, scoped by the maintainer on 2026-12-10 ([DEC-006](DECISIONS.md#dec-006)):
    - [T-029](TASKS.md#t-029): tag implications applied by the server;

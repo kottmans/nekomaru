@@ -216,7 +216,10 @@ class Post(Base):
 
     # content description
     type = sa.Column("type", sa.Unicode(32), nullable=False)
-    checksum = sa.Column("checksum", sa.Unicode(64), nullable=False)
+    # One post per file (T-010): ix_post_checksum is a unique index.
+    checksum = sa.Column(
+        "checksum", sa.Unicode(64), nullable=False, index=True, unique=True
+    )
     checksum_md5 = sa.Column("checksum_md5", sa.Unicode(32))
     file_size = sa.Column("file_size", sa.BigInteger)
     canvas_width = sa.Column("image_width", sa.Integer)

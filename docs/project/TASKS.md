@@ -21,7 +21,8 @@ T-022 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-022).
 
 ## T-010 — Prevent duplicate posts from concurrent uploads
 
-**Status:** Ready
+**Status:** In Review (implemented 2026-12-10); its migration runs in the Phase 5
+maintenance window
 **Owner:** Implementer
 **Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
 **Depends on:** a read-only count of duplicate checksums in the production database,
@@ -47,6 +48,69 @@ tag creation (#498) is out of scope.
 - The migration stops with a clear message while duplicates exist, and is tested against a
   copy of a production database before any deployment (REQ-003); copying that data needs a
   recorded maintainer decision.
+
+### Implementation record — 2026-12-10
+
+Built overnight under the maintainer's instruction to work through what needs no input.
+- **Migration `a26be277dcfd`** (after `5b5c940b4e78`) adds the unique index
+  `ix_post_checksum` on `post.checksum`.
+  - It first looks for checksums shared by several posts. If there are any, it stops
+    with a message: how many files, up to ten groups of post numbers, and "Merge or
+    delete the extra posts, then start the server again". Nothing is changed.
+  - The container's start script runs with `set -e`, so the server does not start
+    until that is resolved.
+  - The downgrade drops the index. The model declares the same index, so the test
+    schema has it too.
+- **`func/posts.py`:**
+  - `update_post_content` now looks for another post with the file before it changes the
+    post, ordered by ID and without autoflush. A duplicate stored before the index
+    existed no longer makes it fail with a server error, and nothing is flushed first.
+  - `try_get_post_by_checksum` returns the oldest match, and `search_by_image_exact` uses
+    it.
+  - `duplicates_stored_concurrently` catches a refusal by `ix_post_checksum` (by
+    constraint name). It reads the checksum from PostgreSQL's detail, rolls the session
+    back, and raises `PostAlreadyUploadedError` for the stored post. Any other integrity
+    error passes through unchanged.
+- **`api/post_api.py`:** `create_post` and `update_post` run their unchanged bodies
+  inside it, as thin wrappers, so upstream's code is not re-indented. Merging needs no
+  wrapper: it deletes the source post before giving its file to the target, in one
+  transaction.
+- **Tests:** the test post factory gives each post its own placeholder checksum, because
+  the old shared `...` would now break the index. No test used that value.
+
+**Checks:**
+- **Server suite:** 1651 passed, 10 skipped, 1 xfailed, on PostgreSQL 19 and on the
+  image's own PostgreSQL 17.
+- black, isort and flake8 are clean on the changed and new files. The model file was
+  formatted only where it changed, because its upstream lines are not black-formatted.
+- **New tests** (`tests/func/test_post_checksums.py`,
+  `tests/api/test_post_creating_concurrently.py`):
+  - duplicates stored without the index resolve to the oldest post, through lookup,
+    exact search and content update;
+  - the duplicate check leaves the post unchanged;
+  - a refusal by the index becomes `PostAlreadyUploadedError` for the stored post;
+    other integrity errors and other exceptions pass through.
+  - **Race:** two threads each upload the same file through `create_post`, each on its
+    own connection in a schema of its own, with real commits. A barrier holds both
+    until each has passed the duplicate check. One post is created, and the other
+    upload gets "already uploaded" naming it.
+  - **Negative control:** the same race test on a build without the index failed, with
+    two posts created (#1 and #2).
+- **Migration**, on a scratch PostgreSQL 19 database restored from the development dump,
+  at `5b5c940b4e78`, with one duplicate post added (#185 of #1):
+  - the upgrade refused, naming #1 and #185, and left the schema version and indexes
+    unchanged;
+  - after deleting #185 the upgrade applied, the downgrade dropped the index, and the
+    upgrade applied again.
+- **Development instance:** the server applied the migration at start (`Running upgrade
+  5b5c940b4e78 -> a26be277dcfd`), and the index exists.
+  - Twenty rounds of two simultaneous uploads of one new file went through the real
+    server, with four threads.
+  - Every round gave exactly one post and one "already uploaded" (HTTP 400). There was no
+    server error and no second post. The test posts were deleted.
+- **Not yet done:** the migration on a restored copy of the production database. That
+  waits for the Phase 5 rehearsal and the maintainer's permission to copy production
+  data.
 
 ### Production count — 2026-12-10
 

@@ -85,6 +85,14 @@ Duplicate detection compares a checksum of the content and, for images, a percep
 signature used by reverse search (`server/szurubooru/func/posts.py`,
 `server/szurubooru/func/image_hash.py`).
 
+Since T-010 the database holds at most one post per file: `ix_post_checksum` is a unique
+index on `post.checksum`.
+- Two uploads of one file can still both pass the application's check before either
+  commits. The index then refuses the later insert or update when it is flushed, and
+  `posts.duplicates_stored_concurrently` reports it as the usual "already uploaded"
+  error, naming the stored post.
+- The post creation and update endpoints run inside it.
+
 <a id="arch-personal-data"></a>
 
 ## 5a. Personal data and browser storage (baseline)
