@@ -1813,6 +1813,8 @@ accessible name or exposed state, and their fills measure 1.29:1 to 2.00:1 on th
 ground. WEB_SPEC §9 lists them as the one known exception. [T-026](TASKS.md#t-026)
 tracks them.
 
+Pushed with the maintainer's approval on 2026-12-10 (`7d8bd616`).
+
 <a id="t-024"></a>
 
 ## T-024 — Bring the Sticker theme and brand assets into the client
@@ -2007,6 +2009,8 @@ validators accept non-opaque values such as `transparent` and `#0000`. Those kee
 upstream's raw rule, which can make a category label unreadable. [T-027](TASKS.md#t-027)
 tracks a readable fallback.
 
+Pushed with the maintainer's approval on 2026-12-10 (`7d8bd616`).
+
 <a id="t-025"></a>
 
 ## T-025 — Implement the homepage
@@ -2141,3 +2145,5 @@ T-025-F001 is resolved for untagged posts.
 - A tag made only of underscores gives an empty description once underscores become
   spaces.
 - [T-028](TASKS.md#t-028) tracks both.
+
+Pushed with the maintainer's approval on 2026-12-10 (`7d8bd616`).

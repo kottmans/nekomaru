@@ -1,14 +1,14 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): T-023 to T-025
-approved, push awaiting the maintainer's approval; follow-ups T-026 to T-028 Ready
-([PRD-001](DECISIONS.md#prd-001), [WEB_SPEC](../WEB_SPEC.md)); Phase 1 complete
+**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): exit criteria met
+and pushed; follow-ups T-026 to T-028 Ready ([PRD-001](DECISIONS.md#prd-001),
+[WEB_SPEC](../WEB_SPEC.md)). Phases 1 and 3 complete; Phase 4 waits for scoping
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
 resolvers are implemented and refuse links until configured.
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `de9c13dc`, local; `origin/main` at `ed3b60a6`)
+**Last verified against repository:** 2026-12-10 (`origin/main` at `7d8bd616`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -89,8 +89,14 @@ resolvers are implemented and refuse links until configured.
 - [T-023](COMPLETED_TASKS.md#t-023) to [T-025](COMPLETED_TASKS.md#t-025) — WEB_SPEC
   (WCAG 2.2 AA, measured rendered pairs and focus indicators), the Sticker theme and brand
   assets in every view, and the new homepage. Approved with follow-ups in round 3, the
-  final pass, with three accepted Medium limits (T-026 to T-028). Local; the push awaits
-  the maintainer's approval.
+  final pass, with three accepted Medium limits (T-026 to T-028). Pushed with the
+  maintainer's approval (`7d8bd616`).
+- **Phase 3 exit criteria met** (2026-12-10):
+  - REQ-040 to REQ-046, with the three accepted limits tracked as T-026 to T-028;
+  - the WEB_SPEC §9 browser matrix passes in Chrome and Firefox;
+  - signed-out visitors see only what the anonymous rank's privileges already allow;
+  - the independent review approved the work. The favicon is a draft mark the maintainer
+    may replace.
 - **Phase 1 exit criteria met** (2026-12-10, with Gelbooru and Zerochan moved to Phase 4):
   - REQ-020 to REQ-028 and REQ-030 to REQ-032 verified for Danbooru (T-008, T-009, T-017);
   - REQ-029 for yande.re (T-014, T-019);
@@ -101,10 +107,9 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. The push of T-023 to T-025, after the maintainer's approval. Phase 3's exit criteria
-   are then met, with T-026 to T-028 as follow-ups. The favicon's simplified mark is a
-   draft derived from the logo, which the maintainer may replace.
-2. T-026 to T-028, the Phase 3 follow-ups.
+1. T-026 to T-028, the Phase 3 follow-ups.
+2. Phase 4 scoping: the server's feature candidates and sites, with the importer's Phase 4
+   scope.
 3. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
    together, including site accounts and Gelbooru's terms of service.
 4. T-010 is carried in from the triage and starts with a read-only duplicate count on
