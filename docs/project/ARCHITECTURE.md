@@ -104,25 +104,25 @@ or else the outermost transaction. Releasing a savepoint hands them to the one i
 begun in. Any other end of a transaction (a rollback, including after a failed flush; a
 savepoint closed while active, or one left without an end when a savepoint around it
 closed; a session closed) forgets only that transaction's paths. Only the outermost
-transaction's commit deletes files, through the publication described next. This covers
-deleting a post and merging one into another.
+transaction's commit deletes files. This covers deleting a post and merging one into
+another.
 
-An edit's files follow the same rule (T-034; `func/post_files.py`). When an existing
-post's content or custom thumbnail changes, the flush writes the new bytes, and the
-generated thumbnail made from them, to staged files in `post-changes/`, and queues a
-replacement with the transaction; removing a custom thumbnail or deleting a post queues a
-deletion. `post-changes/` is not served (nginx answers 404) and is not purged with old
-uploads. Changes are published just before the database commits the outermost
-transaction (the engine's `commit` event), while that transaction still holds its row
-locks, so another change to the same post waits until these files are in place:
-- a journal naming every step, with the transaction's ID (`txid_current()`), is written
-  and synced first;
-- each file replaced is kept as a hard-linked backup and the staged file is renamed over
-  it, so the old file is served until the new one is; each file deleted is renamed to a
-  backup;
-- a step that fails stops the commit, and the steps before it are undone;
-- after the commit the backups and the journal are removed; after a rollback the backups
-  are put back.
+An edit's files are never replaced in place (T-034, [ARC-003](DECISIONS.md#arc-003);
+`func/post_files.py`). A post's files are named after its ID and secret-derived hash and,
+once they have changed, a random version token kept in the row (`post.file_token`):
+`posts/<id>_<hash>_<token>.<ext>`, and likewise for the generated and custom thumbnails.
+When an existing post's content or custom thumbnail changes, the change takes a new
+token, and the flush writes the new version's files under it, each synced to disk and
+created only if the name is free; an unchanged content or custom thumbnail is linked to
+the new name. No committed row names them and the token cannot be guessed, so nothing
+serves them before the row commits. The replaced version's files are deleted when the
+change commits, and the new ones when it does not, with the same savepoint rules as
+deletions; a savepoint left without an end of its own counts as not committed. At worst,
+after a crash or a failed deletion, a file no row names is left behind. A new post's
+files keep the name without a token and are written in place at its insert: its ID is
+never given out again. Posts from before T-034 keep their names until their files next
+change. `ops/secret-rotation.py` and `szuru-admin --reset-filenames` keep a name's token
+when they rename its hash.
 
 At startup, before any request, `post_files.recover()` settles each journal an
 interrupted server left, by the transaction's status in PostgreSQL (`txid_status`): a

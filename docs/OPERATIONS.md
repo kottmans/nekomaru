@@ -3,7 +3,7 @@
 **Purpose:** Procedures for operating a running instance: maintenance that changes its
 configuration, files or accounts.
 **Owner:** Planner
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Update when:** A procedure is added, rehearsed again, or changed by an upstream sync or a
 Nekomaru release.
 
@@ -21,7 +21,7 @@ The `secret` setting in `config.yaml` is mixed into three things
 
 | Derived from the secret | Effect of a new secret |
 |---|---|
-| Names of post content files, generated thumbnails and custom thumbnails | Each stored name is stale until the file is renamed. |
+| Names of post content files, generated thumbnails and custom thumbnails | Each stored name is stale until the file is renamed. A name with a version token after the hash ([ARC-003](project/DECISIONS.md#arc-003)) keeps the token. |
 | Password hashes (Argon2id and legacy SHA-256) | Each such password stops working until it is reset. |
 | Password-reset tokens | Old reset links stop working; new ones use the new secret. |
 

@@ -504,12 +504,16 @@ def test_update_post_content_for_new_post(
         content = read_asset(input_file)
         posts.update_post_content(post, content)
         assert not os.path.exists(output_file_path)
-        # A post's replaced files are in place once the change commits (T-034).
+        # A post's replaced files are in place once the change commits; an
+        # existing post's new files carry a version token (T-034).
         db.session.commit()
         assert post.mime_type == expected_mime_type
         assert post.type == expected_type
         assert post.checksum == "crc"
         assert post.checksum_md5 == "md5"
+        output_file_path = "{}/data/{}".format(
+            tmpdir, posts.get_post_content_path(post)
+        )
         assert os.path.exists(output_file_path)
         if post.type in (model.Post.TYPE_IMAGE, model.Post.TYPE_ANIMATION):
             assert db.session.query(model.PostSignature).count() == 1
@@ -622,6 +626,7 @@ def test_update_post_thumbnail_to_new_one(
     assert not os.path.exists(generated_path)
     assert not os.path.exists(source_path)
     db.session.commit()
+    generated_path, source_path = _thumbnail_paths(tmpdir, post)
     assert os.path.exists(generated_path)
     assert os.path.exists(source_path)
     with open(source_path, "rb") as handle:
@@ -664,6 +669,7 @@ def test_update_post_thumbnail_to_default(
     assert not os.path.exists(generated_path)
     assert not os.path.exists(source_path)
     db.session.commit()
+    generated_path, source_path = _thumbnail_paths(tmpdir, post)
     assert os.path.exists(generated_path)
     assert not os.path.exists(source_path)
 
@@ -703,6 +709,7 @@ def test_update_post_thumbnail_with_broken_thumbnail(
     assert not os.path.exists(generated_path)
     assert not os.path.exists(source_path)
     db.session.commit()
+    generated_path, source_path = _thumbnail_paths(tmpdir, post)
     assert os.path.exists(generated_path)
     assert os.path.exists(source_path)
     with open(source_path, "rb") as handle:
@@ -733,14 +740,7 @@ def test_update_post_content_leaving_custom_thumbnail(
     posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
     posts.update_post_content(post, read_asset("png.png"))
     db.session.commit()
-    generated_path = (
-        "{}/data/generated-thumbnails/".format(tmpdir)
-        + "1_244c8840887984c4.jpg"
-    )
-    source_path = (
-        "{}/data/posts/custom-thumbnails/".format(tmpdir)
-        + "1_244c8840887984c4.dat"
-    )
+    generated_path, source_path = _thumbnail_paths(tmpdir, post)
     assert os.path.exists(source_path)
     assert os.path.exists(generated_path)
 
@@ -765,16 +765,19 @@ def test_update_post_content_convert_heif_to_png_when_processing(
     posts.update_post_content(post, read_asset(filename))
     posts.update_post_thumbnail(post, read_asset(filename))
     db.session.commit()
-    generated_path = (
-        "{}/data/generated-thumbnails/".format(tmpdir)
-        + "1_244c8840887984c4.jpg"
-    )
-    source_path = (
-        "{}/data/posts/custom-thumbnails/".format(tmpdir)
-        + "1_244c8840887984c4.dat"
-    )
+    generated_path, source_path = _thumbnail_paths(tmpdir, post)
     assert os.path.exists(source_path)
     assert os.path.exists(generated_path)
+
+
+def _thumbnail_paths(tmpdir, post):
+    """The generated and custom thumbnail paths of a post as it is now."""
+    return (
+        "{}/data/{}".format(tmpdir, posts.get_post_thumbnail_path(post)),
+        "{}/data/{}".format(
+            tmpdir, posts.get_post_thumbnail_backup_path(post)
+        ),
+    )
 
 
 def test_update_post_tags(tag_factory):
@@ -1189,8 +1192,8 @@ def test_merge_posts_replaces_content(
     db.session.commit()
     posts.update_post_content(source_post, content)
     db.session.commit()
-    source_path = os.path.join(
-        "{}/data/posts/1_244c8840887984c4.png".format(tmpdir)
+    source_path = "{}/data/{}".format(
+        tmpdir, posts.get_post_content_path(source_post)
     )
     target_path1 = os.path.join(
         "{}/data/posts/2_49caeb3ec1643406.png".format(tmpdir)
@@ -1207,6 +1210,11 @@ def test_merge_posts_replaces_content(
     post = posts.get_post_by_id(2)
     assert post is not None
     assert os.path.exists(source_path)
+    # The target's replaced content has names of its own (T-034).
+    target_path1 = "{}/data/{}".format(
+        tmpdir, posts.get_post_content_path(post)
+    )
+    assert target_path1.endswith(".png")
     assert os.path.exists(target_path1)
     assert not os.path.exists(target_path2)
 

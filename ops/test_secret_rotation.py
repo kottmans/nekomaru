@@ -120,6 +120,23 @@ class PlanAndApply(MediaStore):
         )
         self.assertEqual(self.inventory(), before)
 
+    def test_a_version_token_stays_in_the_name(self):
+        # T-034: the files of a changed post carry a token after the hash.
+        self.fill()
+        token = "_" + "0123456789abcdef" * 2
+
+        def versioned(secret):
+            return self.name(3, "png", secret).replace(".png", token + ".png")
+
+        self.put("posts/", versioned(OLD), b"content three")
+        before = self.inventory()
+        self.assertIn("posts/ 3 versioned png", before)
+        code, out, _ = self.run_cmd("apply", ["--secret-stdin"], NEW)
+        self.assertEqual(code, 0)
+        self.assertIn("renamed: 5 of 5", out)
+        self.assertEqual(self.read("posts/", versioned(NEW)), b"content three")
+        self.assertEqual(self.inventory(), before)
+
     def test_mixed_names_are_reconciled_under_one_secret(self):
         self.fill()
         before = self.inventory()

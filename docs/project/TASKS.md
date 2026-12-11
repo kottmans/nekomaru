@@ -269,7 +269,7 @@ The task stays open for its acceptance criterion on a copy of the production dat
 
 ## T-034 — Write a post's replaced files only once the change commits
 
-**Status:** In Review (built 2026-12-11; corrected after review round 1)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 and 2)
 **Owner:** Implementer
 **Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
 **Depends on:** T-010
@@ -426,6 +426,66 @@ The earlier test of a failed move after the commit is replaced by the first.
   edit replaced both, `post-changes/` was empty afterwards, and a file placed there was
   answered 404. The start's recovery ran without error.
 
+
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-034.md#round-2) resolved F001 for successful commits and F003,
+and found that publishing on fixed names still could not be made safe:
+- **[T-034-F004](reviews/T-034.md#t-034-f004) (Critical):** the new file was on the served
+  path before PostgreSQL committed, so nginx could serve bytes of an edit that was then
+  refused;
+- **[T-034-F002](reviews/T-034.md#t-034-f002) (Critical), still open:** a commit whose
+  acknowledgment was lost restored the old files under a committed row; a partial backup
+  copy was restored as if complete; a recovery interrupted after restoring could delete
+  the restored file on its next run; staged data and copies were not synced.
+
+A fixed name cannot change together with a row. Each change of an existing post's files
+now gets names of its own instead ([ARC-003](DECISIONS.md#arc-003)), and the
+publication, backups, journal and recovery of round 1 are removed:
+- `post.file_token` (migration `9c3f6a1e2d47`) holds a random 128-bit token; the post's
+  file names gain `_<token>` after the hash once its files change. `_new_file_version`,
+  called by `update_post_content` and `update_post_thumbnail` for a post that has a row,
+  records the current names and sets a new token.
+- At the flush, `_sync_post_content` writes the new version with `post_files.write_new`
+  (created only where no file has the name, synced, directory synced), links an
+  unchanged content or custom thumbnail with `post_files.carry`, and generates the
+  thumbnail from the new files. Each new file is queued for deletion unless the change
+  commits, each replaced one for deletion after it commits.
+- `post_files` keeps only the two kinds of deletion with each transaction, under T-010's
+  savepoint rules; changes of a savepoint left without an end are treated as not
+  committed when the outermost transaction ends.
+- Nothing names the new files before the commit, and nothing is renamed or overwritten.
+  A lost commit acknowledgment now leaves the new files and the old ones; whichever the
+  row names is served, and the other takes space only.
+- `ops/secret-rotation.py` and `szuru-admin --reset-filenames` keep a name's token when
+  they rename its hash; the rotation tool's `inventory` shows only whether a name has
+  one. `client/nginx.conf.docker` loses the round-1 rule, and `create_app` the recovery.
+- **Tests:**
+  - `tests/func/test_post_file_replacement.py`, rewritten (15):
+    - a rolled-back edit and one rejected through the edit handler leave every file;
+    - a reader of the committed row gets the committed files while an edit is flushed;
+    - a committed edit gets new names, carries the custom thumbnail and deletes the old
+      files; a thumbnail-only change carries the content;
+    - two changes in one transaction leave only the last;
+    - savepoints closed, rolled back, released or abandoned;
+    - two concurrent edits of one post;
+    - a failed write leaves nothing new; an old file that cannot be deleted is logged;
+    - a new post keeps the name without a token; a new version never writes over a file.
+  - `tests/func/test_posts.py`: tests that named an edited post's files by a fixed name
+    now ask the post for them.
+  - `ops/test_secret_rotation.py`: a versioned name keeps its token through a rotation;
+    the round-2 tool fails it.
+- **Mutation check:** writing edits in place fails 12; no new token 12; new files kept
+  after a rollback 6; old files kept after a commit 6; abandoned savepoints kept 1;
+  overwriting instead of creating 1; the custom thumbnail not carried 1.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1814
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. The
+  operations tool's tests passed (24). black, isort and flake8 pass on the changed files.
+  The development instance, rebuilt, applied migration `9c3f6a1e2d47` and passed smoke
+  15 of 15; through the API, an edit refused after the tags step's flush left the
+  post's files and checksum as they were, and an accepted edit got new content and
+  thumbnail addresses with the new bytes, while both old addresses answered 404.
+
 ---
 
 ## Phase 3 — Visual identity and homepage (NEKO-001)
@@ -556,6 +616,7 @@ fields.
 - **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1814
   passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
   isort and flake8 pass.
+
 
 ### Review round 2 corrections — 2026-12-11
 

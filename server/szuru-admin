@@ -60,17 +60,20 @@ def check_audio() -> None:
 
 
 def reset_filenames() -> None:
-    regex = re.compile(r"(\d+)_[0-9a-f]{16}\.(\S+)")
+    # A name may carry its files' version token after the hash (T-034).
+    regex = re.compile(r"(\d+)_[0-9a-f]{16}((?:_[0-9a-f]{32})?)\.(\S+)")
 
     def convert_to_new_filename(old_name: str) -> str:
         matches = regex.match(old_name)
         if not matches:
             return None
         post_id = int(matches.group(1))
-        post_ext = matches.group(2)
-        return "%d_%s.%s" % (
+        token = matches.group(2)
+        post_ext = matches.group(3)
+        return "%d_%s%s.%s" % (
             post_id,
             postfuncs.get_post_security_hash(post_id),
+            token,
             post_ext,
         )
 

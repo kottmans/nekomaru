@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -31,6 +31,7 @@ Current navigation, maintained by the Planner.
 | [DEC-006](#dec-006) | Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback | Accepted | [gallery-dl declined](#dec-006-gallery-dl) |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1); [Safebooru at Danbooru](#arc-001-safebooru) |
 | [ARC-002](#arc-002) | Implied tags: the server adds the implications of the tags a request adds | Accepted | — |
+| [ARC-003](#arc-003) | A post's changed files get names of their own, with a random version token | Accepted | — |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
@@ -579,6 +580,57 @@ tell a removed implied tag from one that was never added.
 - The tag-import report covers only the submitted tags, not the implied ones.
 
 ---
+
+<a id="arc-003"></a>
+
+## ARC-003 — A post's changed files get names of their own, with a random version token
+
+**Status:** Accepted · **Date:** 2026-12-11 · **Source:** Implementer, under the
+maintainer's delegation of pending decisions (T-034)
+
+### Context
+
+Upstream writes an edited post's new file over the old one at its fixed name
+(`<id>_<hash>.<ext>`) as the change is flushed, before the database commits. A later
+step that rejects the edit leaves the old row naming the new bytes. Moving the write
+after the commit lets a later edit's files be overwritten by an earlier one's and can
+leave a committed row without its file; moving it just before the commit makes the
+uncommitted file visible, because nginx serves the media directly. A fixed name cannot
+change together with a database row ([T-034 reviews](reviews/T-034.md)).
+
+### Decision
+
+- A post's files keep the name without a token until they first change. Each change of
+  an existing post's content or custom thumbnail gives it a new random token
+  (`post.file_token`, 128 bits), and its files are written under
+  `<id>_<hash>_<token>.<ext>` while the change is flushed: created only where no file
+  has the name, synced to disk, an unchanged file linked.
+- The replaced version's files are deleted after the change commits; the new ones are
+  deleted when it does not. Nothing serves the new files before the row naming them
+  commits, since none names them and the token cannot be guessed.
+- The secret-derived hash stays in every name, so rotating the secret still changes every
+  media address; the rotation tool and `szuru-admin --reset-filenames` keep the token.
+
+### Alternatives considered
+
+- **Publish after the commit.** Rejected: a later edit can commit and publish first and
+  then be overwritten, and a failed move leaves a committed row without its file.
+- **Publish just before the commit, with backups and a journal.** Rejected: the new file
+  is served before the database commits, and backups and recovery add failure modes of
+  their own.
+- **Tokens without the hash.** Rejected: a secret rotation would no longer change the
+  addresses of changed posts.
+
+### Consequences
+
+- An edited post's media address changes with every change of its files; an old address
+  stops working once the change commits. Browsers no longer keep showing a replaced file
+  from their cache.
+- One new nullable column, added by migration `9c3f6a1e2d47` at the server's start.
+  Going back to an earlier server means restoring the database and media taken together
+  before the upgrade, since it does not know the tokens.
+- A crash or a failed deletion can leave a file no row names; it takes space only.
+- Upstream changes to the post file functions need merging with care.
 
 <a id="sec-001"></a>
 

@@ -2,6 +2,7 @@ import contextlib
 import hmac
 import logging
 import re
+import secrets
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -113,49 +114,47 @@ def get_post_security_hash(id: int) -> str:
     ).hexdigest()[0:16]
 
 
+def _file_name(post: model.Post) -> str:
+    """The name a post's files share: its ID, its secret-derived hash and,
+    once its files have been changed, their version token (T-034)."""
+    name = "%d_%s" % (post.post_id, get_post_security_hash(post.post_id))
+    return name + ("_" + post.file_token if post.file_token else "")
+
+
 def get_post_content_url(post: model.Post) -> str:
     assert post
-    return "%s/posts/%d_%s.%s" % (
+    return "%s/posts/%s.%s" % (
         config.config["data_url"].rstrip("/"),
-        post.post_id,
-        get_post_security_hash(post.post_id),
+        _file_name(post),
         mime.get_extension(post.mime_type) or "dat",
     )
 
 
 def get_post_thumbnail_url(post: model.Post) -> str:
     assert post
-    return "%s/generated-thumbnails/%d_%s.jpg" % (
+    return "%s/generated-thumbnails/%s.jpg" % (
         config.config["data_url"].rstrip("/"),
-        post.post_id,
-        get_post_security_hash(post.post_id),
+        _file_name(post),
     )
 
 
 def get_post_content_path(post: model.Post) -> str:
     assert post
     assert post.post_id
-    return "posts/%d_%s.%s" % (
-        post.post_id,
-        get_post_security_hash(post.post_id),
+    return "posts/%s.%s" % (
+        _file_name(post),
         mime.get_extension(post.mime_type) or "dat",
     )
 
 
 def get_post_thumbnail_path(post: model.Post) -> str:
     assert post
-    return "generated-thumbnails/%d_%s.jpg" % (
-        post.post_id,
-        get_post_security_hash(post.post_id),
-    )
+    return "generated-thumbnails/%s.jpg" % _file_name(post)
 
 
 def get_post_thumbnail_backup_path(post: model.Post) -> str:
     assert post
-    return "posts/custom-thumbnails/%d_%s.dat" % (
-        post.post_id,
-        get_post_security_hash(post.post_id),
-    )
+    return "posts/custom-thumbnails/%s.dat" % _file_name(post)
 
 
 def serialize_note(note: model.PostNote) -> rest.Response:
@@ -526,21 +525,21 @@ def update_post_source(post: model.Post, source: Optional[str]) -> None:
 
 @sa.event.listens_for(model.Post, "after_insert")
 def _after_post_insert(
-    _mapper: Any, connection: Any, post: model.Post
+    _mapper: Any, _connection: Any, post: model.Post
 ) -> None:
-    _sync_post_content(post, connection, replace=False)
+    _sync_post_content(post)
 
 
 @sa.event.listens_for(model.Post, "after_update")
 def _after_post_update(
-    _mapper: Any, connection: Any, post: model.Post
+    _mapper: Any, _connection: Any, post: model.Post
 ) -> None:
-    _sync_post_content(post, connection, replace=True)
+    _sync_post_content(post)
 
 
 @sa.event.listens_for(model.Post, "before_delete")
 def _before_post_delete(
-    _mapper: Any, connection: Any, post: model.Post
+    _mapper: Any, _connection: Any, post: model.Post
 ) -> None:
     # The database can still refuse the deletion (a stale version), and the
     # transaction that deleted the row can still be rolled back, which a
@@ -551,58 +550,104 @@ def _before_post_delete(
             get_post_content_path(post),
             get_post_thumbnail_path(post),
         ):
-            post_files.delete_later(session, connection, path)
+            post_files.delete_after_commit(session, path)
 
 
-def _sync_post_content(
-    post: model.Post, connection: Any, replace: bool
-) -> None:
+# The paths of an existing post's files as they were before the change being
+# made, kept on the post until the flush writes the new version (T-034).
+_REPLACED = "__replaced_files"
+
+
+def _new_file_version(post: model.Post) -> None:
+    """Before an existing post's files change: the change gets file names of
+    its own, under a new random token, so that no file is replaced in place
+    and nothing serves the new files before the row naming them commits."""
+    if hasattr(post, _REPLACED) or not sa.inspect(post).has_identity:
+        return
+    setattr(
+        post,
+        _REPLACED,
+        (
+            get_post_content_path(post),
+            get_post_thumbnail_path(post),
+            get_post_thumbnail_backup_path(post),
+        ),
+    )
+    post.file_token = secrets.token_hex(16)
+
+
+def _sync_post_content(post: model.Post) -> None:
     """Write a post's new content and thumbnails, as a flush stores them.
 
-    A new post's files are written at once: its ID is never given out again,
-    so a rollback leaves only files nothing uses. An existing post's files are
-    replaced only when its transaction commits, so a rollback leaves them as
-    they were (T-034, post_files). The generated thumbnail comes from the
-    files as they will be once this change is stored.
+    A new post's files are written in place: its ID is never given out
+    again, so a rollback leaves only files nothing uses. An existing post's
+    change writes a new version under its own names; the replaced version's
+    files go when the change commits, the new ones when it does not (T-034,
+    post_files).
     """
     if not hasattr(post, "__content") and not hasattr(post, "__thumbnail"):
         return
+    replaced = getattr(post, _REPLACED, None)
+    if replaced is None:
+        _write_new_post_files(post)
+        return
+    delattr(post, _REPLACED)
     session = sa.orm.object_session(post)
+    content_path = get_post_content_path(post)
+    custom_path = get_post_thumbnail_backup_path(post)
+    written = []  # type: List[str]
 
-    def save(path: str, content: bytes) -> None:
-        if replace:
-            post_files.replace_later(session, connection, path, content)
-        else:
-            files.save(path, content)
+    def write(path: str, data: bytes) -> None:
+        post_files.write_new(path, data)
+        written.append(path)
 
-    def remove(path: str) -> None:
-        if replace:
-            post_files.delete_later(session, connection, path)
-        else:
-            files.delete(path)
+    try:
+        content = None
+        if hasattr(post, "__content"):
+            content = getattr(post, "__content")
+            delattr(post, "__content")
+            write(content_path, content)
+        elif post_files.carry(replaced[0], content_path):
+            written.append(content_path)
+        custom = b""
+        if hasattr(post, "__thumbnail"):
+            custom = getattr(post, "__thumbnail") or b""
+            delattr(post, "__thumbnail")
+            if custom:
+                write(custom_path, custom)
+        elif post_files.carry(replaced[2], custom_path):
+            written.append(custom_path)
+            custom = files.get(custom_path) or b""
+        source = custom or content or files.get(content_path)
+        write(get_post_thumbnail_path(post), _thumbnail_of(source))
+    finally:
+        for path in written:
+            post_files.delete_unless_committed(session, path)
+    for path in replaced:
+        if path not in written:
+            post_files.delete_after_commit(session, path)
 
+
+def _write_new_post_files(post: model.Post) -> None:
+    """A new post's files, written in place as it is inserted."""
     backup_path = get_post_thumbnail_backup_path(post)
     content = None
     custom = None
     if hasattr(post, "__content"):
         content = getattr(post, "__content")
-        save(get_post_content_path(post), content)
+        files.save(get_post_content_path(post), content)
         delattr(post, "__content")
     if hasattr(post, "__thumbnail"):
         custom = getattr(post, "__thumbnail") or b""
         if custom:
-            save(backup_path, custom)
+            files.save(backup_path, custom)
         else:
-            remove(backup_path)
+            files.delete(backup_path)
         delattr(post, "__thumbnail")
     if custom is None:
-        custom = post_files.pending_content(session, backup_path) or b""
-    source = custom or content
-    if source is None:
-        source = post_files.pending_content(
-            session, get_post_content_path(post)
-        )
-    save(get_post_thumbnail_path(post), _thumbnail_of(source))
+        custom = files.get(backup_path) or b""
+    source = custom or content or files.get(get_post_content_path(post))
+    files.save(get_post_thumbnail_path(post), _thumbnail_of(source))
 
 
 def generate_alternate_formats(
@@ -723,6 +768,7 @@ def update_post_content(post: model.Post, content: Optional[bytes]) -> None:
     assert post
     if not content:
         raise InvalidPostContentError("Post content missing.")
+    _new_file_version(post)
 
     update_signature = False
     post.mime_type = mime.get_mime_type(content)
@@ -794,6 +840,7 @@ def update_post_thumbnail(
     post: model.Post, content: Optional[bytes] = None
 ) -> None:
     assert post
+    _new_file_version(post)
     setattr(post, "__thumbnail", content)
 
 

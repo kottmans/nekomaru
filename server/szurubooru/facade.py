@@ -9,7 +9,7 @@ import sqlalchemy as sa
 import sqlalchemy.orm.exc
 
 from szurubooru import api, config, db, errors, middleware, rest
-from szurubooru.func import post_files, video_downloader
+from szurubooru.func import video_downloader
 from szurubooru.func.file_uploads import purge_old_uploads
 from szurubooru.func.posts import (
     update_all_md5_checksums,
@@ -143,13 +143,6 @@ def create_app() -> Callable[[Any, Any], Any]:
         logging.getLogger("szurubooru").setLevel(logging.INFO)
     if config.config["show_sql"]:
         logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
-
-    # Before any request: what an interrupted server left half done (T-034).
-    try:
-        post_files.recover()
-    except Exception as ex:
-        logging.exception(ex)
-    db.session.rollback()
 
     threading.Thread(target=purge_old_uploads_daemon, daemon=True).start()
     # Check the video downloader's sandbox once at startup (SEC-001).

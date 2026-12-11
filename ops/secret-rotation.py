@@ -45,8 +45,9 @@ import urllib.request
 
 APP = "/opt/app"
 DIRS = ("posts/", "generated-thumbnails/", "posts/custom-thumbnails/")
-# The file names szuru-admin --reset-filenames recognizes.
-NAME = re.compile(r"(\d+)_[0-9a-f]{16}\.(\S+)$")
+# The file names szuru-admin --reset-filenames recognizes; since T-034 a name
+# may carry its files' version token after the hash.
+NAME = re.compile(r"(\d+)_[0-9a-f]{16}((?:_[0-9a-f]{32})?)\.(\S+)$")
 EXAMPLE_SECRETS = {"", "change"}
 
 
@@ -105,13 +106,20 @@ def check_dir(root, rel):
 
 
 def scan(root, rel):
-    """Yield (entry, post_id, ext, lstat) for matching names in rel."""
+    """Yield (entry, post_id, token, ext, lstat) for matching names in rel;
+    token is "", or "_" and the name's version token."""
     path = os.path.join(root, rel)
     for entry in sorted(os.listdir(path)):
         found = NAME.match(entry)
         if found:
             info = os.lstat(os.path.join(path, entry))
-            yield entry, int(found.group(1)), found.group(2), info
+            yield (
+                entry,
+                int(found.group(1)),
+                found.group(2),
+                found.group(3),
+                info,
+            )
 
 
 def build_plan(config, posts):
@@ -128,16 +136,17 @@ def build_plan(config, posts):
             continue
         claimed = set()
         matched = canonical = interrupted = 0
-        for entry, post_id, ext, info in scan(root, rel):
+        for entry, post_id, token, ext, info in scan(root, rel):
             matched += 1
             if not stat.S_ISREG(info.st_mode):
                 problems.append(
                     "%s: post %d entry is not a regular file" % (rel, post_id)
                 )
                 continue
-            target = "%d_%s.%s" % (
+            target = "%d_%s%s.%s" % (
                 post_id,
                 posts.get_post_security_hash(post_id),
+                token,
                 ext,
             )
             if target == entry:
@@ -293,7 +302,7 @@ def cmd_inventory(args):
             continue
         if trouble:
             raise Stop("%s %s" % (rel, trouble))
-        for entry, post_id, ext, info in scan(root, rel):
+        for entry, post_id, token, ext, info in scan(root, rel):
             if not stat.S_ISREG(info.st_mode):
                 raise Stop(
                     "%s: post %d entry is not a regular file" % (rel, post_id)
@@ -301,7 +310,7 @@ def cmd_inventory(args):
             # The old and new names of one post's file in one directory are
             # an interrupted move: count that file once. Entries with any
             # other directory, post or extension keep their own rows.
-            alias = (rel, post_id, ext, info.st_dev, info.st_ino)
+            alias = (rel, post_id, token, ext, info.st_dev, info.st_ino)
             if alias in seen:
                 continue
             seen.add(alias)
@@ -309,7 +318,11 @@ def cmd_inventory(args):
             with open(os.path.join(root, rel, entry), "rb") as handle:
                 for block in iter(lambda: handle.read(1 << 20), b""):
                     digest.update(block)
-            rows.append((rel, post_id, ext, info.st_size, digest.hexdigest()))
+            # Name-free: only whether the name has a version token.
+            version = "versioned" if token else "-"
+            rows.append(
+                (rel, post_id, version, ext, info.st_size, digest.hexdigest())
+            )
     for row in sorted(rows):
         print(*row)
     return 0
