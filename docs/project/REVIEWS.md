@@ -40,6 +40,6 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-030 | Safebooru URL resolution | [T-030 review](reviews/T-030.md) |
 | T-031 | Konachan URL resolution | [T-031 review](reviews/T-031.md) |
 | T-033 | Unsupported page refusals and Gelbooru retirement | [T-033 review](reviews/T-033.md) · [Round 2](reviews/T-033.md#round-2) |
-| T-034 | Publish replaced post files after commit | [T-034 review](reviews/T-034.md) · [Round 2](reviews/T-034.md#round-2) |
+| T-034 | Publish replaced post files after commit | [T-034 review](reviews/T-034.md) · [Round 2](reviews/T-034.md#round-2) · [Round 3](reviews/T-034.md#round-3) |
 | T-035 | Downloader proxy request authority | [T-035 review](reviews/T-035.md) · [Round 2](reviews/T-035.md#round-2) |
 | T-036 | Search cache isolation in tests | [T-036 review](reviews/T-036.md) |
