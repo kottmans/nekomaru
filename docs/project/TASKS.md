@@ -557,3 +557,35 @@ database alone on media the new one has written.
 [Review round 3](reviews/T-012.md#round-3) approved the preparation: T-012-F003 is
 resolved. The reviewer replayed the switch with scratch volumes; `reset --yes` with the
 check's settings removed only the check's pair.
+
+<a id="t-036"></a>
+
+## T-036 — Clear the search result cache between tests
+
+**Status:** Ready (defined 2026-12-11)
+**Owner:** Implementer
+**Phase:** 5 (CI reliability)
+**Depends on:** none
+**Relevant context:** CI run 48839823537 for `7d0d44c5`, whose PostgreSQL 19 job failed
+once and passed when run again; inherited from upstream
+**Risk:** Low — tests only
+
+### Problem
+
+The search executor caches results under a key built from `id(self.config)`
+(`search/executor.py`). Tests create a search configuration each, and Python can give a
+new one the address of one already freed, so a test can be given another test's cached
+results. `test_pool_search_config.py::test_escaping` received comments that way. The
+search tests never clear the cache. In the server, each configuration lives as long as
+the process, so its address is never reused.
+
+### Scope
+
+Clear the cache before each test (an autouse fixture in `tests/conftest.py`). The
+executor's key stays as it is.
+
+### Acceptance criteria
+
+- The search configuration tests pass in any order. A test that caches a search under
+  one configuration and then searches with a configuration created at the same address
+  shows the cache cleared.
