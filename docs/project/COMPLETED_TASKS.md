@@ -2616,6 +2616,8 @@ the maintainer's Zerochan username, recorded above.
 At deployment, production needs `url_import.sites.zerochan.username` in its
 configuration. The username is never committed.
 
+Pushed with the maintainer's approval on 2026-12-11 (`7d0d44c5`).
+
 ---
 
 <a id="t-029"></a>
@@ -2722,6 +2724,8 @@ difference from before (ARC-002), and removing the tag in a later edit sticks.
 The independent review approved T-029 in round 1, the final pass
 ([record](reviews/T-029.md#round-1)).
 
+Pushed with the maintainer's approval on 2026-12-11 (`7d0d44c5`).
+
 ---
 
 <a id="t-030"></a>
@@ -2801,6 +2805,8 @@ Built overnight under the maintainer's instruction to work through what needs no
 
 The independent review approved T-030 in round 1, the final pass
 ([record](reviews/T-030.md#round-1)).
+
+Pushed with the maintainer's approval on 2026-12-11 (`7d0d44c5`).
 
 ---
 
@@ -2906,6 +2912,8 @@ says Zerochan's `hash` waits on T-016, which confirmed it as the file's MD5.
 
 The independent review approved T-031 in round 1, the final pass
 ([record](reviews/T-031.md#round-1)).
+
+Pushed with the maintainer's approval on 2026-12-11 (`7d0d44c5`).
 
 ---
 
@@ -3044,3 +3052,5 @@ The independent review approved T-033 in round 2, the final pass
   video downloader's proxy checks only the connection's authority, with its own host
   parsing, and forwards a plain request's original `Host` header. It is tracked as
   [T-035](TASKS.md#t-035).
+
+Pushed with the maintainer's approval on 2026-12-11 (`7d0d44c5`).

@@ -1,8 +1,8 @@
 # Project Status — Nekomaru
 
 **Current phase:** Phase 4 — Enhanced importing ([DEC-006](DECISIONS.md#dec-006)): exit
-criteria met on 2026-12-11, committed locally and waiting for the maintainer's approval to
-push. Phases 1 and 3 are complete and pushed; Phase 5 follows
+criteria met and pushed on 2026-12-11 (`7d0d44c5`). Phases 1 and 3 are complete and
+pushed; Phase 5 follows
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision.
@@ -11,7 +11,7 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-11
-**Last verified against repository:** 2026-12-10 (`origin/main` at `d32641dd`)
+**Last verified against repository:** 2026-12-11 (`origin/main` at `7d0d44c5`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -26,7 +26,7 @@ links refused with a pointer to the extension.
 ## In progress
 
 - [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012)'s preparation: approved in review
-  round 3 (2026-12-11), committed locally, not pushed. Both finish in the Phase 5 window:
+  round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
 - [T-034](TASKS.md#t-034) and [T-035](TASKS.md#t-035), defined 2026-12-11 from the
@@ -115,7 +115,8 @@ links refused with a pointer to the extension.
   - Gelbooru and Pixiv links are refused before any request, at every destination of a
     link import, and the Gelbooru resolver is retired.
   - Approved by the independent review: T-029 to T-031 in round 1, T-016 and T-033 in
-    round 2. T-033's open Medium limit is T-035. Committed locally, not pushed.
+    round 2. T-033's open Medium limit is T-035.
+  - Pushed with the maintainer's approval (`7d0d44c5`).
 - **Phase 4 exit criteria met** (2026-12-11): REQ-033 to REQ-037 verified end to end in
   the development instance, and the work approved by the independent review.
 - **Phase 3 exit criteria met** (2026-12-10):
@@ -134,13 +135,14 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Push the approved work once the maintainer agrees: Phase 4's server tasks, T-010 and
-   T-012's preparation, with their records.
-2. [T-034](TASKS.md#t-034) and [T-035](TASKS.md#t-035), before the Phase 5 deployment.
-3. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
+1. [T-034](TASKS.md#t-034) and [T-035](TASKS.md#t-035), before the Phase 5 deployment, and
+   [T-036](TASKS.md#t-036), a flaky test that failed CI once.
+2. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
-   T-010's index, and the secret rotation.
+   T-010's index, and the secret rotation. Production's configuration then also sets
+   `name: Nekomaru`, which the page titles, the home page and the help page show (now
+   `szurubooru`), and the Zerochan username.
 
 ## Current risks
 
