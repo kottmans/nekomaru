@@ -678,3 +678,38 @@ executor's key stays as it is.
   deterministic; without the fixture the second fails.
 - **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1794
   passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19.
+
+<a id="t-037"></a>
+
+## T-037 — Stop serving search results bound to an earlier request's session
+
+**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Owner:** Implementer
+**Phase:** 5
+**Depends on:** none
+**Relevant context:** found while building T-036 (2026-12-11); inherited from upstream;
+`search/executor.py`, `middleware/cache_purger.py`
+**Risk:** Medium — list and search requests
+
+### Problem
+
+The search executor caches each search's count and result objects, keyed by the search
+configuration, the query, the offset and the limit, but not the fields asked for. The
+cache is cleared before every request other than GET. So a second identical search, in
+another request, gets the objects the first one loaded, whose session has been closed
+since. When it serializes something the first did not load, such as a tag's category, the
+request fails with HTTP 500 (`DetachedInstanceError`). The development instance logged
+it twice on 2026-12-11, for `GET /posts/`, during a run of the extension's Firefox
+harness. The objects are also shared between the server's threads.
+
+### Scope
+
+Keep in the cache only what a session does not own, such as the count and the matching
+IDs in order, and load the objects in the current request's session. Or drop the cache if
+measurement shows it is not worth it.
+
+### Acceptance criteria
+
+- The same search run twice, in two sessions, the first with few fields and the second
+  with all, answers both; a test shows it, and fails against the current executor.
+- No result object outlives the request whose session loaded it.
