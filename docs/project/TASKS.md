@@ -141,6 +141,69 @@ it. T-010 ships in the Phase 5 maintenance window together with the PostgreSQL u
 The rehearsal on a copy of the production database covers the same sequence. The
 maintainer is adding no posts until the development work is done.
 
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-010.md#round-1) found two issues.
+
+**[T-010-F002](reviews/T-010.md#t-010-f002), a failed merge could delete the source
+media (Critical, inherited from upstream).** With `delete_source_files` on, the
+`before_delete` hook deleted a post's content and thumbnail as the deletion was flushed,
+before the database confirmed it. A merge the database then refused, such as one with a
+stale source version, kept the source post without its media. Now:
+- `before_delete` only notes the two paths in the session;
+- they are deleted on the session's `after_commit`, and not when a savepoint is released;
+- a rollback (`after_soft_rollback`, which also follows a failed flush) or a session that
+  ends without committing (`after_transaction_end` of the outermost transaction) forgets
+  them;
+- a file that cannot be deleted after the commit is logged, and the request still
+  succeeds.
+
+This covers deleting a post and merging one into another. The option defaults off.
+
+**[T-010-F001](reviews/T-010.md#t-010-f001), a recognized refusal could still be a server
+error.** The mapper reraised the database error when it could not parse PostgreSQL's
+English message detail, or when the stored post was gone before its lookup. Now:
+- once the index's name identifies the refusal, the checksum comes from the refused
+  statement's parameters (one row, or the rows of a multi-row insert), with the English
+  detail as a fallback;
+- the stored post found is named as before;
+- when none is found, it raises `PostUploadedConcurrentlyError`, an integrity error (409):
+  "Another request stored the same file at the same moment. Please try again." It does
+  not reuse the duplicate error's name, because clients read that error's `otherPostId`:
+  the web client puts it in its message, and the importer links to it.
+- Other integrity errors stay distinct.
+
+**Tests.**
+- `tests/func/test_post_file_deletion.py` (9), with real commits in a schema of their own
+  and the option on:
+  - files go only when the deletion commits;
+  - they stay after a rollback, after a session closed without committing, and after a
+    stale deletion; the post keeps its newer version;
+  - they stay after a merge with a stale source and after a merge rolled back later;
+  - a committed merge deletes only the source's files;
+  - nothing is deleted with the option off;
+  - an undeletable file is logged without failing the commit.
+- `tests/api/test_post_creating_concurrently.py` adds 4:
+  - a refused update;
+  - a refused row of a multi-row insert;
+  - a refusal read without the message detail;
+  - a stored post deleted before the lookup, which asks to try again (409) and leaves the
+    session usable.
+- The separate-schema fixture moved to `conftest.py` for both files.
+- **Mutation check:** against the previous `posts.py`, 9 of the 15 new tests fail. The
+  update and multi-row cases passed before too and guard the new parameter reading.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1767 passed, 10 skipped, 1 xfailed. black, isort and flake8 pass on the changed files.
+
+**Not changed:**
+- The same kind of gap remains for new content, inherited: `after_update` writes a post's
+  new file when the change is flushed, before the commit. If the transaction then rolls
+  back and the new file has the old one's type, the old file is overwritten while the
+  database keeps the old checksum. Nothing is deleted, but the post shows the new file.
+  Reported for a follow-up.
+- The existing `nontransacted_session` fixture waits forever for the autouse
+  transaction's locks and is used by no test. It is left as it is.
+
 ---
 
 ## Phase 3 — Visual identity and homepage (NEKO-001)

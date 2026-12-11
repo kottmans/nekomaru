@@ -90,8 +90,19 @@ index on `post.checksum`.
 - Two uploads of one file can still both pass the application's check before either
   commits. The index then refuses the later insert or update when it is flushed, and
   `posts.duplicates_stored_concurrently` reports it as the usual "already uploaded"
-  error, naming the stored post.
+  error, naming the stored post. The checksum is read from the refused statement's own
+  parameters, which do not depend on the database's message language. If the stored
+  post cannot be found any more, the error is `PostUploadedConcurrentlyError` (409),
+  asking the user to try again; a refusal by the index never becomes a server error.
 - The post creation and update endpoints run inside it.
+
+With `delete_source_files` on, a deleted post's content and thumbnail are deleted only
+once the deletion commits (`posts._delete_files_of_deleted_posts`, on the session's
+`after_commit`). The database can still refuse the deletion, for example for a stale
+version, or roll back the transaction, and deleted files cannot come back. A rollback, a
+failed flush or a session closed without committing forgets the pending deletions, which
+can leave files behind but never a post without its media. This covers deleting a post
+and merging one into another (T-010-F002).
 
 <a id="arch-personal-data"></a>
 

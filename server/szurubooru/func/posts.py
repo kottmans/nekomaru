@@ -52,6 +52,11 @@ class PostAlreadyUploadedError(errors.ValidationError):
         )
 
 
+class PostUploadedConcurrentlyError(errors.IntegrityError):
+    """The unique checksum index (T-010) refused a file that another request
+    stored at the same moment, and that request's post cannot be found."""
+
+
 class InvalidPostIdError(errors.ValidationError):
     pass
 
@@ -367,9 +372,12 @@ def get_post_count() -> int:
     return db.session.query(sa.func.count(model.Post.post_id)).one()[0]
 
 
-# The unique index on post checksums (T-010), and the detail PostgreSQL gives
-# when an insert or update would break it.
+# The unique index on post checksums (T-010), the names the checksum takes
+# among a refused statement's parameters (one row, or rows of a multi-row
+# insert), and the detail PostgreSQL gives in English when the index refuses
+# a statement.
 CHECKSUM_INDEX = "ix_post_checksum"
+_CHECKSUM_PARAMETER = re.compile(r"^checksum(?:__\d+)?$")
 _CHECKSUM_DETAIL = re.compile(r"Key \(checksum\)=\((?P<checksum>[^)]*)\)")
 
 
@@ -393,6 +401,8 @@ def duplicates_stored_concurrently(session: Any) -> Any:
     neither has committed. The unique index then refuses the later insert or
     update when it is flushed; this rolls the session back and raises the
     same PostAlreadyUploadedError the check raises, naming the stored post.
+    If that post cannot be found any more (it was deleted in the meantime),
+    PostUploadedConcurrentlyError asks the user to try again instead.
     """
     try:
         yield
@@ -400,18 +410,40 @@ def duplicates_stored_concurrently(session: Any) -> Any:
         diag = getattr(ex.orig, "diag", None)
         if getattr(diag, "constraint_name", None) != CHECKSUM_INDEX:
             raise
-        match = _CHECKSUM_DETAIL.search(
-            getattr(diag, "message_detail", None) or ""
-        )
+        checksums = _checksums_refused(ex, diag)
         session.rollback()
-        other_post = (
-            try_get_post_by_checksum(match.group("checksum"))
-            if match
-            else None
-        )
-        if other_post is None:
-            raise
-        raise PostAlreadyUploadedError(other_post) from None
+        for checksum in checksums:
+            other_post = try_get_post_by_checksum(checksum)
+            if other_post is not None:
+                raise PostAlreadyUploadedError(other_post) from None
+        raise PostUploadedConcurrentlyError(
+            "Another request stored the same file at the same moment. "
+            "Please try again."
+        ) from None
+
+
+def _checksums_refused(ex: sa.exc.IntegrityError, diag: Any) -> List[str]:
+    """The checksums a statement the unique index refused tried to store.
+
+    The statement's own parameters come first, since they do not depend on
+    the language the database server writes its messages in; the English
+    detail is a fallback.
+    """
+    params = ex.params
+    rows = params if isinstance(params, (list, tuple)) else [params]
+    checksums = [
+        value
+        for row in rows
+        if isinstance(row, dict)
+        for key, value in row.items()
+        if _CHECKSUM_PARAMETER.match(str(key)) and isinstance(value, str)
+    ]
+    match = _CHECKSUM_DETAIL.search(
+        getattr(diag, "message_detail", None) or ""
+    )
+    if match:
+        checksums.append(match.group("checksum"))
+    return list(dict.fromkeys(checksums))
 
 
 def try_get_post_by_id(post_id: int) -> Optional[model.Post]:
@@ -505,14 +537,50 @@ def _after_post_update(
     _sync_post_content(post)
 
 
+# The files of posts a session's transaction deletes, kept in Session.info
+# until that transaction commits.
+_FILES_TO_DELETE = "nekomaru_post_files_to_delete"
+
+
 @sa.event.listens_for(model.Post, "before_delete")
 def _before_post_delete(
     _mapper: Any, _connection: Any, post: model.Post
 ) -> None:
-    if post.post_id:
-        if config.config["delete_source_files"]:
-            files.delete(get_post_content_path(post))
-            files.delete(get_post_thumbnail_path(post))
+    # The database can still refuse the deletion (a stale version) or a
+    # later statement of the same transaction, and a rollback cannot bring
+    # deleted files back. So the files go only once the deletion commits.
+    if post.post_id and config.config["delete_source_files"]:
+        session = sa.orm.object_session(post)
+        session.info.setdefault(_FILES_TO_DELETE, []).extend(
+            [get_post_content_path(post), get_post_thumbnail_path(post)]
+        )
+
+
+@sa.event.listens_for(sa.orm.Session, "after_commit")
+def _delete_files_of_deleted_posts(session: Any) -> None:
+    if session.in_nested_transaction():
+        # Releasing a savepoint commits nothing yet.
+        return
+    for path in session.info.pop(_FILES_TO_DELETE, []):
+        try:
+            files.delete(path)
+        except OSError as ex:
+            # The deletion is committed; a file left behind is only space.
+            logger.warning("Could not delete %s: %s", path, ex)
+
+
+@sa.event.listens_for(sa.orm.Session, "after_soft_rollback")
+def _keep_files_after_rollback(session: Any, _transaction: Any) -> None:
+    # Also on a failed flush or a savepoint's rollback. Forgetting a deletion
+    # that still commits leaves its files behind, which loses nothing.
+    session.info.pop(_FILES_TO_DELETE, None)
+
+
+@sa.event.listens_for(sa.orm.Session, "after_transaction_end")
+def _keep_files_unless_committed(session: Any, transaction: Any) -> None:
+    # A session closed without committing deleted nothing either.
+    if transaction.parent is None:
+        session.info.pop(_FILES_TO_DELETE, None)
 
 
 def _sync_post_content(post: model.Post) -> None:

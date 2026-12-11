@@ -7,53 +7,17 @@ schema. A barrier holds both uploads until each has passed the duplicate
 check, so the race happens on every run.
 """
 
-import random
-import string
+import re
 import threading
 from unittest.mock import patch
 
 import pytest
 import sqlalchemy as sa
-import sqlalchemy.orm as sa_orm
 
-from szurubooru import api, db, model, rest
+from szurubooru import api, db, errors, model, rest
 from szurubooru.func import posts
 
 TIMEOUT = 60
-
-
-@pytest.fixture
-def separate_schema_sessions(_pg_server):
-    schema = "concurrent_" + "".join(
-        random.choice(string.ascii_lowercase) for _ in range(8)
-    )
-    admin = sa.create_engine(_pg_server.url())
-    with admin.begin() as conn:
-        conn.execute(sa.text('CREATE SCHEMA "%s"' % schema))
-    engine = sa.create_engine(
-        _pg_server.url(),
-        connect_args={"options": "-csearch_path=%s" % schema},
-    )
-    model.Base.metadata.create_all(engine)
-    # As in the server: one session per thread, without autoflush.
-    sessions = sa_orm.scoped_session(
-        sa_orm.sessionmaker(engine, autoflush=False)
-    )
-    # Every upload looks up the default tag category.
-    category = model.TagCategory("default")
-    category.color = "default"
-    category.default = True
-    sessions().add(category)
-    sessions().commit()
-    sessions.remove()
-    try:
-        yield sessions
-    finally:
-        sessions.remove()
-        engine.dispose()
-        with admin.begin() as conn:
-            conn.execute(sa.text('DROP SCHEMA "%s" CASCADE' % schema))
-        admin.dispose()
 
 
 def test_a_refusal_by_the_index_reports_the_stored_post(
@@ -83,6 +47,107 @@ def test_a_refusal_by_the_index_reports_the_stored_post(
         assert error.value.extra_fields["otherPostId"] == stored_id
         assert session.query(model.Post).count() == 1
         separate_schema_sessions.remove()
+
+
+@pytest.fixture
+def refusals(tmpdir, config_injector, separate_schema_sessions):
+    """A session whose statements reach the unique index directly, as if
+    another request had stored the file after this one's duplicate check."""
+    config_injector(
+        {
+            "data_dir": str(tmpdir.mkdir("data")),
+            "data_url": "example.com",
+            "thumbnails": {"post_width": 300, "post_height": 300},
+            "secret": "test",
+            "delete_source_files": False,
+        }
+    )
+    with patch("szurubooru.db.session", separate_schema_sessions):
+        yield separate_schema_sessions
+        separate_schema_sessions.remove()
+
+
+def _store(post_factory, checksum):
+    post = post_factory(checksum=checksum)
+    db.session.add(post)
+    db.session.commit()
+    return post.post_id
+
+
+def test_a_refused_update_reports_the_stored_post(refusals, post_factory):
+    stored_id = _store(post_factory, "same-file")
+    other_id = _store(post_factory, "other-file")
+    other = posts.get_post_by_id(other_id)
+    with pytest.raises(posts.PostAlreadyUploadedError) as error:
+        with posts.duplicates_stored_concurrently(db.session):
+            other.checksum = "same-file"
+            db.session.flush()
+    assert error.value.extra_fields["otherPostId"] == stored_id
+    assert posts.get_post_by_id(other_id).checksum == "other-file"
+
+
+def test_a_refused_row_of_a_multi_row_insert_reports_the_stored_post(
+    refusals, post_factory
+):
+    # Such as an animated GIF stored with its MP4 and WebM copies.
+    stored_id = _store(post_factory, "same-file")
+    with pytest.raises(posts.PostAlreadyUploadedError) as error:
+        with posts.duplicates_stored_concurrently(db.session):
+            db.session.add_all(
+                [
+                    post_factory(checksum="new-1"),
+                    post_factory(checksum="same-file"),
+                    post_factory(checksum="new-2"),
+                ]
+            )
+            db.session.flush()
+    assert error.value.extra_fields["otherPostId"] == stored_id
+    assert db.session.query(model.Post).count() == 1
+
+
+def test_the_refusal_is_read_without_the_server_message(
+    refusals, post_factory
+):
+    # The detail PostgreSQL gives is in the server's language; the refused
+    # statement's own parameters are enough.
+    stored_id = _store(post_factory, "same-file")
+    with patch(
+        "szurubooru.func.posts._CHECKSUM_DETAIL", re.compile("(?!)")
+    ), pytest.raises(posts.PostAlreadyUploadedError) as error:
+        with posts.duplicates_stored_concurrently(db.session):
+            db.session.add(post_factory(checksum="same-file"))
+            db.session.flush()
+    assert error.value.extra_fields["otherPostId"] == stored_id
+
+
+def test_a_stored_post_deleted_before_the_lookup_asks_to_try_again(
+    refusals, post_factory
+):
+    stored_id = _store(post_factory, "same-file")
+    original_lookup = posts.try_get_post_by_checksum
+
+    def lookup_after_the_stored_post_is_deleted(checksum):
+        other = refusals.session_factory()
+        try:
+            other.execute(
+                sa.text("DELETE FROM post WHERE id = :id"), {"id": stored_id}
+            )
+            other.commit()
+        finally:
+            other.close()
+        return original_lookup(checksum)
+
+    with patch(
+        "szurubooru.func.posts.try_get_post_by_checksum",
+        lookup_after_the_stored_post_is_deleted,
+    ), pytest.raises(posts.PostUploadedConcurrentlyError) as error:
+        with posts.duplicates_stored_concurrently(db.session):
+            db.session.add(post_factory(checksum="same-file"))
+            db.session.flush()
+    # An integrity error: the API answers 409 Conflict, not a server error.
+    assert isinstance(error.value, errors.IntegrityError)
+    assert "try again" in str(error.value)
+    assert db.session.query(model.Post).count() == 0
 
 
 def test_two_uploads_of_one_file_create_one_post(

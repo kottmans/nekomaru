@@ -237,6 +237,43 @@ def nontransacted_session(query_logger, postgresql_db):
 
 
 @pytest.fixture
+def separate_schema_sessions(_pg_server):
+    """Sessions that commit for real, one per thread as in the server, in a
+    schema of their own: every test's transaction holds uncommitted tables in
+    the public schema, so real commits there would wait for it."""
+    schema = "separate_" + "".join(
+        random.choice(string.ascii_lowercase) for _ in range(8)
+    )
+    admin = sa.create_engine(_pg_server.url())
+    with admin.begin() as conn:
+        conn.execute(sa.text('CREATE SCHEMA "%s"' % schema))
+    engine = sa.create_engine(
+        _pg_server.url(),
+        connect_args={"options": "-csearch_path=%s" % schema},
+    )
+    model.Base.metadata.create_all(engine)
+    # As in the server: one session per thread, without autoflush.
+    sessions = sa_orm.scoped_session(
+        sa_orm.sessionmaker(engine, autoflush=False)
+    )
+    # Every upload looks up the default tag category.
+    category = model.TagCategory("default")
+    category.color = "default"
+    category.default = True
+    sessions().add(category)
+    sessions().commit()
+    sessions.remove()
+    try:
+        yield sessions
+    finally:
+        sessions.remove()
+        engine.dispose()
+        with admin.begin() as conn:
+            conn.execute(sa.text('DROP SCHEMA "%s" CASCADE' % schema))
+        admin.dispose()
+
+
+@pytest.fixture
 def context_factory(session):
     def factory(params=None, files=None, user=None, headers=None):
         ctx = rest.Context(
