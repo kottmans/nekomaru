@@ -101,12 +101,13 @@ sites, by the maintainer's decision of 2026-12-10.
 | REQ-033 | A Safebooru (`safebooru.donmai.us`) post URL imports as the same post through Danbooru's API, because Safebooru shows Danbooru's posts under the same numbers. REQ-021 and REQ-023 to REQ-028 apply to it. | Maintainer (2026-12-10, Phase 4) |
 | REQ-034 | Post page URLs from Konachan resolve to the post's original media through its official API, as REQ-029 requires for yande.re, whose engine it shares. | Maintainer (2026-12-10, Phase 4) |
 | REQ-035 | Post page URLs from Zerochan resolve through its API, with the User-Agent its rules require, naming the Zerochan username the instance is configured with. Until one is configured, Zerochan links are refused with a clear message. | Maintainer (2026-12-10, Phase 4) |
-| REQ-036 | The server has no resolver for Gelbooru, Pixiv or Twitter/X, and no fallback fetches from them: Gelbooru's and Pixiv's terms forbid automated retrieval, and Twitter/X offers only a restricted, paid API. A Gelbooru or Pixiv post page link is refused with a message that points to the companion extension, which imports from all three while the user browses. Direct media URLs and yt-dlp sources keep their behavior (REQ-022). | Maintainer (2026-12-10, Phase 4) |
+| REQ-036 | The server has no resolver for Gelbooru, Pixiv or Twitter/X: Gelbooru's and Pixiv's terms forbid automated retrieval, and Twitter/X offers only a restricted, paid API. A Gelbooru or Pixiv post page link is refused with a message that points to the companion extension, which imports from all three while the user browses. Direct media URLs and yt-dlp sources keep their behavior (REQ-022). | Maintainer (2026-12-10, Phase 4) |
 | REQ-037 | Tags added to a post through any path (the web client, the companion extension, URL import or the API) get the tags they imply, added by the server. | Maintainer (2026-12-10, Phase 4) |
 
-**Phase 4 scope (maintainer, 2026-12-10):** REQ-033 to REQ-037, and an evaluation of
-gallery-dl as a sandboxed fallback for sites without a resolver. Adopting gallery-dl is
-decided after the evaluation ([DEC-006](DECISIONS.md#dec-006)).
+**Phase 4 scope (maintainer, 2026-12-10):** REQ-033 to REQ-037
+([DEC-006](DECISIONS.md#dec-006)). A gallery-dl fallback was considered the same day
+and declined: the maintainer imports only from covered sites
+([amendment](DECISIONS.md#dec-006-gallery-dl)).
 
 **Not committed:** importing metadata beyond tags (pools, relations, notes, rating or
 source attribution). Source: Brief; left out of Phase 4 by the maintainer on 2026-12-10.

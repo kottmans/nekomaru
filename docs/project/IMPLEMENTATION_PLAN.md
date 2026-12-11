@@ -97,14 +97,17 @@ information reaches signed-out visitors, and the work has an independent review.
 - Safebooru links through Danbooru's API (REQ-033; T-030);
 - a Konachan resolver (REQ-034; T-031);
 - Zerochan end to end with the maintainer's Zerochan username (REQ-035; T-016);
-- an evaluation of gallery-dl as a sandboxed fallback for sites without a resolver, then
-  the maintainer's decision whether to adopt it (T-032).
+- Gelbooru and Pixiv post links refused with a pointer to the extension, and the
+  Gelbooru resolver retired (REQ-036; T-033).
 
-Gelbooru, Pixiv and Twitter/X stay extension-only (REQ-036); the implemented Gelbooru
-resolver (T-015) is not enabled. Metadata beyond tags is left out.
+A gallery-dl fallback was declined the same day
+([amendment](DECISIONS.md#dec-006-gallery-dl)).
+
+Gelbooru, Pixiv and Twitter/X stay extension-only (REQ-036). Metadata beyond tags is
+left out.
 
 **Exit criteria:** REQ-033 to REQ-037 are verified end to end in the development
-instance, the gallery-dl decision is recorded, and the work has an independent review.
+instance, and the work has an independent review.
 
 <a id="phase-5"></a>
 

@@ -28,7 +28,7 @@ Current navigation, maintained by the Planner.
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-005](#dec-005) |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
-| [DEC-006](#dec-006) | Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback | Accepted | — |
+| [DEC-006](#dec-006) | Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback | Accepted | [gallery-dl declined](#dec-006-gallery-dl) |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
@@ -343,6 +343,20 @@ single-item history; pool navigation. They stay feature candidates.
   unless the instance already has them (REQ-030).
 - Each new site's terms and API rules are checked and recorded before its resolver is
   built.
+
+<a id="dec-006-gallery-dl"></a>
+
+### Amendment — gallery-dl declined (2026-12-10)
+
+**Source:** Maintainer, the same day, before the evaluation started.
+
+The maintainer imports only from sites Phase 4 already covers. Images found elsewhere,
+such as on Reddit or Imgur, are traced to their Pixiv or Danbooru source first. A
+fallback would therefore serve no site in use. It would still cost a large, frequently
+updated dependency, a sandbox configuration of its own and an allow-list to keep up.
+
+gallery-dl is declined, and its evaluation (T-032) is cancelled before it starts. It can
+be revisited if the maintainer starts importing from a site that has no resolver.
 
 ---
 

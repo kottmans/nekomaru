@@ -307,36 +307,7 @@ Safebooru links are recognized today but asked at Safebooru's own API, which ref
 
 <a id="t-032"></a>
 
-## T-032 — Evaluate gallery-dl as a fallback for sites without a resolver
-
-**Status:** Ready
-**Owner:** Researcher
-**Phase:** 4
-**Depends on:** T-008, T-022
-**Relevant context:** [DEC-006](DECISIONS.md#dec-006); REQ-026 to REQ-028, REQ-036;
-[SEC-001](DECISIONS.md#sec-001); upstream PR #727; AGENTS §7 (dependencies)
-**Risk:** Low — an evaluation; it changes no behaviour
-
-The maintainer wants gallery-dl considered as a fallback behind the dedicated resolvers.
-This task finds out whether that can be done within the project's rules, and recommends.
-
-### Acceptance criteria
-
-A written evaluation in this record answers:
-- **Confinement:** can gallery-dl run inside the yt-dlp sandbox and filtering proxy, with
-  every request it makes passing the guarded fetch rules (REQ-026, REQ-027)?
-- **Site control:** how the fallback is limited to sites the instance allows, so it can
-  never fetch from an extension-only site (REQ-036). An allow-list set in configuration
-  is the expected shape.
-- **Terms:** for each site proposed for the allow-list, what its terms and API rules say.
-- **Tags:** what gallery-dl reports per site, whether types are available, and how that
-  maps to REQ-030 and REQ-031.
-- **Order:** how it sits with the resolvers and yt-dlp, and which errors the user sees.
-- **Cost:** its size, licence (GPL-2.0), release cadence, how a version is pinned, and what
-  upstream PR #727 teaches.
-
-It ends with a recommendation to adopt, adopt with limits, or decline. The maintainer
-decides; an adoption becomes its own task.
+T-032 was cancelled before it started: [its record](COMPLETED_TASKS.md#t-032).
 
 <a id="t-033"></a>
 

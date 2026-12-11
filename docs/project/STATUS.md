@@ -121,8 +121,6 @@ resolvers are implemented and refuse links until configured.
    - [T-029](TASKS.md#t-029): tag implications applied by the server;
    - [T-030](TASKS.md#t-030): Safebooru links through Danbooru's API;
    - [T-031](TASKS.md#t-031): a Konachan resolver;
-   - [T-032](TASKS.md#t-032): gallery-dl evaluated as a fallback, then the maintainer's
-     decision;
    - [T-033](TASKS.md#t-033): Gelbooru and Pixiv links refused clearly, and the Gelbooru
      resolver retired (T-015 cancelled);
    - [T-016](TASKS.md#t-016): Zerochan imports end to end in the development instance
