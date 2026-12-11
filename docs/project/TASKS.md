@@ -311,7 +311,7 @@ T-032 was cancelled before it started: [its record](COMPLETED_TASKS.md#t-032).
 
 <a id="t-033"></a>
 
-## T-033 — Refuse Gelbooru and Pixiv links clearly and retire the Gelbooru resolver
+## T-033 — Refuse unsupported page links clearly and retire the Gelbooru resolver
 
 **Status:** Ready
 **Owner:** Implementer
@@ -326,6 +326,10 @@ display
 
 - A Gelbooru or Pixiv post page link submitted for import is refused before any request
   is made to that site. The message names the site and points to the companion extension.
+- A page link that no resolver handles and that is neither direct media nor a yt-dlp
+  source ends in a clear message, not the generic download error. The message says that
+  page links from that site are not supported, and suggests the direct image link, file
+  upload or the companion extension ([DEC-006 amendment](DECISIONS.md#dec-006-gallery-dl)).
 - Twitter/X links and direct media URLs keep today's behaviour (REQ-022).
 - The Gelbooru resolver, its configuration keys and its tests are removed. T-015 moves to
   COMPLETED_TASKS as Cancelled, with this reason.

@@ -355,8 +355,17 @@ such as on Reddit or Imgur, are traced to their Pixiv or Danbooru source first. 
 fallback would therefore serve no site in use. It would still cost a large, frequently
 updated dependency, a sandbox configuration of its own and an allow-list to keep up.
 
-gallery-dl is declined, and its evaluation (T-032) is cancelled before it starts. It can
-be revisited if the maintainer starts importing from a site that has no resolver.
+gallery-dl is declined, and its evaluation (T-032) is cancelled before it starts.
+
+The maintainer then asked about other people using the instance. The Planner's answer:
+- invited users can still import direct image links from any site, upload files, and use
+  the companion extension, which reads many more sites in the user's own browser;
+- what they lose is pasting a page link from a site without a resolver.
+
+Under the maintainer's delegation, that gap gets a clear message rather than a fallback.
+A page link from such a site is refused with a pointer to the direct image link, file
+upload and the extension (T-033). Inviting users who regularly bring art from such sites
+is a reason to revisit this decision.
 
 ---
 
