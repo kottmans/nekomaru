@@ -158,11 +158,11 @@ of which need the account values in the development instance's configuration.
 
 ## T-016 — Implement the Zerochan resolver
 
-**Status:** Blocked on the maintainer's Zerochan username. In Phase 4's scope since
-2026-12-10 ([DEC-006](DECISIONS.md#dec-006), REQ-035). The resolver is implemented. Its
-end-to-end import and the rest of its review ([round 1](reviews/T-016.md#round-1)) need
-the username, which is instance configuration and never committed. Until one is
-configured, Zerochan links are refused with an error that says so.
+**Status:** Ready for the rest of its review. In Phase 4's scope since 2026-12-10
+([DEC-006](DECISIONS.md#dec-006), REQ-035). The maintainer gave a Zerochan username the
+same day, and the end-to-end import its review ([round 1](reviews/T-016.md#round-1))
+was waiting for now passes; see the record below. The username is instance configuration
+and is never committed.
 **Owner:** Implementer
 **Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
 **Depends on:** T-017
@@ -206,6 +206,28 @@ unconfigured Zerochan link is refused with that error.
 
 **Not verified:** an end-to-end import, which needs the username in the development
 instance's configuration.
+
+### End-to-end import — 2026-12-10
+
+The maintainer's Zerochan username was set as `url_import.sites.zerochan.username` in the
+development instance's local configuration only, which git ignores. Then, through the
+upload page in headless Chrome, signed in as a regular user:
+
+- **Preview:** a public Zerochan entry showed 27 tags, all under "no type", all ticked.
+- **Upload:** it succeeded with "Posts uploaded. Imported tags: 25 created, 27 left in
+  the default category."
+  - The post is a 2976 × 4055 image of 5,707,035 bytes.
+  - Its source is the entry's `www.zerochan.net` URL.
+  - The file's MD5 was checked against Zerochan's `hash` field.
+  - Two of the 27 tags already existed. All 27 are in the default category, as REQ-030
+    requires for tags without a type.
+- **Again:** importing the same link was refused with "Post already uploaded", and only
+  one post has that source.
+- The test post was deleted afterwards. The 25 tags it created remain in the development
+  data.
+- The server and web logs do not contain the username.
+
+For production, the same key is set in the instance's configuration at deployment.
 
 <a id="t-029"></a>
 

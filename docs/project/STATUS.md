@@ -125,8 +125,8 @@ resolvers are implemented and refuse links until configured.
      decision;
    - [T-033](TASKS.md#t-033): Gelbooru and Pixiv links refused clearly, and the Gelbooru
      resolver retired (T-015 cancelled);
-   - [T-016](TASKS.md#t-016): Zerochan end to end, waiting for the maintainer's Zerochan
-     username.
+   - [T-016](TASKS.md#t-016): Zerochan imports end to end in the development instance
+     with the maintainer's username (2026-12-10); the rest of its review is next.
 
 ## Current risks
 
