@@ -15,10 +15,16 @@ function resize() {
 }
 
 function runCallbacks() {
-    callbacks.forEach((callback) => {
-        callback();
-    });
+    // Reset first and isolate each callback, so one failing callback can
+    // neither stop the others nor block every later resize.
     running = false;
+    for (const callback of [...callbacks]) {
+        try {
+            callback();
+        } catch (e) {
+            console.error(e);
+        }
+    }
 }
 
 function add(callback) {

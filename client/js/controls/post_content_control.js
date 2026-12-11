@@ -5,11 +5,19 @@ const views = require("../util/views.js");
 const optimizedResize = require("../util/optimized_resize.js");
 
 class PostContentControl {
-    constructor(hostNode, post, viewportSizeCalculator, fitFunctionOverride) {
+    constructor(
+        hostNode,
+        post,
+        viewportSizeCalculator,
+        fitFunctionOverride,
+        altText
+    ) {
         this._post = post;
         this._viewportSizeCalculator = viewportSizeCalculator;
         this._hostNode = hostNode;
+        this._altText = altText || "";
         this._template = views.getTemplate("post-content");
+        this._resizeCallback = () => this._refreshSize();
 
         let fitMode = settings.get().fitMode;
         if (typeof fitFunctionOverride !== "undefined") {
@@ -132,7 +140,7 @@ class PostContentControl {
 
     _install() {
         this._reinstall();
-        optimizedResize.add(() => this._refreshSize());
+        optimizedResize.add(this._resizeCallback);
         views.monitorNodeRemoval(this._hostNode, () => {
             this._uninstall();
         });
@@ -142,6 +150,7 @@ class PostContentControl {
         const newNode = this._template({
             post: this._post,
             autoplay: settings.get().autoplayVideos,
+            altText: this._altText,
         });
         if (settings.get().transparencyGrid) {
             newNode.classList.add("transparency-grid");
@@ -156,7 +165,7 @@ class PostContentControl {
     }
 
     _uninstall() {
-        optimizedResize.remove(() => this._refreshSize());
+        optimizedResize.remove(this._resizeCallback);
     }
 }
 

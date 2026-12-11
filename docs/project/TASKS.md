@@ -308,6 +308,46 @@ BiDi):
   - every homepage target is at least 24 px, except links inside a sentence (the
     caption's user and post links, the footer links), which WCAG 2.5.8 exempts.
 
+### Corrections for review round 1 (implementer, 2026-12-10)
+
+Review: [reviews/T-025.md](reviews/T-025.md#round-1). Both findings were reproduced before
+being corrected.
+
+- **T-025-F001:**
+  - `PostContentControl` takes an optional text alternative. `post_content.tpl` uses it as
+    the image's `alt`, and as the accessible name of a video or Flash object.
+  - The alternative is empty unless given, so the post view is unchanged.
+  - The homepage passes "Post #<id>, tagged <tags>": underscores read as spaces, at most
+    20 tags, then "and <n> more". The viewer can already read the post and its tags on
+    the post's page.
+- **T-025-F002 had three causes:**
+  1. The homepage's size callback looked up `.post-container` live. It now uses the node
+     captured when the control was made.
+  2. `PostContentControl` tried to unsubscribe a fresh arrow function, so its callback
+     stayed registered for good. It now keeps the function it registered and removes that
+     one. This also releases the post view's callback when a post is left.
+  3. `optimized_resize` reset its "running" flag only after every callback returned, so
+     one throwing callback blocked all later resizes. It now resets first and runs each
+     callback on its own, logging any error.
+
+**Checks** (headless Chrome, development instance, final tree):
+- **Accessible names**, both themes, signed in and out:
+  - the featured image's name is "Post #181, tagged pepper and carrot, sample artwork";
+  - the homepage logo's name is the instance's name;
+  - the navigation logo is ignored, and the Home and Settings links are named "Home" and
+    "Settings".
+  - Signed out, the development policy shows no featured post.
+- **Lifecycle:**
+  - Home with the featured post, then Help through the navigation, then a resize to 375 px
+    and back: no script errors.
+  - Three more Home and Help visits, then four resizes: no errors.
+  - The post view then refits on a resize to 900 px, at the same 535 px as a fresh load
+    at that width.
+  - Back on Home, the featured card refits from 829 to 296 px.
+- Not run against the reviewed build: the review reproduced F002 there. The self-test
+  under T-024 covers the stylesheet findings only.
+- Contrast, form and matrix results for the homepage are under T-024.
+
 ---
 
 ## Phase 4 — Enhanced importing

@@ -14,6 +14,26 @@ const statsTemplate = views.getTemplate("home-stats");
 const featuredPostTemplate = views.getTemplate("home-featured-post");
 const recentPostsTemplate = views.getTemplate("home-recent-posts");
 
+const FEATURED_ALT_TAG_COUNT = 20;
+
+// The featured artwork's text alternative: the post and its tags, which the
+// viewer can already read on the post's own page. Underscores are read as
+// spaces; a long tag list is cut short.
+function featuredAltText(post) {
+    const tagNames = (post.tagNames || []).map((name) =>
+        name.replace(/_/g, " ")
+    );
+    if (!tagNames.length) {
+        return `Post #${post.id}`;
+    }
+    const shown = tagNames.slice(0, FEATURED_ALT_TAG_COUNT).join(", ");
+    const more = tagNames.length - FEATURED_ALT_TAG_COUNT;
+    return (
+        `Post #${post.id}, tagged ${shown}` +
+        (more > 0 ? `, and ${more} more` : "")
+    );
+}
+
 class HomeView {
     constructor(ctx) {
         this._hostNode = document.getElementById("content-holder");
@@ -85,19 +105,24 @@ class HomeView {
             this._postInfoContainerNode,
             featuredPostTemplate(postInfo)
         );
-        if (this._postContainerNode && postInfo.featuredPost) {
+        const postContainerNode = this._postContainerNode;
+        if (postContainerNode && postInfo.featuredPost) {
+            // The size callback keeps its own node: after the view is left
+            // the live lookup would find nothing (and the control's
+            // removal watcher unsubscribes it).
             this._postContentControl = new PostContentControl(
-                this._postContainerNode,
+                postContainerNode,
                 postInfo.featuredPost,
                 () => {
-                    const width = this._postContainerNode.clientWidth;
+                    const width = postContainerNode.clientWidth;
                     return [width, Math.max(width * 0.75, 200)];
                 },
-                "fit-both"
+                "fit-both",
+                featuredAltText(postInfo.featuredPost)
             );
 
             this._postNotesOverlay = new PostNotesOverlayControl(
-                this._postContainerNode.querySelector(".post-overlay"),
+                postContainerNode.querySelector(".post-overlay"),
                 postInfo.featuredPost
             );
 
