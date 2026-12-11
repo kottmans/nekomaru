@@ -22,12 +22,13 @@ resolvers are implemented and refuse links until configured.
 
 ## In progress
 
-- Follow-ups from the Phase 3 review, all Ready:
-  - [T-026](TASKS.md#t-026): the post list's safety toggles, an upstream control, need a
-    name, an exposed state and 3:1 boundaries.
-  - [T-027](TASKS.md#t-027): a readable fallback for non-opaque category colours.
-  - [T-028](TASKS.md#t-028): check current saved tags before featuring, and treat
-    underscore-only tags as no description.
+- Follow-ups from the Phase 3 review, built and in review together:
+  - [T-026](TASKS.md#t-026): the post list's safety toggles are named buttons with
+    `aria-pressed`, a 3:1 outline and a check mark.
+  - [T-027](TASKS.md#t-027): non-opaque category colours fall back to the link colour.
+  - [T-028](TASKS.md#t-028): the feature action reads the saved post fresh, and a tag
+    must leave readable text.
+  - Checked in Chrome and Firefox. Not pushed.
 
 ## Completed
 
@@ -107,7 +108,7 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. T-026 to T-028, the Phase 3 follow-ups.
+1. The independent review of T-026 to T-028, then the push.
 2. T-010, then T-012's preparation: the target PostgreSQL version, the suite against it,
    and the development instance moved to it. Both ship in one Phase 5 window with the
    secret rotation ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of

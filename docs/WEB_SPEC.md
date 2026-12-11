@@ -323,8 +323,16 @@ The NEKO-001 browser matrix, which [TESTING §5](project/TESTING.md#manual) refe
     invalid field and its neighbour, and a field made valid while focused;
   - at each state, the focused field shows the ring, and the text and placeholder contrast
     is measured.
-- **Featured eligibility:** with an untagged post featured, the homepage shows no featured
-  card. The feature action refuses an untagged post and passes a tagged one to the server.
+- **Featured eligibility:** in both themes, the homepage shows no featured card when the
+  featured post is untagged or tagged only `___`. The feature action:
+  - refuses a post without a descriptive tag, including one tagged only by unsaved edits;
+  - sees tags another session added or removed after the view loaded;
+  - passes a described post to the server.
+- **Category colours:** in both themes, the labels for an opaque, a non-opaque and the
+  default category colour are measured on the tag list, the pool list and a post.
+- **Safety toggles:** in both themes and at both widths, each toggle's name, pressed state,
+  check mark and contrast are checked, and the toggles are operated by mouse, Space and
+  Enter. Upstream's `p` and `q` shortcuts are checked too.
 - **Accessible names:** the homepage logo, the Home and Settings links, the featured
   artwork, and `aria-current` on the current page's link.
 - **Homepage lifecycle:** open Home with a featured post, leave through the navigation and
@@ -339,16 +347,19 @@ task records each combination it checked and its outcome.
 ## Appendix A. Rendered pairs, measured 2026-12-10
 
 Every distinct pair the browsers drew in the §9 checks, with its lowest measured ratio. The
-checks ran on the development instance in Chrome and Firefox: the 92 combinations in each,
-plus the form, registration and featured-eligibility passes. Every pair appeared in both
-browsers.
+checks ran on the development instance in Chrome and Firefox, after T-026 to T-028:
+- the 92 combinations in each browser;
+- the form, registration and featured-eligibility passes.
+
+Every pair appeared in both browsers, and every pair meets its target.
 
 - **Category colour** rows are tag and pool names in the per-theme colours of
-  [§3](#category-colours). The development data has artist `#E57373`, character
-  `#81C784` and copyright `#BA68C8`. Its default category has no colour, so its names take
-  the link colour.
-- The three rows below target are the post list's safety toggles, the known exception
-  tracked as [T-026](project/TASKS.md#t-026).
+  [§3](#category-colours).
+  - The development data has artist `#E57373`, character `#81C784`, copyright `#BA68C8`
+    and `focus_opaque` `#81C784`.
+  - Names in a category without an opaque colour take the link colour, so they are
+    counted as theme rows. Those are the default category and the `transparent`, `#0000`
+    and `#ff000080` fixtures.
 - **Text-only controls:** one, the phone menu button. It shows the instance's name and has
   no boundary to measure.
 - **Text over images:** none found.
@@ -361,9 +372,11 @@ browsers.
 | Dark | theme | Text | `#A9B7CF` | `#172542` | 7.51 | 4.5 | account edit, home, login, post and 3 more |
 | Dark | theme | Text | `#7CC4FA` | `#172542` | 8.07 | 4.5 | home, login, pools, post and 3 more |
 | Dark | theme | Text | `#A9B7CF` | `#0F1A2E` | 8.58 | 4.5 | home, pools, posts, tags |
-| Dark | theme | Text | `#7CC4FA` | `#0F1A2E` | 9.22 | 4.5 | home, pools, post |
+| Dark | theme | Text | `#7CC4FA` | `#0F1A2E` | 9.22 | 4.5 | home, pools, post, tags |
 | Dark | theme | Text | `#0F1A2E` | `#F7A8B0` | 9.26 | 4.5 | home, login, post, posts and 3 more |
+| Dark | theme | Text | `#0F1A2E` | `#88D488` | 9.79 | 4.5 | posts |
 | Dark | theme | Text | `#EAF1FB` | `#22355A` | 10.71 | 4.5 | account edit, login, post, posts and 3 more |
+| Dark | theme | Text | `#0F1A2E` | `#F3D75F` | 12.17 | 4.5 | posts |
 | Dark | theme | Text | `#EAF1FB` | `#172542` | 13.39 | 4.5 | account edit, home, login, registration and 2 more |
 | Dark | theme | Text | `#EAF1FB` | `#172542` | 13.39 | 3 | account edit, home, login, registration |
 | Dark | theme | Text | `#EAF1FB` | `#0F1A2E` | 15.30 | 4.5 | account edit, home, post, tags and 1 more |
@@ -378,18 +391,17 @@ browsers.
 | Dark | theme | Control border | `#7F93B5` | `#172542` | 4.89 | 3 | account edit, login, registration, settings |
 | Dark | theme | Control border | `#7F93B5` | `#0F1A2E` | 5.58 | 3 | post, posts, tags, upload |
 | Dark | theme | Control border | `#FF8E8E` | `#172542` | 6.89 | 3 | account edit, login, registration |
-| Dark | theme | Control border | `#F3985F` | `#0F1A2E` | 7.84 | 3 | posts |
 | Dark | theme | Control border | `#6FD08C` | `#172542` | 8.03 | 3 | account edit, login, registration |
 | Dark | theme | Control border | `#7CC4FA` | `#172542` | 8.07 | 3 | account edit, settings |
 | Dark | theme | Control border | `#CFE3F7` | `#172542` | 11.58 | 3 | account edit, login, registration, settings |
 | Dark | theme | Control border | `#CFE3F7` | `#0F1A2E` | 13.24 | 3 | home, post, posts, upload |
-| Dark | theme | Control fill | `#88D488` | `#0F1A2E` | 9.79 | 3 | posts |
-| Dark | theme | Control fill | `#F3D75F` | `#0F1A2E` | 12.17 | 3 | posts |
-| Light | theme | Text | `#0B6FC2` | `#EAF5FD` | 4.67 | 4.5 | home, pools, post |
+| Light | theme | Text | `#0B6FC2` | `#EAF5FD` | 4.67 | 4.5 | home, pools, post, tags |
 | Light | theme | Text | `#0B6FC2` | `#FFFFFF` | 5.16 | 4.5 | home, login, pools, post and 2 more |
 | Light | theme | Text | `#FFFFFF` | `#0B6FC2` | 5.16 | 4.5 | upload |
 | Light | theme | Text | `#4A5670` | `#EAF5FD` | 6.64 | 4.5 | home, pools, posts, tags |
 | Light | theme | Text | `#4A5670` | `#FFFFFF` | 7.35 | 4.5 | account edit, home, login, post and 3 more |
+| Light | theme | Text | `#14213D` | `#88D488` | 8.99 | 4.5 | posts |
+| Light | theme | Text | `#14213D` | `#F3D75F` | 11.18 | 4.5 | posts |
 | Light | theme | Text | `#14213D` | `#D6ECFB` | 13.12 | 4.5 | account edit, post, posts, tags and 1 more |
 | Light | theme | Text | `#14213D` | `#FDE7EA` | 13.54 | 4.5 | home, login, post, posts and 3 more |
 | Light | theme | Text | `#14213D` | `#E3EFF9` | 13.68 | 4.5 | comments |
@@ -406,7 +418,6 @@ browsers.
 | Light | theme | Placeholder | `#4A5670` | `#FFF5F5` | 6.87 | 4.5 | registration |
 | Light | theme | Placeholder | `#4A5670` | `#F5FFF5` | 7.18 | 4.5 | registration |
 | Light | theme | Placeholder | `#4A5670` | `#FFFFFF` | 7.35 | 4.5 | home, registration, upload |
-| Light | theme | Control border | `#F3985F` | `#EAF5FD` | 2.00 | 3 | posts |
 | Light | theme | Control border | `#6B83A6` | `#EAF5FD` | 3.50 | 3 | post, posts, tags, upload |
 | Light | theme | Control border | `#6B83A6` | `#FFFFFF` | 3.87 | 3 | account edit, login, registration, settings |
 | Light | theme | Control border | `#0B6FC2` | `#FFFFFF` | 5.16 | 3 | account edit, settings |
@@ -414,22 +425,18 @@ browsers.
 | Light | theme | Control border | `#C42B2B` | `#FFFFFF` | 5.63 | 3 | account edit, login, registration |
 | Light | theme | Control border | `#14213D` | `#EAF5FD` | 14.44 | 3 | home, post, posts, upload |
 | Light | theme | Control border | `#14213D` | `#FFFFFF` | 15.97 | 3 | account edit, login, registration, settings |
-| Light | theme | Control fill | `#F3D75F` | `#EAF5FD` | 1.29 | 3 | posts |
-| Light | theme | Control fill | `#88D488` | `#EAF5FD` | 1.61 | 3 | posts |
 | Dark | category colour | Text | `#C786D3` | `#0F1A2E` | 6.44 | 4.5 | tags |
 | Dark | category colour | Text | `#E78080` | `#0F1A2E` | 6.46 | 4.5 | tags |
-| Dark | category colour | Text | `#81C784` | `#0F1A2E` | 8.64 | 4.5 | tags |
-| Dark | category colour | Text | `#7CC4FA` | `#0F1A2E` | 9.22 | 4.5 | pools, post, tags |
-| Light | category colour | Text | `#0B6FC2` | `#EAF5FD` | 4.67 | 4.5 | pools, post, tags |
+| Dark | category colour | Text | `#81C784` | `#0F1A2E` | 8.64 | 4.5 | pools, tags |
 | Light | category colour | Text | `#9F40AF` | `#EAF5FD` | 4.96 | 4.5 | tags |
 | Light | category colour | Text | `#CA2626` | `#EAF5FD` | 4.97 | 4.5 | tags |
-| Light | category colour | Text | `#357637` | `#EAF5FD` | 5.00 | 4.5 | tags |
+| Light | category colour | Text | `#357637` | `#EAF5FD` | 5.00 | 4.5 | pools, tags |
 
 <a id="focus-indicators"></a>
 
 ## Appendix B. Focus indicators, measured 2026-12-10
 
-The indicators the §9 focus pass found: 954 stops in Chrome and 950 in Firefox, across 18
+The indicators the §9 focus pass found: 962 stops in Chrome and 958 in Firefox, across 18
 pages in both themes. Every stop had an indicator of at least 2 px reaching 3:1.
 
 | Theme | Indicator | Colour | Against | Width | Lowest ratio | Stops | Seen in |
@@ -437,10 +444,10 @@ pages in both themes. Every stop had an indicator of at least 2 px reaching 3:1.
 | Dark | inset shadow | `#F7A8B0` | `#0F1A2E` | 2 px | 9.26 | 24 | post, post edit |
 | Dark | inset shadow | `#F7A8B0` | `#172542` | 2 px | 8.11 | 10 | tag edit |
 | Dark | outline | `#F7A8B0` | `#172542` | 3 px | 8.11 | 582 | comments, help, home, home (phone) and 14 more |
-| Dark | outline | `#F7A8B0` | `#0F1A2E` | 3 px | 9.26 | 324 | home, home (phone), pools, post and 5 more |
+| Dark | outline | `#F7A8B0` | `#0F1A2E` | 3 px | 9.26 | 332 | home, home (phone), pools, post and 5 more |
 | Dark | outline | `#F7A8B0` | `#22355A` | 3 px | 6.48 | 12 | post edit |
 | Light | inset shadow | `#0B6FC2` | `#EAF5FD` | 2 px | 4.67 | 24 | post, post edit |
 | Light | inset shadow | `#0B6FC2` | `#FFFFFF` | 2 px | 5.16 | 10 | tag edit |
 | Light | outline | `#0B6FC2` | `#FFFFFF` | 3 px | 5.16 | 582 | comments, help, home, home (phone) and 14 more |
-| Light | outline | `#0B6FC2` | `#EAF5FD` | 3 px | 4.67 | 324 | home, home (phone), pools, post and 5 more |
+| Light | outline | `#0B6FC2` | `#EAF5FD` | 3 px | 4.67 | 332 | home, home (phone), pools, post and 5 more |
 | Light | outline | `#0B6FC2` | `#D6ECFB` | 3 px | 4.24 | 12 | post edit |
