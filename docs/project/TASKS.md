@@ -56,8 +56,8 @@ pairs of posts that share a checksum.
   task prevents.
 - In each pair the two posts have the same type, safety, tag count and source flag. None
   has comments, favourites, notes, pools, relations or a feature.
-- The maintainer is to merge each newer post into the older one with the post merge
-  action before the deployment, so the migration's pre-check passes.
+- The maintainer deleted the duplicates on 2026-12-10, through the application. A
+  read-only recount is to confirm none remain.
 - The test against a production copy is planned with the Phase 5 rehearsal, which needs
   the same copy.
 
