@@ -2,7 +2,6 @@ import contextlib
 import hmac
 import logging
 import re
-import secrets
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -16,6 +15,7 @@ from szurubooru.func import (
     images,
     mime,
     pools,
+    post_files,
     scores,
     serialization,
     snapshots,
@@ -526,166 +526,58 @@ def update_post_source(post: model.Post, source: Optional[str]) -> None:
 
 @sa.event.listens_for(model.Post, "after_insert")
 def _after_post_insert(
-    _mapper: Any, _connection: Any, post: model.Post
+    _mapper: Any, connection: Any, post: model.Post
 ) -> None:
-    _sync_post_content(post, replace=False)
+    _sync_post_content(post, connection, replace=False)
 
 
 @sa.event.listens_for(model.Post, "after_update")
 def _after_post_update(
-    _mapper: Any, _connection: Any, post: model.Post
+    _mapper: Any, connection: Any, post: model.Post
 ) -> None:
-    _sync_post_content(post, replace=True)
-
-
-# The changes a session's transaction makes to posts' files, kept in
-# Session.info until that transaction commits: ("delete", path), or
-# ("replace", staged, path) for a file written beside the media first.
-_FILE_CHANGES = "nekomaru_post_file_changes"
-# Where a replacement waits: not served, on the media volume (so it moves into
-# place by a rename), and purged with old uploads if it is ever left behind.
-_STAGED = "temporary-uploads/replace-%s.dat"
-
-
-def _current_boundary(session: Any) -> Any:
-    """The savepoint, or else the root transaction, statements run in now.
-
-    A savepoint counts only if it belongs to the current root transaction: one
-    begun by a listener while its root was ending is left behind, still named
-    as the session's savepoint.
-    """
-    root = session.get_transaction()
-    savepoint = session.get_nested_transaction()
-    if savepoint is not None:
-        transaction = savepoint
-        while transaction.parent is not None:
-            transaction = transaction.parent
-        if transaction is root:
-            return savepoint
-    return root
-
-
-def _enclosing_boundary(savepoint: Any) -> Any:
-    """The savepoint or root transaction a savepoint was begun in."""
-    transaction = savepoint.parent
-    while transaction.parent is not None and not transaction.nested:
-        transaction = transaction.parent
-    return transaction
+    _sync_post_content(post, connection, replace=True)
 
 
 @sa.event.listens_for(model.Post, "before_delete")
 def _before_post_delete(
-    _mapper: Any, _connection: Any, post: model.Post
+    _mapper: Any, connection: Any, post: model.Post
 ) -> None:
     # The database can still refuse the deletion (a stale version), and the
-    # savepoint or transaction that deleted the row can still be rolled back
-    # or closed, which a deleted file cannot follow. So the paths wait with
-    # that transaction, and the files go only when the root one commits.
+    # transaction that deleted the row can still be rolled back, which a
+    # deleted file cannot follow: the files go when it commits (post_files).
     if post.post_id and config.config["delete_source_files"]:
         session = sa.orm.object_session(post)
-        _queue_change(session, ("delete", get_post_content_path(post)))
-        _queue_change(session, ("delete", get_post_thumbnail_path(post)))
+        for path in (
+            get_post_content_path(post),
+            get_post_thumbnail_path(post),
+        ):
+            post_files.delete_later(session, connection, path)
 
 
-def _queue_change(session: Any, change: Tuple[str, ...]) -> None:
-    """Keep a file change with the transaction statements run in now."""
-    waiting = session.info.setdefault(_FILE_CHANGES, {})
-    waiting.setdefault(_current_boundary(session), []).append(change)
-
-
-def _pending_content(session: Any, path: str) -> Optional[bytes]:
-    """What `path` will hold once this session commits, as far as known."""
-    last = None
-    for changes in session.info.get(_FILE_CHANGES, {}).values():
-        for change in changes:
-            if change[-1] == path:
-                last = change
-    if last is None:
-        return files.get(path)
-    return files.get(last[1]) if last[0] == "replace" else None
-
-
-def _apply_change(change: Tuple[str, ...]) -> None:
-    try:
-        if change[0] == "delete":
-            files.delete(change[1])
-        else:
-            files.replace(change[1], change[2])
-    except OSError as ex:
-        # The transaction is committed; nothing can undo it now.
-        logger.warning("Could not change %s: %s", change[-1], ex)
-
-
-def _discard_change(change: Tuple[str, ...]) -> None:
-    if change[0] == "replace":
-        try:
-            files.delete(change[1])
-        except OSError as ex:
-            logger.warning("Could not remove %s: %s", change[1], ex)
-
-
-# Set by a commit, for the transaction that ends next: SessionTransaction's
-# commit closes the transaction right after its after_commit event. The ending
-# transaction is then known for certain, even when a listener begins another
-# savepoint meanwhile, as the test suite's does.
-_COMMITTED = "nekomaru_post_file_changes_committed"
-
-
-@sa.event.listens_for(sa.orm.Session, "after_commit")
-def _note_commit(session: Any) -> None:
-    # Also for a savepoint's release.
-    session.info[_COMMITTED] = True
-
-
-@sa.event.listens_for(sa.orm.Session, "after_transaction_end")
-def _end_file_changes(session: Any, transaction: Any) -> None:
-    # Every end comes here. After a commit: the outermost transaction applies
-    # its changes; a released savepoint hands them to the savepoint or
-    # transaction it was begun in, since it commits nothing yet. Any other end
-    # (a rollback, a savepoint closed while active, a session closed or
-    # removed) did not happen for the files: the transaction's own changes are
-    # dropped, staged replacements removed, and the transactions around it
-    # keep theirs.
-    committed = session.info.pop(_COMMITTED, False)
-    waiting = session.info.get(_FILE_CHANGES)
-    changes = waiting.pop(transaction, []) if waiting else []
-    if not committed:
-        for change in changes:
-            _discard_change(change)
-    elif transaction.nested:
-        if changes:
-            waiting.setdefault(_enclosing_boundary(transaction), []).extend(
-                changes
-            )
-    elif transaction.parent is None:
-        for change in changes:
-            _apply_change(change)
-
-
-def _sync_post_content(post: model.Post, replace: bool) -> None:
+def _sync_post_content(
+    post: model.Post, connection: Any, replace: bool
+) -> None:
     """Write a post's new content and thumbnails, as a flush stores them.
 
     A new post's files are written at once: its ID is never given out again,
     so a rollback leaves only files nothing uses. An existing post's files are
-    staged and replaced only when the outermost transaction commits, so a
-    rollback leaves them as they were (T-034). The generated thumbnail comes
-    from the files as they will be once this change is stored.
+    replaced only when its transaction commits, so a rollback leaves them as
+    they were (T-034, post_files). The generated thumbnail comes from the
+    files as they will be once this change is stored.
     """
     if not hasattr(post, "__content") and not hasattr(post, "__thumbnail"):
         return
     session = sa.orm.object_session(post)
 
     def save(path: str, content: bytes) -> None:
-        if not replace:
+        if replace:
+            post_files.replace_later(session, connection, path, content)
+        else:
             files.save(path, content)
-            return
-        staged = _STAGED % secrets.token_urlsafe(32)
-        files.save(staged, content)
-        _queue_change(session, ("replace", staged, path))
 
     def remove(path: str) -> None:
         if replace:
-            _queue_change(session, ("delete", path))
+            post_files.delete_later(session, connection, path)
         else:
             files.delete(path)
 
@@ -704,10 +596,12 @@ def _sync_post_content(post: model.Post, replace: bool) -> None:
             remove(backup_path)
         delattr(post, "__thumbnail")
     if custom is None:
-        custom = _pending_content(session, backup_path) or b""
+        custom = post_files.pending_content(session, backup_path) or b""
     source = custom or content
     if source is None:
-        source = _pending_content(session, get_post_content_path(post))
+        source = post_files.pending_content(
+            session, get_post_content_path(post)
+        )
     save(get_post_thumbnail_path(post), _thumbnail_of(source))
 
 

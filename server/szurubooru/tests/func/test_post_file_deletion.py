@@ -15,7 +15,7 @@ import pytest
 import sqlalchemy as sa
 
 from szurubooru import db
-from szurubooru.func import files, posts
+from szurubooru.func import files, post_files, posts
 
 
 @pytest.fixture
@@ -52,7 +52,7 @@ def _paths(post):
 
 def _nothing_waits():
     """No deletion is left waiting with a transaction that has ended."""
-    return not db.session.info.get(posts._FILE_CHANGES)
+    return not db.session.info.get(post_files._CHANGES)
 
 
 def _bump_version_elsewhere(sessions, post_id):

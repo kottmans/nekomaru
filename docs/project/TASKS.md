@@ -269,7 +269,7 @@ The task stays open for its acceptance criterion on a copy of the production dat
 
 ## T-034 — Write a post's replaced files only once the change commits
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; corrected after review round 1)
 **Owner:** Implementer
 **Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
 **Depends on:** T-010
@@ -361,6 +361,70 @@ which T-010's round 3 found after a savepoint closed out of order.
   (smoke 15 of 15), an edit through the API whose safety was invalid, after the tags
   step's flush, answered 400 and left the post's file, thumbnail and checksum as they
   were; an accepted edit replaced the file and the thumbnail. No staged file was left.
+
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-034.md#round-1) found that publishing the files after the
+commit was not safe:
+- **[T-034-F001](reviews/T-034.md#t-034-f001) (Critical):** the row lock was released
+  before the files moved, so a second edit could read the first one's commit, commit and
+  publish, and the first's late publication then overwrote the newer file;
+- **[T-034-F002](reviews/T-034.md#t-034-f002) (Critical):** a move that failed after the
+  commit left a committed row without its media, with no durable record to recover from,
+  and the upload purge could remove a staged file before its transaction committed;
+- **[T-034-F003](reviews/T-034.md#t-034-f003):** `_pending_content` searched every queued
+  change, including those of a savepoint abandoned when a savepoint around it closed.
+
+The mechanism moves to `func/post_files.py`, shared by deletions (T-010) and edits:
+- **Publication before the commit.** The engine's `commit` event, just before the
+  database commits the outermost transaction and while its row locks still hold, writes
+  and syncs a journal of the steps with the transaction's ID (`txid_current()`, taken at
+  the first queued change), keeps each replaced file as a hard-linked backup (the old
+  file stays served until renamed over), renames each staged file into place and each
+  deleted file to a backup, and syncs the directories. A second edit of the same post
+  waits for the row, so it reads and publishes only after these files are in place. A
+  failed step raises, which stops the commit, and the steps before it are undone.
+- **After the end:** a commit removes the backups and the journal; a rollback puts the
+  backups back (a backup still linked to its target is only removed, since renaming one
+  link over another does nothing).
+- **Recovery.** `post_files.recover()` runs in `create_app` before any request: each
+  journal is settled by `txid_status`. A committed one is completed (a staged file still
+  there is moved, a deleted file still there removed) and its backups dropped; an aborted
+  one is undone; one whose status is unknown is left with its files and logged. Every
+  other file in `post-changes/` is removed.
+- **Storage.** Staged files, backups and journals are in `post-changes/`, which the
+  upload purge does not scan; `client/nginx.conf.docker` answers 404 for it.
+- **Current transaction only (F003).** Pending content is read only from the current
+  savepoint, the savepoints around it and the root. When the outermost transaction ends,
+  changes left with an abandoned savepoint are dropped and their staged files removed.
+- A session joined to its caller's transaction, as in the test suite, has no database
+  commit of its own and publishes when it commits.
+
+**Tests** (`tests/func/test_post_file_replacement.py`, 8 more):
+- a failed second move stops the commit and leaves every file and the row as they were;
+- two edits of the same post, the first paused in its publication: the second is
+  refused once it gets the row, and the file on disk matches the row;
+- an abandoned savepoint gives no bytes to a later generated thumbnail;
+- recovery undoes an aborted transaction's files, keeps a committed one's, finishes a
+  committed step left undone, and leaves an undecidable journal with its files while
+  removing a stray file;
+- the upload purge leaves `post-changes/` alone.
+The earlier test of a failed move after the commit is replaced by the first.
+
+- **Mutation check:** each fails at least one test:
+  - publishing after the commit, as round 1 did, fails the race and the failed move (2);
+  - renaming a linked backup over its target fails the failed move (1);
+  - pending content from every queued change fails the abandoned savepoint (1), and so
+    does keeping abandoned changes (1);
+  - recovery with committed and aborted swapped fails 3.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1814
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
+  isort and flake8 pass on the changed files. The development instance, rebuilt with the
+  nginx rule, passed smoke 15 of 15; through the API, an edit refused after the tags
+  step's flush left the post's file, thumbnail and checksum as they were, an accepted
+  edit replaced both, `post-changes/` was empty afterwards, and a file placed there was
+  answered 404. The start's recovery ran without error.
 
 ---
 

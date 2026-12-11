@@ -97,26 +97,41 @@ index on `post.checksum`.
 - The post creation and update endpoints run inside it.
 
 With `delete_source_files` on, a deleted post's content and thumbnail are deleted only
-once the deletion commits (`posts._delete_files_of_deleted_posts`, on the session's
-`after_commit`). The database can still refuse the deletion, for example for a stale
-version, or roll back the transaction, and deleted files cannot come back. The paths wait
-with the transaction that deleted the row: the innermost savepoint, or else the outermost
-transaction. Releasing a savepoint hands them to the one it was begun in, and only the
-outermost commit deletes files. Any other end of a transaction (a rollback, including
-after a failed flush; a savepoint closed while active; a session closed) forgets only
-that transaction's paths. That can leave files behind, but never a post without its
-media. This covers deleting a post and merging one into another (T-010-F002).
+with the deletion's commit (T-010-F002). The database can still refuse the deletion, for
+example for a stale version, or roll back the transaction, and deleted files cannot come
+back. The paths wait with the transaction that deleted the row: the innermost savepoint,
+or else the outermost transaction. Releasing a savepoint hands them to the one it was
+begun in. Any other end of a transaction (a rollback, including after a failed flush; a
+savepoint closed while active, or one left without an end when a savepoint around it
+closed; a session closed) forgets only that transaction's paths. Only the outermost
+transaction's commit deletes files, through the publication described next. This covers
+deleting a post and merging one into another.
 
-An edit's files follow the same rule (T-034). When an existing post's content or custom
-thumbnail changes, the flush writes the new bytes, and the generated thumbnail made from
-them, to staged files in `temporary-uploads/` (not served, purged after an hour), and
-queues a replacement with the same transaction. The outermost commit moves each staged
-file over the post's file with one rename on the media volume. Removing a custom
-thumbnail waits likewise. A rollback, or a savepoint that ends without being released,
-removes its staged files and leaves the post's files as they were. A file that cannot be
-moved after the commit is logged. A new post's files are still written at its flush: its
-ID is never given out again, so a rollback leaves only files nothing uses. When an edit
-changes the file's type, the file under the old extension stays, as before.
+An edit's files follow the same rule (T-034; `func/post_files.py`). When an existing
+post's content or custom thumbnail changes, the flush writes the new bytes, and the
+generated thumbnail made from them, to staged files in `post-changes/`, and queues a
+replacement with the transaction; removing a custom thumbnail or deleting a post queues a
+deletion. `post-changes/` is not served (nginx answers 404) and is not purged with old
+uploads. Changes are published just before the database commits the outermost
+transaction (the engine's `commit` event), while that transaction still holds its row
+locks, so another change to the same post waits until these files are in place:
+- a journal naming every step, with the transaction's ID (`txid_current()`), is written
+  and synced first;
+- each file replaced is kept as a hard-linked backup and the staged file is renamed over
+  it, so the old file is served until the new one is; each file deleted is renamed to a
+  backup;
+- a step that fails stops the commit, and the steps before it are undone;
+- after the commit the backups and the journal are removed; after a rollback the backups
+  are put back.
+
+At startup, before any request, `post_files.recover()` settles each journal an
+interrupted server left, by the transaction's status in PostgreSQL (`txid_status`): a
+committed one is completed, an aborted one undone, and one whose status is unknown is
+left with its files and logged. Other files in `post-changes/` are removed. A new post's
+files are still written at its flush: its ID is never given out again, so a rollback
+leaves only files nothing uses. When an edit changes the file's type, the file under the
+old extension stays, as before. A session joined to a transaction its caller owns (the
+test suite's) publishes when it commits, since no commit of its own reaches the database.
 
 <a id="arch-personal-data"></a>
 
