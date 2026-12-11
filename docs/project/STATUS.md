@@ -2,7 +2,7 @@
 
 **Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): exit criteria met
 and pushed; follow-ups T-026 to T-028 complete and pushed ([PRD-001](DECISIONS.md#prd-001),
-[WEB_SPEC](../WEB_SPEC.md)). Phases 1 and 3 complete; Phase 4 waits for scoping
+[WEB_SPEC](../WEB_SPEC.md)). Phases 1 and 3 complete; Phase 4 is scoped (DEC-006)
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
@@ -47,7 +47,8 @@ resolvers are implemented and refuse links until configured.
   (server suite 1257 passed). Phase 0 is complete.
 - [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016) — Gelbooru and Zerochan resolvers
   implemented and tested offline, and pushed. Moved to Phase 4 by the maintainer
-  (2026-12-10); their end-to-end imports need site accounts.
+  (2026-12-10). Zerochan stays in scope and needs the maintainer's username; Gelbooru is
+  extension-only, so its resolver is to be retired (T-033).
 - [T-014](COMPLETED_TASKS.md#t-014) — yande.re post URLs import end to end with their typed
   tags, through Moebooru's visibility filter (T-019); pushed.
 - [T-017](COMPLETED_TASKS.md#t-017) — tags with their types, and the upload page's tag
@@ -116,10 +117,16 @@ resolvers are implemented and refuse links until configured.
    and the development instance moved to it. Both ship in one Phase 5 window with the
    secret rotation ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of
    2026-12-10.
-2. Phase 4 scoping: the server's feature candidates and sites, with the importer's Phase 4
-   scope.
-3. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
-   together, including site accounts and Gelbooru's terms of service.
+2. Phase 4, scoped by the maintainer on 2026-12-10 ([DEC-006](DECISIONS.md#dec-006)):
+   - [T-029](TASKS.md#t-029): tag implications applied by the server;
+   - [T-030](TASKS.md#t-030): Safebooru links through Danbooru's API;
+   - [T-031](TASKS.md#t-031): a Konachan resolver;
+   - [T-032](TASKS.md#t-032): gallery-dl evaluated as a fallback, then the maintainer's
+     decision;
+   - [T-033](TASKS.md#t-033): Gelbooru and Pixiv links refused clearly, and the Gelbooru
+     resolver retired (T-015 cancelled);
+   - [T-016](TASKS.md#t-016): Zerochan end to end, waiting for the maintainer's Zerochan
+     username.
 
 ## Current risks
 

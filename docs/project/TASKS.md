@@ -102,14 +102,12 @@ T-026 to T-028 are complete; their records are in [COMPLETED_TASKS](COMPLETED_TA
 
 ## T-015 — Implement the Gelbooru resolver
 
-**Status:** Blocked. Implemented; moved to Phase 4 by the maintainer's decision
-(2026-12-10), to be taken up with Zerochan and other sites. Its end-to-end import would
-need a Gelbooru account's API key and user ID, and its review
-([round 1](reviews/T-015.md#round-1)) is blocked on that check. Gelbooru's terms of
-service, read on 2026-12-10, forbid using "any automated process to retrieve or index any
-portion of the site", except public search engines. That needs a decision before a key is
-configured. Until one is configured, Gelbooru links are refused with an error that says
-so.
+**Status:** Blocked; to be cancelled by [T-033](#t-033). The maintainer decided on
+2026-12-10 that Gelbooru stays extension-only ([DEC-006](DECISIONS.md#dec-006), REQ-036).
+Gelbooru's terms of service, read that day, forbid using "any automated process to
+retrieve or index any portion of the site", except public search engines. The resolver is
+implemented and refuses links, since no account is configured. T-033 retires it. Its
+review ([round 1](reviews/T-015.md#round-1)) stays blocked and will not be completed.
 **Owner:** Implementer
 **Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
 **Depends on:** T-017
@@ -160,11 +158,11 @@ of which need the account values in the development instance's configuration.
 
 ## T-016 — Implement the Zerochan resolver
 
-**Status:** Blocked. Implemented; moved to Phase 4 by the maintainer's decision
-(2026-12-10), to be taken up with Gelbooru and other sites. Its end-to-end import needs a
-Zerochan username, and its review ([round 1](reviews/T-016.md#round-1)) is blocked on
-that check. Until a username is configured, Zerochan links are refused with an error that
-says so.
+**Status:** Blocked on the maintainer's Zerochan username. In Phase 4's scope since
+2026-12-10 ([DEC-006](DECISIONS.md#dec-006), REQ-035). The resolver is implemented. Its
+end-to-end import and the rest of its review ([round 1](reviews/T-016.md#round-1)) need
+the username, which is instance configuration and never committed. Until one is
+configured, Zerochan links are refused with an error that says so.
 **Owner:** Implementer
 **Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
 **Depends on:** T-017
@@ -208,6 +206,137 @@ unconfigured Zerochan link is refused with that error.
 
 **Not verified:** an end-to-end import, which needs the username in the development
 instance's configuration.
+
+<a id="t-029"></a>
+
+## T-029 — Apply tag implications on the server
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-017
+**Relevant context:** REQ-037; [DEC-006](DECISIONS.md#dec-006); upstream #556 and #664;
+`server/szurubooru/func/tags.py`, `server/szurubooru/func/posts.py`,
+`server/szurubooru/func/tag_import.py`; the web client's tag input, which adds implied
+tags itself today
+**Risk:** Medium — changes what every post create and update stores
+
+Only the web client's tag input adds implied tags today. Uploads from the extension, URL
+imports and direct API calls get none.
+
+### Acceptance criteria
+
+- When tags are added to a post through the API, the server also adds every tag they
+  imply, following implications of implications, and stops safely on a cycle.
+- This holds for post creation and update, for URL import with tag import on, and for the
+  companion extension, each shown by a test.
+- Removing a tag does not remove tags it implied, as in the web client today.
+- The web client shows the same result as before: no tag is added twice, and its preview
+  of implied tags still matches what is saved.
+- Bulk operations and tag merges keep their current behaviour, or the difference is
+  stated.
+
+<a id="t-030"></a>
+
+## T-030 — Import Safebooru links through Danbooru's API
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-009
+**Relevant context:** REQ-033; `server/szurubooru/func/sources/danbooru.py`; T-009's
+record, which found that Safebooru's own API refuses anonymous requests (HTTP 403)
+**Risk:** Low — one resolver's choice of API origin
+
+Safebooru links are recognized today but asked at Safebooru's own API, which refuses them.
+
+### Acceptance criteria
+
+- A `safebooru.donmai.us` post URL imports the same post as its Danbooru URL, end to end
+  in the development instance.
+- Only a post Safebooru itself shows is imported. A post it filters out is refused with a
+  message that says so. What Safebooru shows is checked against its current behaviour and
+  recorded.
+- Errors still name Safebooru for a Safebooru link. Danbooru links are unchanged.
+- REQ-021 and REQ-023 to REQ-028 hold, with offline tests for success, a filtered post and
+  a missing post.
+
+<a id="t-031"></a>
+
+## T-031 — Implement the Konachan resolver
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-014, T-019
+**Relevant context:** REQ-034; ARC-001; `server/szurubooru/func/sources/yandere.py`
+(Moebooru); REQ-021 to REQ-028 and REQ-030 to REQ-032
+**Risk:** Low to medium — a second site on an engine already supported
+
+### Acceptance criteria
+
+- Konachan's terms and API rules are read first and recorded with their date. If they
+  forbid automated retrieval, the task stops and reports.
+- Post page URLs on Konachan's exact host names resolve through its API to the original
+  file, with tags and their types, sharing yande.re's Moebooru code where it applies.
+- Its visibility filter, rate limit and errors are handled as for yande.re (T-019).
+- Offline tests cover success, failure, malformed responses and the security rules. One
+  import is verified end to end in the development instance.
+
+<a id="t-032"></a>
+
+## T-032 — Evaluate gallery-dl as a fallback for sites without a resolver
+
+**Status:** Ready
+**Owner:** Researcher
+**Phase:** 4
+**Depends on:** T-008, T-022
+**Relevant context:** [DEC-006](DECISIONS.md#dec-006); REQ-026 to REQ-028, REQ-036;
+[SEC-001](DECISIONS.md#sec-001); upstream PR #727; AGENTS §7 (dependencies)
+**Risk:** Low — an evaluation; it changes no behaviour
+
+The maintainer wants gallery-dl considered as a fallback behind the dedicated resolvers.
+This task finds out whether that can be done within the project's rules, and recommends.
+
+### Acceptance criteria
+
+A written evaluation in this record answers:
+- **Confinement:** can gallery-dl run inside the yt-dlp sandbox and filtering proxy, with
+  every request it makes passing the guarded fetch rules (REQ-026, REQ-027)?
+- **Site control:** how the fallback is limited to sites the instance allows, so it can
+  never fetch from an extension-only site (REQ-036). An allow-list set in configuration
+  is the expected shape.
+- **Terms:** for each site proposed for the allow-list, what its terms and API rules say.
+- **Tags:** what gallery-dl reports per site, whether types are available, and how that
+  maps to REQ-030 and REQ-031.
+- **Order:** how it sits with the resolvers and yt-dlp, and which errors the user sees.
+- **Cost:** its size, licence (GPL-2.0), release cadence, how a version is pinned, and what
+  upstream PR #727 teaches.
+
+It ends with a recommendation to adopt, adopt with limits, or decline. The maintainer
+decides; an adoption becomes its own task.
+
+<a id="t-033"></a>
+
+## T-033 — Refuse Gelbooru and Pixiv links clearly and retire the Gelbooru resolver
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-015 (the code it retires)
+**Relevant context:** REQ-036; [DEC-006](DECISIONS.md#dec-006);
+`server/szurubooru/func/sources/`, `server/config.yaml.dist`; the upload page's error
+display
+**Risk:** Low — removes one unused resolver and adds refusals
+
+### Acceptance criteria
+
+- A Gelbooru or Pixiv post page link submitted for import is refused before any request
+  is made to that site. The message names the site and points to the companion extension.
+- Twitter/X links and direct media URLs keep today's behaviour (REQ-022).
+- The Gelbooru resolver, its configuration keys and its tests are removed. T-015 moves to
+  COMPLETED_TASKS as Cancelled, with this reason.
+- Exact host names are matched. Tests cover both sites and a look-alike host.
 
 ---
 

@@ -89,13 +89,22 @@ information reaches signed-out visitors, and the work has an independent review.
 
 ## Phase 4 — Enhanced importing
 
-**Goal:** Further metadata and further sources, where justified.
+**Goal:** Further sources, where their terms allow it, and implied tags on every import.
 
-**Deliverables (to be scoped):** import of metadata beyond tags, such as notes, pools and
-relations; resolvers for further sources beyond Phase 1's two; an evaluation of
-gallery-dl. Gelbooru and Zerochan, moved here from Phase 1 (T-015 and T-016, implemented),
-are taken up together with other sites: their site accounts, their end-to-end checks and
-Gelbooru's terms of service.
+**Deliverables (scoped by the maintainer, 2026-12-10;
+[DEC-006](DECISIONS.md#dec-006)):**
+- tag implications applied by the server on every path (REQ-037; T-029);
+- Safebooru links through Danbooru's API (REQ-033; T-030);
+- a Konachan resolver (REQ-034; T-031);
+- Zerochan end to end with the maintainer's Zerochan username (REQ-035; T-016);
+- an evaluation of gallery-dl as a sandboxed fallback for sites without a resolver, then
+  the maintainer's decision whether to adopt it (T-032).
+
+Gelbooru, Pixiv and Twitter/X stay extension-only (REQ-036); the implemented Gelbooru
+resolver (T-015) is not enabled. Metadata beyond tags is left out.
+
+**Exit criteria:** REQ-033 to REQ-037 are verified end to end in the development
+instance, the gallery-dl decision is recorded, and the work has an independent review.
 
 <a id="phase-5"></a>
 

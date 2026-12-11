@@ -28,6 +28,7 @@ Current navigation, maintained by the Planner.
 | [DEC-003](#dec-003) | Serial work on `main`; review by exact commit range | Accepted | [DEC-005](#dec-005) |
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
+| [DEC-006](#dec-006) | Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback | Accepted | — |
 | [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
@@ -292,6 +293,56 @@ changes in under [DEC-004](#dec-004)'s sync procedure.
 - Amends DEC-004: fixes are not offered upstream.
 - Small, local diffs to upstream files still matter, because they keep upstream merges
   cheap.
+
+---
+
+<a id="dec-006"></a>
+
+## DEC-006 — Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback
+
+**Status:** Accepted · **Date:** 2026-12-10 · **Source:** Maintainer, choosing from the
+Planner's options in conversation on 2026-12-10
+
+### Context
+
+Phase 4 was left to be scoped after Phases 1 and 3. The candidates were the 108 feature
+requests in [UPSTREAM](../UPSTREAM.md#feature-candidates), metadata beyond tags, further
+sources, and an evaluation of gallery-dl. Most of the maintainer's collection comes from
+Danbooru and yande.re, which already import.
+
+### Decision
+
+**In scope:**
+- Tag implications applied by the server on every path (REQ-037).
+- Safebooru links through Danbooru's API (REQ-033).
+- A Konachan resolver, sharing yande.re's engine (REQ-034).
+- Zerochan end to end, with the maintainer's Zerochan username as instance configuration
+  (REQ-035).
+- An evaluation of gallery-dl as a fallback for sites without a resolver. Dedicated
+  resolvers stay the first choice, because they carry each tag's type from the site's
+  own API. Whether to adopt the fallback is decided after the evaluation.
+
+**Extension-only (REQ-036):** Gelbooru, Pixiv and Twitter/X. Gelbooru's and Pixiv's terms
+forbid automated retrieval, Pixiv would also need the maintainer's login on the server,
+and Twitter/X offers only a restricted, paid API. The companion extension imports from
+all three while the user browses. The implemented Gelbooru resolver is retired. Direct
+media URLs and yt-dlp sources keep their behaviour (REQ-022), so a Twitter/X video link
+still goes to yt-dlp as before.
+
+**Left out:** metadata beyond tags (pools, relations, notes); tag search by relation and
+single-item history; pool navigation. They stay feature candidates.
+
+### Consequences
+
+- A fallback must never reach an extension-only site. gallery-dl supports all three, so
+  the evaluation has to show how the fallback is confined to sites the instance allows.
+- gallery-dl fetches from the network, so it would run under the same sandbox and
+  filtering proxy as yt-dlp ([SEC-001](#sec-001)). It is a new dependency, which needs a
+  stated reason and a pinned version.
+- A fallback import may carry tags without types. Those land in the default category
+  unless the instance already has them (REQ-030).
+- Each new site's terms and API rules are checked and recorded before its resolver is
+  built.
 
 ---
 
