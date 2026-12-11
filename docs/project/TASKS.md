@@ -21,11 +21,11 @@ T-022 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-022).
 
 ## T-010 — Prevent duplicate posts from concurrent uploads
 
-**Status:** Proposed
+**Status:** Ready
 **Owner:** Implementer
 **Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
 **Depends on:** a read-only count of duplicate checksums in the production database,
-written by the agent and run by the maintainer (AGENTS §7)
+written by the agent and run by the maintainer (AGENTS §7). Run on 2026-12-10, see below.
 **Relevant context:** upstream #539, PR #731 and #498; REQ-003; triage proposal P-1 in
 [UPSTREAM](../UPSTREAM.md#proposed-tasks)
 **Risk:** Medium to high — a schema change, applied automatically when the container
@@ -47,6 +47,19 @@ tag creation (#498) is out of scope.
 - The migration stops with a clear message while duplicates exist, and is tested against a
   copy of a production database before any deployment (REQ-003); copying that data needs a
   recorded maintainer decision.
+
+### Production count — 2026-12-10
+
+The maintainer ran the read-only count, then a read-only listing. Production has three
+pairs of posts that share a checksum.
+- Each pair has consecutive IDs and was created within one second. That is the race this
+  task prevents.
+- In each pair the two posts have the same type, safety, tag count and source flag. None
+  has comments, favourites, notes, pools, relations or a feature.
+- The maintainer is to merge each newer post into the older one with the post merge
+  action before the deployment, so the migration's pre-check passes.
+- The test against a production copy is planned with the Phase 5 rehearsal, which needs
+  the same copy.
 
 ---
 
