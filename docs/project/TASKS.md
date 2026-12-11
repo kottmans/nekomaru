@@ -76,6 +76,13 @@ tag creation (#498) is out of scope.
   - the accessibility target and how each new or changed view is checked against it.
 - Every colour pair used for text is listed with its measured contrast ratio, and each
   meets the target.
+  - *Clarified 2026-12-10, after review round 2:* the list is WEB_SPEC §3 with its appendix
+    of rendered pairs, measured by the §9 checks.
+  - Control boundaries and focus indicators are measured too, against 3:1.
+  - Tag and pool category names count as text. Because no single colour reaches 4.5:1 in
+    both themes, the theme shows each category colour at a lightness that does (§3).
+  - Text drawn over post images is listed, not measured, because the image under it
+    varies.
 - The homepage shows nothing beyond `GET /api/info` and searches the viewer can already
   run.
 
@@ -118,6 +125,26 @@ Review: [reviews/T-023.md](reviews/T-023.md#round-1).
   all 92 and signs in again after that page.
 
 The checks this plan specifies ran for T-024 and T-025; their results are recorded there.
+
+### Corrections for review round 2 (implementer, 2026-12-10)
+
+Review: [reviews/T-023.md](reviews/T-023.md#round-2). T-023-F002 was resolved there.
+
+- **T-023-F001 (narrowed):**
+  - WEB_SPEC now records the measured rendered pairs.
+    [Appendix A](../WEB_SPEC.md#rendered-pairs) lists 69 distinct pairs, each with its
+    lowest ratio and where it was seen. Every pair appeared in both browsers. The only
+    three below target are the T-026 exception.
+  - [Appendix B](../WEB_SPEC.md#focus-indicators) records the focus indicators.
+  - The acceptance criterion now says how category colours and text over images are
+    treated. Category names count as text and are shown in per-theme colours, made by
+    T-024 below. Text over images is listed rather than measured, and none was found.
+  - §9 adds control-boundary contrast and a keyboard focus pass over 18 pages, with every
+    indicator measured.
+  - The new checks found two failures besides the review's, both corrected under T-024:
+    the phone menu button had no focus ring, and checked boxes in dark measured 2.95:1.
+  - They also found an upstream control the theme does not change: the post list's safety
+    toggles. They are now [T-026](#t-026), listed as the one known exception.
 
 <a id="t-024"></a>
 
@@ -347,6 +374,36 @@ being corrected.
 - Not run against the reviewed build: the review reproduced F002 there. The self-test
   under T-024 covers the stylesheet findings only.
 - Contrast, form and matrix results for the homepage are under T-024.
+
+<a id="t-026"></a>
+
+## T-026 — Make the post list's safety filter buttons accessible
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 3
+**Depends on:** T-024
+**Relevant context:** `client/html/posts_header.tpl`,
+`client/js/views/posts_header_view.js`, `client/css/post-list-view.styl`; WEB_SPEC §1 and §9
+**Risk:** Low — one upstream control on the post list
+
+Found on 2026-12-10 by the control-boundary check added in T-024's round-2 corrections. The
+controls are upstream's, and the theme does not change them.
+
+The post list's three safety toggles are coloured squares without text:
+- they have no accessible name, and their on or off state is not exposed;
+- on the light theme their fills measure 1.29:1 to 2.00:1 against the ground, below
+  1.4.11's 3:1;
+- their state is shown only by the strength of the fill.
+
+### Acceptance criteria
+
+- Each toggle has an accessible name (Safe, Sketchy, Unsafe) and exposes its state with
+  `aria-pressed`.
+- Its boundary and its on or off state reach 3:1 against the adjacent colours in both
+  themes, and the state is not conveyed by colour alone.
+- Keyboard operation and the existing shortcuts keep working.
+- The WEB_SPEC §9 checks pass without the exception for these toggles.
 
 ---
 
