@@ -167,7 +167,7 @@ The post list's three safety toggles are coloured squares without text:
 
 ## T-027 — Keep translucent category labels readable
 
-**Status:** Ready
+**Status:** In Review, with T-026 and T-028
 **Owner:** Implementer
 **Phase:** 3 (follow-up to T-024)
 **Depends on:** T-024
@@ -186,6 +186,31 @@ this limit for Phase 3 and records this follow-up.
 - The adjusted opaque colours retain their contrast and runtime specificity.
 - The check covers real tag and pool labels with an opaque colour, a non-opaque colour,
   and the default value. WEB_SPEC describes the resulting fallback.
+
+### Implementation record — 2026-12-10
+
+- `category_colors.js`: a value that is not an opaque colour now gets no rule. Before, it
+  kept upstream's raw rule.
+  - That covers a value the browser rejects (such as `default`) and one with any
+    transparency (`transparent`, `#0000`, `#ff000080`).
+  - Its names take the theme's link colour, like the default category's.
+  - The canvas parse already rejected translucent values, so opaque colours keep their
+    adjusted rules and `:where(.darktheme)` specificity.
+- The stored value, and the settings page's field and preview, are untouched.
+- WEB_SPEC §3 describes the fallback.
+
+**Checks** (Chrome, development instance, final tree):
+- **Fixtures:** tag categories `focus_clear` (`transparent`), `focus_zero` (`#0000`),
+  `focus_alpha` (`#ff000080`) and `focus_opaque` (`#81c784`), each with a tag; pool
+  categories `focus_clear` and `focus_opaque`, each with a pool; and the default
+  categories.
+- **Labels on the tag list, the pool list and post 180**, in both themes:
+  - non-opaque and default names show the link colour, 4.67:1 in light and 9.22:1 in
+    dark;
+  - the opaque one shows `#357637` (5.00:1) in light and `#81C784` (8.64:1) in dark.
+- **Runtime rules:** only the opaque fixtures get rules, two each.
+- **Settings pages:** they show each stored value with its preview, for example
+  `transparent` and `rgba(255, 0, 0, 0.5)`.
 
 
 <a id="t-028"></a>

@@ -3,7 +3,9 @@
 // Tag and pool category colours are chosen per instance by administrators.
 // No single colour reaches 4.5:1 on both the light theme's pale grounds and
 // the dark theme's navy ones, so each theme shows the category's hue at the
-// nearest lightness that reaches 4.5:1 there (docs/WEB_SPEC.md §3).
+// nearest lightness that reaches 4.5:1 there (docs/WEB_SPEC.md §3). A value
+// that is not an opaque colour gets no rule, so its names take the theme's
+// link colour, like the default category's.
 
 const MINIMUM_RATIO = 4.5;
 
@@ -30,8 +32,9 @@ function _ratio(a, b) {
     return (x + 0.05) / (y + 0.05);
 }
 
-// Any CSS colour the browser accepts, as [r, g, b]; null for a value it
-// rejects (such as upstream's "default") or a translucent colour.
+// An opaque CSS colour as [r, g, b]; null for a value the browser rejects
+// (such as upstream's "default") or a colour with any transparency, such as
+// "transparent", "#0000" or "rgba(255, 0, 0, 0.5)".
 function _parse(value) {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext ? canvas.getContext("2d") : null;
@@ -123,12 +126,13 @@ function _adjust(rgb, background, towards) {
         : _fromHsl([h, s, towards]);
 }
 
-// CSS rules colouring the class `ruleName` in each theme. A value the
-// browser does not parse keeps upstream's single rule.
+// CSS rules colouring the class `ruleName` in each theme; none for a value
+// that is not an opaque colour. The stored value and the settings preview
+// are left as entered.
 function categoryColorRules(ruleName, color) {
     const rgb = _parse(color);
     if (!rgb) {
-        return [`.${ruleName} { color: ${color} }`];
+        return [];
     }
     const light = _hex(_adjust(rgb, LIGHT_BACKGROUND, 0));
     const dark = _hex(_adjust(rgb, DARK_BACKGROUND, 1));

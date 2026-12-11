@@ -129,9 +129,12 @@ background (`client/js/util/category_colors.js`):
 - light: the active fill `#D6ECFB`, the darkest light background behind category names;
 - dark: the dark active fill `#22355A`, the lightest dark background behind them.
 
-A colour that already reaches 4.5:1 is shown unchanged. A value the browser does not parse
-as an opaque colour, such as upstream's `default`, keeps upstream's single rule, and the
-name takes the link colour. The category settings page previews the colour as entered.
+A colour that already reaches 4.5:1 is shown unchanged.
+
+A value that is not an opaque colour gets no rule, so its names take the theme's link
+colour, like the default category's. That covers upstream's `default`, `transparent`, and
+any colour with transparency, such as `#0000` or `#ff000080`. The stored value, the
+settings page's field and its preview stay as entered.
 
 <a id="text-over-images"></a>
 
