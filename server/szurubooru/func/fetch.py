@@ -437,11 +437,14 @@ def fetch(
     credential_headers: Optional[Dict[str, str]] = None,
     credential_origin: Optional[str] = None,
     user_agent: Optional[str] = None,
+    check_destination: Optional[Callable[[Target], None]] = None,
 ) -> FetchResult:
     """Fetch a URL under the rules of SEC-001.
 
     ``referer`` defaults to the origin of the URL. ``credential_headers`` are
     sent only on a request to ``credential_origin`` over https.
+    ``check_destination``, when given, sees the URL and every redirect target
+    before it is requested, and raises to refuse it.
     """
     deadline = time.monotonic() + deadline_seconds
     if max_bytes is None:
@@ -449,6 +452,8 @@ def fetch(
     target = parse_url(url)
     chain: List[str] = []
     for _hop in range(MAX_REDIRECTS + 1):
+        if check_destination is not None:
+            check_destination(target)
         chain.append(target.url)
         request_headers = {
             "User-Agent": user_agent or _user_agent(),

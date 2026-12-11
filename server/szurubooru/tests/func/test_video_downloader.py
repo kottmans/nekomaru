@@ -117,6 +117,29 @@ def test_proxy_refuses_other_destinations_and_ports(
     assert fake_web.connections == []
 
 
+@pytest.mark.parametrize(
+    "request_line",
+    [
+        b"CONNECT www.pixiv.net:443 HTTP/1.1",
+        b"CONNECT WWW.PIXIV.NET.:443 HTTP/1.1",
+        b"CONNECT gelbooru.com:80 HTTP/1.1",
+        b"GET http://gelbooru.com./index.php HTTP/1.1",
+        b"GET http://pixiv.net/artworks/1 HTTP/1.1",
+    ],
+)
+def test_proxy_refuses_extension_only_sites(proxy, fake_web, request_line):
+    # yt-dlp runs only for link imports, which never reach these (T-033),
+    # even though they resolve to a public address here.
+    for host in ("www.pixiv.net", "pixiv.net", "gelbooru.com"):
+        for spelling in (host, host + "."):
+            fake_web.names[spelling] = list(fake_web.names["media.test"])
+
+    answer = _ask(proxy, request_line + b"\r\nHost: x\r\n\r\n")
+
+    assert answer.startswith(b"HTTP/1.1 403")
+    assert fake_web.connections == []
+
+
 def test_proxy_limits_the_bytes_of_a_tunnel(proxy, fake_web):
     big = b"x" * (proxy.byte_limit + 500_000)
     fake_web.routes["/big"] = Route(body=big)

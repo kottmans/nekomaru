@@ -77,6 +77,12 @@ def download(
         if recognized:
             return sources.download(recognized, chain)
 
+    # A link import (T-033) never sends a request to an extension-only site,
+    # wherever yt-dlp or a redirect leads. Thumbnails and avatars keep the
+    # fetch rules of any other download.
+    check_destination = (
+        sources.refuse_extension_only if resolve_posts else None
+    )
     downloader_error = None
     target = url
     if use_video_downloader:
@@ -88,7 +94,7 @@ def download(
         ) as ex:
             downloader_error = ex
 
-    result = fetch.fetch(target)
+    result = fetch.fetch(target, check_destination=check_destination)
     if chain is not None:
         chain.extend(result.chain)
     content = result.content

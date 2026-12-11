@@ -226,6 +226,16 @@ dropped after these checks.
 message naming the site and pointing to the companion extension. Those sites' terms
 forbid automated retrieval. Their media hosts are not refused, so a direct media URL is
 handled like any other. The Gelbooru resolver that T-015 built was retired with T-033.
+- **Every destination is checked, not only the link.** A link import sends no request to
+  these hosts wherever it is led (`sources.refuse_extension_only`): the guarded fetch
+  checks the link, the URL yt-dlp prints, a site's API and media URLs, and each redirect
+  target before requesting it (`check_destination`). yt-dlp's own requests pass the same
+  check in its proxy.
+- **The host is compared as DNS names it.** It arrives case-folded, in IDNA form, without
+  port or user information, and a trailing root dot is ignored. So `WWW.PIXIV.NET.` and
+  full-width letters are refused too.
+- **Thumbnails and avatars** fetched by URL are not link imports and keep the rules of any
+  other download.
 
 **Pages no site resolves (T-033).** A URL that no resolver recognizes is fetched as
 before, through yt-dlp first when the user may use it. When the result is a web page

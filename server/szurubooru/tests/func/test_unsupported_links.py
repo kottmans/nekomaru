@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from szurubooru.func import net, sources, video_downloader
+from szurubooru.func import fetch, net, sources, video_downloader
 from szurubooru.func.sources import base
 from szurubooru.tests.fake_web import Route
 
@@ -34,6 +34,16 @@ def inject_config(config_injector):
         ("https://www.pixiv.net/artworks/123", "Pixiv"),
         ("https://www.pixiv.net/en/artworks/123", "Pixiv"),
         ("https://pixiv.net/member_illust.php?illust_id=123", "Pixiv"),
+        # The same DNS hosts, spelled with the root dot, a port or in
+        # full-width letters.
+        ("https://gelbooru.com./index.php?page=post&s=view&id=1", "Gelbooru"),
+        ("https://WWW.PIXIV.NET./artworks/123", "Pixiv"),
+        ("https://www.pixiv.net:443/artworks/123", "Pixiv"),
+        ("http://pixiv.net:8080/artworks/123", "Pixiv"),
+        (
+            "https://\uff47\uff45\uff4c\uff42\uff4f\uff4f\uff52\uff55.com/",
+            "Gelbooru",
+        ),
     ],
 )
 def test_extension_only_page_links_are_refused_before_any_request(
@@ -67,6 +77,95 @@ def test_extension_only_page_links_are_refused_before_any_request(
 )
 def test_other_hosts_are_not_refused(url):
     assert sources.recognize(url) is None
+
+
+def _serve_extension_only_hosts(fake_web):
+    """Make the extension-only hosts reachable, so that only the policy can
+    stop a request to them."""
+    for host in ("www.pixiv.net", "pixiv.net", "gelbooru.com"):
+        for spelling in (host, host + "."):
+            fake_web.names[spelling] = list(fake_web.names["media.test"])
+    fake_web.routes["/artworks/1"] = Route(
+        headers={"Content-Type": "text/html"}, body=HTML
+    )
+
+
+def _requested_hosts(fake_web):
+    return [
+        request["headers"].get("Host", "").split(":")[0]
+        for request in fake_web.requests
+    ]
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://www.pixiv.net:%d/artworks/1",
+        "http://gelbooru.com.:%d/artworks/1",
+    ],
+)
+def test_a_redirect_to_an_extension_only_site_is_not_followed(
+    fake_web, location
+):
+    _serve_extension_only_hosts(fake_web)
+    fake_web.routes["/hop"] = Route(
+        status=302, headers={"Location": location % fake_web.http_port}
+    )
+
+    with pytest.raises(base.ExtensionOnlySiteError):
+        net.download(fake_web.url("/hop"))
+
+    assert _requested_hosts(fake_web) == ["media.test"]
+
+
+def test_a_url_yt_dlp_prints_on_an_extension_only_site_is_not_fetched(
+    fake_web,
+):
+    _serve_extension_only_hosts(fake_web)
+    printed = "http://www.pixiv.net:%d/artworks/1" % fake_web.http_port
+
+    with patch.object(video_downloader, "extract_url", return_value=printed):
+        with pytest.raises(base.ExtensionOnlySiteError):
+            net.download(fake_web.url("/video/1"), use_video_downloader=True)
+
+    assert fake_web.requests == []
+
+
+def test_a_site_media_redirect_to_an_extension_only_site_is_refused():
+    # A resolver's media fetch passes the same check; the refusal is not
+    # turned into a media download error.
+    recognized = sources.recognize("https://yande.re/post/show/1")
+    resolved = base.ResolvedPost(
+        site="yandere",
+        site_name="yande.re",
+        post_id=1,
+        page_url="https://yande.re/post/show/1",
+        media_url="https://files.yande.re/image/x.png",
+        md5=None,
+    )
+
+    def refusing_fetch(url, **kwargs):
+        kwargs["check_destination"](fetch.parse_url("https://pixiv.net/"))
+
+    with patch.object(sources, "resolve", return_value=resolved), patch.object(
+        fetch, "fetch", refusing_fetch
+    ):
+        with pytest.raises(base.ExtensionOnlySiteError):
+            sources.download(recognized)
+
+
+def test_thumbnails_keep_the_rules_of_any_other_download(fake_web):
+    # Only link imports carry the policy (REQ-022 for everything else).
+    _serve_extension_only_hosts(fake_web)
+    fake_web.routes["/thumb"] = Route(
+        status=302,
+        headers={
+            "Location": "http://www.pixiv.net:%d/a.png" % fake_web.http_port
+        },
+    )
+    fake_web.routes["/a.png"] = Route(body=PNG)
+
+    assert net.download(fake_web.url("/thumb"), resolve_posts=False) == PNG
 
 
 def test_gelbooru_is_no_longer_an_import_site():

@@ -664,6 +664,43 @@ links as asked "at the submitted origin" (T-030 changed that). It still called Z
   upload.
 - **Smoke test:** 15 passed, including a direct media URL upload.
 
+### Review round 1 corrections — 2026-12-11
+
+[T-033-F001](reviews/T-033.md#t-033-f001), the extension-only check covered neither every
+spelling of a host nor every destination. Two changes:
+- **Spellings:** the policy compares the host without a trailing root dot
+  (`sources.extension_only_site`). Case, ports, user information and IDNA were already
+  handled by the guarded parser.
+- **Destinations:** the check is enforced where requests leave, not only on the link.
+  - `fetch.fetch` takes `check_destination`, called with the URL and with each redirect
+    target before it is requested.
+  - A link import passes `sources.refuse_extension_only` for the URL yt-dlp prints, for
+    the plain fetch of the link, for a site's API requests and for its media fetch. The
+    media fetch lets the refusal through instead of turning it into a media error.
+  - The yt-dlp sandbox proxy refuses these hosts for CONNECT and plain http.
+  - Thumbnails and avatars (`resolve_posts` false) keep the rules of any other download,
+    as REQ-022 asks.
+
+[T-033-F002](reviews/T-033.md#t-033-f002) (Low) concerns a link in the T-015 review
+record, which the reviewer owns, so it is not edited here. The file it pointed to is at
+`server/szurubooru/func/sources/gelbooru.py` in `b977a55f`, the last commit before T-033.
+
+**Tests.**
+- `tests/func/test_unsupported_links.py`:
+  - five more spellings refused before any request: root dot, upper case with root dot,
+    explicit port, another port, full-width letters;
+  - a redirect to `www.pixiv.net` or `gelbooru.com.` is not followed, the extension-only
+    hosts being made reachable in the fake web so that only the policy can stop it;
+  - a URL yt-dlp prints on such a host is not fetched;
+  - a resolver's media fetch passes the refusal on;
+  - a thumbnail is still fetched through such a redirect.
+- `tests/func/test_video_downloader.py`: the proxy refuses five such requests, CONNECT and
+  plain http, with the hosts reachable.
+- **Mutation check:** against the previous `fetch.py`, `net.py`, `video_downloader.py`
+  and `sources/__init__.py`, 11 of the new tests fail.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1767 passed, 10 skipped, 1 xfailed. black, isort and flake8 pass on the changed files.
+
 ---
 
 ## Phase 5 — Release and deployment

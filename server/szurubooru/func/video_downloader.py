@@ -36,7 +36,7 @@ from typing import (
 )
 
 from szurubooru import config
-from szurubooru.func import fetch
+from szurubooru.func import fetch, sources
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +188,10 @@ class Proxy:
 
     def _open(self, host: str, port: int) -> Optional[socket.socket]:
         if port not in ALLOWED_PORTS:
+            return None
+        if sources.extension_only_site(host):
+            # yt-dlp runs only for link imports, which never send a request
+            # to an extension-only site (T-033), wherever it is led.
             return None
         try:
             addresses = fetch.resolve(host, port, self.deadline)

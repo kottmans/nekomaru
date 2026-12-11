@@ -40,6 +40,28 @@ EXTENSION_ONLY = {
 }
 
 
+def extension_only_site(host: str) -> Optional[str]:
+    """The name of the extension-only site at a host, if any.
+
+    A trailing root dot names the same DNS host, and case does not matter.
+    The guarded fetch gives hosts in IDNA form, without port or user
+    information.
+    """
+    return EXTENSION_ONLY.get(host.lower().rstrip("."))
+
+
+def refuse_extension_only(target: fetch.Target) -> None:
+    """Refuse a destination on an extension-only site's host.
+
+    Every request of a link import passes this check before it is sent: the
+    link itself, the URL yt-dlp prints, a site's API and media URLs, and each
+    redirect target. yt-dlp's own requests pass the same check in its proxy.
+    """
+    site_name = extension_only_site(target.host)
+    if site_name:
+        raise base.ExtensionOnlySiteError(site_name)
+
+
 def recognize(url: str) -> Optional[base.Recognized]:
     """The post a URL names, if a site recognizes it; None otherwise.
 
@@ -47,8 +69,7 @@ def recognize(url: str) -> Optional[base.Recognized]:
     site's post route raises InvalidPostUrlError rather than returning None.
     """
     target = fetch.parse_url(url)
-    if target.host in EXTENSION_ONLY:
-        raise base.ExtensionOnlySiteError(EXTENSION_ONLY[target.host])
+    refuse_extension_only(target)
     parts = urllib.parse.urlsplit(url)
     for resolver in RESOLVERS:
         recognized = resolver.recognize(target, parts)
@@ -96,6 +117,7 @@ def _request(
             url,
             deadline_seconds=fetch.API_DEADLINE,
             follow_redirects=False,
+            check_destination=refuse_extension_only,
             **kwargs
         )
     except fetch.DownloadHTTPError as ex:
@@ -134,8 +156,12 @@ def download(
     if chain is not None:
         chain.append(resolved.media_url)
     try:
-        content = fetch.fetch(resolved.media_url, referer=resolved.page_url)
-    except fetch.DownloadTooLargeError:
+        content = fetch.fetch(
+            resolved.media_url,
+            referer=resolved.page_url,
+            check_destination=refuse_extension_only,
+        )
+    except (fetch.DownloadTooLargeError, base.ExtensionOnlySiteError):
         raise
     except fetch.DownloadError:
         raise base.MediaDownloadError(
