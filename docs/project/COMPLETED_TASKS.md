@@ -2,7 +2,7 @@
 
 **Purpose:** Completed and cancelled tasks, with their outcome and evidence.
 **Owner:** Planner; Implementer and Researcher for their own tasks
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Update when:** A task closes or reopens, or a closed record needs a dated correction.
 
 Historical record. Unfinished work is in [TASKS](TASKS.md). Each entry keeps its task ID and
@@ -2531,3 +2531,516 @@ browser extension.
 
 The status before cancellation read: "Blocked; to be cancelled by T-033", followed by the
 reason above.
+
+---
+
+<a id="t-016"></a>
+
+## T-016 — Implement the Zerochan resolver
+
+**Status:** Complete; approved in its own review (round 2)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
+**Depends on:** T-017
+**Relevant context:** REQUIREMENTS §4 future scope (deferred from REQ-029); REQ-030,
+REQ-031; REQ-021 to REQ-028 as they apply to Zerochan;
+the User-Agent with a Zerochan username that its API requires is instance configuration,
+never committed
+
+### Acceptance criteria
+
+From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- The Zerochan resolver joins the registry: requests carry the User-Agent Zerochan requires, built from the configured username and bound to the API origin; without a configured username the link fails with an error that says so; tags arrive with `null` types and normalized names; the meaning of `hash` and the answer for a missing entry are established against the live API, and `hash` is used as a checksum only if it is the file's MD5.
+- Offline tests with synthetic answers cover the exact hosts and post route, the ID
+  grammar and an invalid ID on the post route, look-alikes, an omitted original, a
+  refused, rate-limited, slow and malformed answer, an API redirect, and a checksum
+  mismatch where a checksum applies.
+- With synthetic markers as configured values, no marker reaches a media request, log,
+  error, exception or response.
+- Every Zerochan API request counts in the limiter, and a 429 starts the shared cooldown.
+- A Zerochan post imports end to end in the development instance with its tags under the
+  tag rules, and importing it again is refused as a duplicate.
+
+### Implementation record — 2026-12-10
+
+`server/szurubooru/func/sources/zerochan.py` joins the registry. `www.zerochan.net` and
+`zerochan.net` `/<id>` are post URLs (other single segments are tag pages and are not
+recognized); a malformed ID there is an error. The API is asked at `www.zerochan.net`,
+because `zerochan.net` only redirects there. Without `url_import.sites.zerochan.username`,
+a link fails with "Importing from Zerochan needs settings this instance does not have."
+before any request; with it, the API request carries the User-Agent
+`Nekomaru - <username>` that Zerochan's rules require, and media requests carry the
+general User-Agent. Tags arrive without types and are normalized by the tag rules; the
+upload page lists them under "no type".
+
+**Established on 2026-12-10:** `hash` is the MD5 of the full file (it matched a downloaded
+file), so it is checked; a missing entry is HTTP 404 with an empty JSON object.
+
+Tests: `tests/func/test_sources_gelbooru_zerochan.py`, renamed
+`tests/func/test_sources_zerochan.py` when T-033 removed the Gelbooru tests. In the
+development instance an unconfigured Zerochan link is refused with that error.
+
+**Not verified:** an end-to-end import, which needs the username in the development
+instance's configuration.
+
+### End-to-end import — 2026-12-10
+
+The maintainer's Zerochan username was set as `url_import.sites.zerochan.username` in the
+development instance's local configuration only, which git ignores. Then, through the
+upload page in headless Chrome, signed in as a regular user:
+
+- **Preview:** a public Zerochan entry showed 27 tags, all under "no type", all ticked.
+- **Upload:** it succeeded with "Posts uploaded. Imported tags: 25 created, 27 left in
+  the default category."
+  - The post is a 2976 × 4055 image of 5,707,035 bytes.
+  - Its source is the entry's `www.zerochan.net` URL.
+  - The file's MD5 was checked against Zerochan's `hash` field.
+  - Two of the 27 tags already existed. All 27 are in the default category, as REQ-030
+    requires for tags without a type.
+- **Again:** importing the same link was refused with "Post already uploaded", and only
+  one post has that source.
+- The test post was deleted afterwards. The 25 tags it created remain in the development
+  data.
+- The server and web logs do not contain the username.
+
+For production, the same key is set in the instance's configuration at deployment.
+
+### Closure — 2026-12-11
+
+The independent review approved T-016 in round 2 ([record](reviews/T-016.md#round-2)).
+Round 1 had found its offline behaviour sound and waited for the end-to-end import with
+the maintainer's Zerochan username, recorded above.
+
+At deployment, production needs `url_import.sites.zerochan.username` in its
+configuration. The username is never committed.
+
+---
+
+<a id="t-029"></a>
+
+## T-029 — Apply tag implications on the server
+
+**Status:** Complete; approved in its own review (round 1, the final pass)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-017
+**Relevant context:** REQ-037; [DEC-006](DECISIONS.md#dec-006); upstream #556 and #664;
+`server/szurubooru/func/tags.py`, `server/szurubooru/func/posts.py`,
+`server/szurubooru/func/tag_import.py`; the web client's tag input, which adds implied
+tags itself today
+**Risk:** Medium — changes what every post create and update stores
+
+Only the web client's tag input adds implied tags today. Uploads from the extension, URL
+imports and direct API calls get none.
+
+### Acceptance criteria
+
+- When tags are added to a post through the API, the server also adds every tag they
+  imply, following implications of implications, and stops safely on a cycle.
+- This holds for post creation and update, for URL import with tag import on, and for the
+  companion extension, each shown by a test.
+- Removing a tag does not remove tags it implied, as in the web client today.
+- The web client shows the same result as before: no tag is added twice, and its preview
+  of implied tags still matches what is saved.
+- Bulk operations and tag merges keep their current behaviour, or the difference is
+  stated.
+
+### Implementation record — 2026-12-11
+
+The rule was decided under the maintainer's delegation as [ARC-002](DECISIONS.md#arc-002)
+and is described in [ARCHITECTURE](ARCHITECTURE.md#arch-implied-tags).
+
+**Server.** `posts.update_post_tags` now adds every tag implied by a named tag the post
+did not have before the request. `tags.get_implied_tags` follows implications breadth
+first and visits each tag once, so a cycle ends.
+- Tags the post already had bring no implications, so an implied tag removed earlier
+  stays removed.
+- Removing a tag never removes what it implied.
+- Post creation, post edits, URL import and the extension's uploads all use this
+  function, so one change covers every path.
+
+**Web client.** The tag input still adds implied tags as the user types. One difference
+showed in the development instance. A user adds a tag, removes one of its implied tags
+in the same edit, and saves. The server keeps the implied tag, but the edit page went on
+showing the list without it. The edit page now redraws its tag list from the stored tags
+after a save or a merge (`TagInputControl.refresh`). That edge case is the only
+difference from before (ARC-002), and removing the tag in a later edit sticks.
+
+**Unchanged, as stated in ARC-002:**
+- tag merges (shown by a test);
+- changes to a tag's implications, which do not touch posts;
+- bulk tagging, which already sends implied tags;
+- the tag-import report, which covers the submitted tags only.
+
+**Tests.**
+- `tests/func/test_post_tag_implications.py` (10):
+  - implications of implications, and a cycle;
+  - no duplicates, including through an alias;
+  - new tags bring none;
+  - only added tags bring implications;
+  - removal keeps implied tags;
+  - a tag added again brings them again;
+  - traversal through a tag already present;
+  - breadth-first order;
+  - tag merges unchanged.
+- `tests/api/test_post_tag_implications.py` (7), through the real create and edit
+  paths:
+  - post creation and a post edit;
+  - URL import with tag import;
+  - the extension's request fields;
+  - the web client's request with implied tags already listed;
+  - no `tags:create` needed;
+  - the post snapshot.
+- **Negative controls:**
+  - with the previous `update_post_tags`, 12 of the 17 fail; the 5 that pass check
+    unchanged behaviour;
+  - applying the implications of every submitted tag fails the two tests of that rule.
+- Server suite: 1735 passed, 10 skipped, 1 xfailed, both against PostgreSQL 19 and the
+  image's own PostgreSQL.
+- Client: prettier and eslint pass on the changed lines.
+  `post_edit_sidebar_control.js` already failed prettier at the baseline on one other
+  line, which was left alone.
+
+**Development instance** (checked on 2026-12-11):
+- **API:**
+  - test tags in a chain, character implies copyright implies franchise;
+  - an upload with the extension's fields got all three;
+  - an edit that removed the implied tags kept them removed;
+  - adding another tag brought none back;
+  - a client-style full list was stored once.
+- **Edit page, in headless Chrome:**
+  - adding the character tag listed copyright and franchise;
+  - the save stored exactly that list, and the page showed it;
+  - removing franchise before saving: the server kept it, and the page then showed it.
+- The test posts and tags were deleted.
+
+### Closure — 2026-12-11
+
+The independent review approved T-029 in round 1, the final pass
+([record](reviews/T-029.md#round-1)).
+
+---
+
+<a id="t-030"></a>
+
+## T-030 — Import Safebooru links through Danbooru's API
+
+**Status:** Complete; approved in its own review (round 1, the final pass)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-009
+**Relevant context:** REQ-033; `server/szurubooru/func/sources/danbooru.py`; T-009's
+record, which found that Safebooru's own API refuses anonymous requests (HTTP 403)
+**Risk:** Low — one resolver's choice of API origin
+
+Safebooru links are recognized today but asked at Safebooru's own API, which refuses them.
+
+### Acceptance criteria
+
+- A `safebooru.donmai.us` post URL imports the same post as its Danbooru URL, end to end
+  in the development instance.
+- Only a post Safebooru itself shows is imported. A post it filters out is refused with a
+  message that says so. What Safebooru shows is checked against its current behaviour and
+  recorded.
+- Errors still name Safebooru for a Safebooru link. Danbooru links are unchanged.
+- REQ-021 and REQ-023 to REQ-028 hold, with offline tests for success, a filtered post and
+  a missing post.
+
+### Implementation record — 2026-12-10
+
+Built overnight under the maintainer's instruction to work through what needs no input.
+
+**What Safebooru shows, as found on 2026-12-10:**
+- `safebooru.donmai.us` answers programs only with a browser challenge ("Just a
+  moment… Enable JavaScript and cookies", HTTP 403), so its behaviour cannot be read
+  directly. The import does not try to get past that (REQ-025).
+- Danbooru's `help:safe_mode` page, read through Danbooru's API, says: "Safe mode is a
+  version of Danbooru that shows only rating:general posts. rating:sensitive,
+  rating:questionable, and rating:explicit posts are completely hidden from view. Safe
+  mode is accessible at https://donmai.moe or https://safebooru.donmai.us."
+- REQ-033 now names `donmai.moe` as well, and the rule above.
+
+**Changes:**
+- `func/sources/danbooru.py`:
+  - `safebooru.donmai.us` and `donmai.moe` post links are recognized with
+    Danbooru's API as their origin, and the submitted link as their page.
+  - The resolver refuses a safe-mode link whose post is not rated `g`, before any media
+    request, with the new `PostNotShownError`: "Safebooru does not show post N; it shows
+    only posts rated general."
+  - Danbooru links are unchanged.
+  - Errors for a Safebooru link still name Safebooru.
+- ARCHITECTURE §6a and an [ARC-001 amendment](DECISIONS.md#arc-001-safebooru) record
+  the change from "asked at the submitted host".
+
+**Checks:**
+- **Offline tests** (`tests/func/test_sources.py`):
+  - both hosts, with and without query, fragment or trailing slash, are recognized;
+    look-alikes and other ports are not;
+  - a general post imports through `danbooru.donmai.us`;
+  - posts rated `s`, `q`, `e`, missing, `G` or empty are refused, with no media request;
+  - Danbooru links import whatever the rating;
+  - a missing post and a refusal name Safebooru.
+- The resolver, import-preview and source-rule tests pass: 188 passed.
+- **Server suite:** 1670 passed, 10 skipped, 1 xfailed, on PostgreSQL 19 and on the
+  image's own PostgreSQL. black, isort and flake8 are clean.
+- **End to end** in the development instance, against the live sites, with a regular
+  account:
+  - a general-rated Danbooru post's `safebooru.donmai.us` and `donmai.moe` links both
+    previewed as Safebooru with its 22 tags;
+  - importing it through `donmai.moe` created a post with that link as its source;
+  - the same post through `safebooru.donmai.us` was then "already uploaded";
+  - Danbooru post 1, rated sensitive, was refused through its Safebooru link with the
+    message above, in the preview and on upload.
+  - The test post was deleted.
+
+### Closure — 2026-12-11
+
+The independent review approved T-030 in round 1, the final pass
+([record](reviews/T-030.md#round-1)).
+
+---
+
+<a id="t-031"></a>
+
+## T-031 — Implement the Konachan resolver
+
+**Status:** Complete; approved in its own review (round 1, the final pass)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-014, T-019
+**Relevant context:** REQ-034; ARC-001; `server/szurubooru/func/sources/yandere.py`
+(Moebooru); REQ-021 to REQ-028 and REQ-030 to REQ-032
+**Risk:** Low to medium — a second site on an engine already supported
+
+### Acceptance criteria
+
+- Konachan's terms and API rules are read first and recorded with their date. If they
+  forbid automated retrieval, the task stops and reports.
+- Post page URLs on Konachan's exact host names resolve through its API to the original
+  file, with tags and their types, sharing yande.re's Moebooru code where it applies.
+- Its visibility filter, rate limit and errors are handled as for yande.re (T-019).
+- Offline tests cover success, failure, malformed responses and the security rules. One
+  import is verified end to end in the development instance.
+
+### Implementation record — 2026-12-10
+
+**Konachan's terms and API rules, read on 2026-12-10:**
+- **Terms of service** (`konachan.com/static/terms_of_service`, and the wiki page of the
+  same name): they cover accounts, uploads, prohibited content and copyright notices.
+  They say nothing about automated retrieval or API use.
+- **API help** (`/help/api`, Moebooru 1.13.0+update.3): the API exists "to make scripting
+  easy". It documents logging in for actions that change data, which reading does not
+  need. It states no rate limit.
+- **robots.txt** (the same on both hosts): only Cloudflare's content-signal preamble. It
+  sets no signal and has no rules.
+- **Hosts:** `konachan.net` is Konachan's safe mode. Its API answered an empty list for
+  an explicit post that `konachan.com` returned, and for a search of posts rated
+  questionable. `www.konachan.com` and `www.konachan.net` serve the same sites.
+
+Nothing forbids the resolver, so the task went ahead.
+
+**Shared Moebooru code.** yande.re's resolver moved to `func/sources/moebooru.py`, which
+takes the site's name and a map of accepted hosts to API origins. `yandere.py` and the
+new `konachan.py` are thin wrappers over it. yande.re's behaviour and tests are
+unchanged.
+
+**Konachan** (`func/sources/konachan.py`):
+- **Hosts:** `konachan.com` and `konachan.net`, each also with `www.`, on `/post/show/<id>`
+  with at most one title segment, as for yande.re.
+- **Where it asks:** each link is asked at its own site, `konachan.com` or
+  `konachan.net`, with `filter=1`. The `www.` hosts are asked at the bare host. The page
+  kept as the post's source is that site's `/post/show/<id>`.
+  - A `konachan.net` link to a post not rated safe is therefore "Konachan post N was not
+    found or is not visible to this instance.", as it is on that site.
+- **Rate limit:** both hosts share the limiter key `konachan`, at a 1 s interval as for
+  yande.re, with the shared cooldown on HTTP 429 or 503.
+- **Checksum and tags:** `md5` is checked. Tag types pass through by name, as for
+  yande.re. A sample of 100 recent posts had general, artist, copyright, character,
+  style and circle. A type without a category of that name goes to the default category,
+  unless `url_import.type_categories` maps it.
+
+**Test fixtures.** The fake web's TLS certificate had to name the Konachan hosts, and its
+CA key had been discarded. A new throwaway CA reissued all three test certificates, with
+its key discarded again. The booru certificate drops the retired Gelbooru hosts.
+
+**Tests** (`tests/func/test_sources_konachan.py`):
+- post URLs on all four hosts, with their origins and pages;
+- look-alikes, other routes, ports and a media URL not recognized;
+- invalid IDs refused before any request;
+- an import with typed tags, the API and media on the link's host, and the page as
+  Referer;
+- `konachan.net` links asked at `konachan.net`;
+- an empty answer is "not visible", and `filter=1` is sent;
+- deleted, restricted, mismatched, 401, 403, 404 and 500 answers;
+- malformed, oversized and redirected answers;
+- checksum mismatch, and a malformed checksum ignored;
+- a 429 cooling down both hosts, and the shared limiter key;
+- `importSites` lists `konachan`.
+
+Server suite: 1718 passed, 10 skipped, 1 xfailed, both against PostgreSQL 19 and the
+image's own PostgreSQL.
+
+**Development instance** (checked on 2026-12-10, through the API):
+- **Previews:** `konachan.com`, `konachan.net` and `www.konachan.com` post 1 each showed
+  its 8 tags with their types. Artist, character and copyright tags were planned for
+  those categories, and general tags for the default.
+- **Upload:** `konachan.net` post 1 uploaded as a 1280 × 1024 image of 364,870 bytes.
+  Its MD5 matched Konachan's, and its tags went to those categories.
+- **Duplicate:** the same post through `konachan.com` was refused with "Post already
+  uploaded". The test post was then deleted.
+- **Safe mode:** `konachan.net` post 411685, rated explicit, was refused as "not found or
+  not visible".
+- **Upload page:** in headless Chrome, the preview showed "Importing Konachan post 1",
+  with its tags grouped under Artist, Copyright, Character and General.
+- **yande.re,** through the shared code: a post preview still showed its typed tags.
+
+**Records.** ARCHITECTURE §6a and DATA_SOURCES list Konachan. ARCHITECTURE also no longer
+says Zerochan's `hash` waits on T-016, which confirmed it as the file's MD5.
+
+### Closure — 2026-12-11
+
+The independent review approved T-031 in round 1, the final pass
+([record](reviews/T-031.md#round-1)).
+
+---
+
+<a id="t-033"></a>
+
+## T-033 — Refuse unsupported page links clearly and retire the Gelbooru resolver
+
+**Status:** Complete; approved with a follow-up in its own review (round 2, the final pass)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 4
+**Depends on:** T-015 (the code it retires)
+**Relevant context:** REQ-036; [DEC-006](DECISIONS.md#dec-006);
+`server/szurubooru/func/sources/`, `server/config.yaml.dist`; the upload page's error
+display
+**Risk:** Low — removes one unused resolver and adds refusals
+
+### Acceptance criteria
+
+- A Gelbooru or Pixiv post page link submitted for import is refused before any request
+  is made to that site. The message names the site and points to the companion extension.
+- A page link that no resolver handles and that is neither direct media nor a yt-dlp
+  source ends in a clear message, not the generic download error. The message says that
+  page links from that site are not supported, and suggests the direct image link, file
+  upload or the companion extension ([DEC-006 amendment](DECISIONS.md#dec-006-gallery-dl)).
+- Twitter/X links and direct media URLs keep today's behaviour (REQ-022).
+- The Gelbooru resolver, its configuration keys and its tests are removed. T-015 moves to
+  COMPLETED_TASKS as Cancelled, with this reason.
+- Exact host names are matched. Tests cover both sites and a look-alike host.
+
+### Implementation record — 2026-12-10
+
+**Extension-only sites.** `sources.EXTENSION_ONLY` lists `gelbooru.com`,
+`www.gelbooru.com`, `pixiv.net` and `www.pixiv.net`. `sources.recognize` refuses those
+hosts before any resolver runs, so neither the preview nor an upload makes a request.
+The message (`ExtensionOnlySiteError`) is: "This instance does not import Gelbooru page
+links, because Gelbooru's terms forbid automated retrieval. Import the post with the
+Nekomaru Importer browser extension while viewing its page, or upload the file."
+- Hosts are compared exactly, after the guarded fetch's URL rules lowercase them.
+- Media hosts such as `img3.gelbooru.com` and `i.pximg.net` are not listed, so a direct
+  media link behaves as before (REQ-022).
+
+**Pages no site resolves.** `net.download` now checks what it fetched. A result with no
+media signature and either an HTML content type or a body starting `<!doctype html` or
+`<html` is refused with `UnsupportedPageError`:
+- "Page links from example.com cannot be imported. Paste the link of the image itself,
+  upload the file, or use the Nekomaru Importer browser extension while viewing the
+  page."
+- On a supported site's host, such as a yande.re tag search, the first sentence is
+  instead "This yande.re link is not a post page the instance can import."
+- When yt-dlp ran and could not extract, the same message replaces its error. When
+  yt-dlp is unavailable, that is still what is reported. Content that is not a page and
+  not media keeps today's error.
+
+**Gelbooru retired.** Removed: `func/sources/gelbooru.py`, the `url_import.sites.gelbooru`
+keys in `config.yaml.dist`, its fake-web hosts, and its tests. The Zerochan tests from the
+shared file moved to `tests/func/test_sources_zerochan.py`. T-015 moved to COMPLETED_TASKS
+as cancelled. The resolver interface's `types_complete` flag, and the upload page's
+"types incomplete" note, are now unused. They are kept for later resolvers.
+
+**Records.** ARCHITECTURE §6a and DATA_SOURCES describe the refusals and drop Gelbooru.
+DATA_SOURCES had also kept two older errors, now corrected. It still described Safebooru
+links as asked "at the submitted origin" (T-030 changed that). It still called Zerochan
+"not yet verified end to end", which T-016's end-to-end import had settled.
+
+**Tests.**
+- `tests/func/test_unsupported_links.py`:
+  - both sites and both host forms, with and without the post route, refused before
+    any request;
+  - look-alike hosts and media hosts not refused;
+  - the page message by content type and by body;
+  - the supported-site wording;
+  - media labelled `text/html` still accepted;
+  - unknown non-page content unchanged;
+  - yt-dlp's extraction failure on a page;
+  - yt-dlp unavailable.
+- `tests/api/test_import_preview.py`: an extension-only link refused by the preview.
+- `tests/func/test_net_download.py`: the yt-dlp fallback test now expects the page
+  message.
+- Server suite: 1671 passed, 10 skipped, 1 xfailed, both against PostgreSQL 19 and the
+  image's own PostgreSQL.
+
+**Development instance** (rebuilt from this tree; checked on 2026-12-10):
+- **API:** Gelbooru and Pixiv post links are refused by the preview and by an upload,
+  with the message above. `https://example.com/` and a yande.re tag search are refused
+  with the page message, both for the regular user and for the administrator. The
+  administrator's upload ran yt-dlp first.
+- **Upload page:** in headless Chrome, the Gelbooru message appears on the link's row as
+  soon as the link is added, and again on submit. The `example.com` message appears on
+  upload.
+- **Smoke test:** 15 passed, including a direct media URL upload.
+
+### Review round 1 corrections — 2026-12-11
+
+[T-033-F001](reviews/T-033.md#t-033-f001), the extension-only check covered neither every
+spelling of a host nor every destination. Two changes:
+- **Spellings:** the policy compares the host without a trailing root dot
+  (`sources.extension_only_site`). Case, ports, user information and IDNA were already
+  handled by the guarded parser.
+- **Destinations:** the check is enforced where requests leave, not only on the link.
+  - `fetch.fetch` takes `check_destination`, called with the URL and with each redirect
+    target before it is requested.
+  - A link import passes `sources.refuse_extension_only` for the URL yt-dlp prints, for
+    the plain fetch of the link, for a site's API requests and for its media fetch. The
+    media fetch lets the refusal through instead of turning it into a media error.
+  - The yt-dlp sandbox proxy refuses these hosts for CONNECT and plain http.
+  - Thumbnails and avatars (`resolve_posts` false) keep the rules of any other download,
+    as REQ-022 asks.
+
+[T-033-F002](reviews/T-033.md#t-033-f002) (Low) concerns a link in the T-015 review
+record, which the reviewer owns, so it is not edited here. The file it pointed to is at
+`server/szurubooru/func/sources/gelbooru.py` in `b977a55f`, the last commit before T-033.
+
+**Tests.**
+- `tests/func/test_unsupported_links.py`:
+  - five more spellings refused before any request: root dot, upper case with root dot,
+    explicit port, another port, full-width letters;
+  - a redirect to `www.pixiv.net` or `gelbooru.com.` is not followed, the extension-only
+    hosts being made reachable in the fake web so that only the policy can stop it;
+  - a URL yt-dlp prints on such a host is not fetched;
+  - a resolver's media fetch passes the refusal on;
+  - a thumbnail is still fetched through such a redirect.
+- `tests/func/test_video_downloader.py`: the proxy refuses five such requests, CONNECT and
+  plain http, with the hosts reachable.
+- **Mutation check:** against the previous `fetch.py`, `net.py`, `video_downloader.py`
+  and `sources/__init__.py`, 11 of the new tests fail.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1767 passed, 10 skipped, 1 xfailed. black, isort and flake8 pass on the changed files.
+
+### Closure — 2026-12-11
+
+The independent review approved T-033 in round 2, the final pass
+([record](reviews/T-033.md#round-2)), after the corrections to T-033-F001 above.
+- T-033-F002 was resolved in the reviewer's own record.
+- [T-033-F003](reviews/T-033.md#t-033-f003) (Medium) stays open as non-blocking: the
+  video downloader's proxy checks only the connection's authority, with its own host
+  parsing, and forwards a plain request's original `Host` header. It is tracked as
+  [T-035](TASKS.md#t-035).
