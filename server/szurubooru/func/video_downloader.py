@@ -157,9 +157,10 @@ class Proxy:
                 # The fields are checked before any connection, so that the
                 # receiving server cannot read the request differently from
                 # this proxy (T-035).
-                headers = _forwarded_fields(method, version, rest)
-                if headers is None:
+                checked = _forwarded_fields(method, version, rest)
+                if checked is None:
                     return _refuse(client, 400)
+                headers, length = checked
                 upstream = self._open(parsed.host, parsed.port)
                 if upstream is None:
                     return _refuse(client, 403)
@@ -173,8 +174,13 @@ class Proxy:
                     + ("Host: %s\r\n" % host).encode("ascii")
                     + b"".join(line + b"\r\n" for line in headers)
                     + b"Connection: close\r\n\r\n"
-                    + extra
+                    + extra[:length]
                 )
+                # Only the body the request declared goes on, nothing after
+                # it, so the server reads one request (T-035-F002).
+                body_left = length - len(extra[:length])
+                self._relay(client, upstream, leftover, body_left)
+                return
             self._relay(client, upstream, leftover)
         except (OSError, ValueError, UnicodeError):
             pass
@@ -205,12 +211,18 @@ class Proxy:
             return None
 
     def _relay(
-        self, client: socket.socket, upstream: socket.socket, first: bytes
+        self,
+        client: socket.socket,
+        upstream: socket.socket,
+        first: bytes,
+        from_client: Optional[int] = None,
     ) -> None:
         """Move bytes both ways until the byte limit or the deadline.
 
         Each read asks for at most the bytes still allowed, so nothing
-        beyond the limit is ever forwarded.
+        beyond the limit is ever forwarded. With `from_client`, at most that
+        many more bytes go from the client to the server; the client is then
+        no longer read, and the server's answer still comes back.
         """
         if len(first) > self.byte_limit:
             return
@@ -218,11 +230,15 @@ class Proxy:
         if first:
             self._send(upstream, first)
         sockets = [client, upstream]
+        if from_client == 0:
+            sockets.remove(client)
         while moved < self.byte_limit:
             wait = min(self._time_left(), 1.0)
             readable, _, _ = select.select(sockets, [], [], wait)
             for source in readable:
                 allowed = self.byte_limit - moved
+                if source is client and from_client is not None:
+                    allowed = min(allowed, from_client)
                 if allowed <= 0:
                     return
                 data = source.recv(min(65536, allowed))
@@ -230,6 +246,10 @@ class Proxy:
                     return
                 self._send(upstream if source is client else client, data)
                 moved += len(data)
+                if source is client and from_client is not None:
+                    from_client -= len(data)
+                    if from_client == 0:
+                        sockets.remove(client)
 
 
 # RFC 9112 section 5 and RFC 9110 section 5: a field is a token, a colon,
@@ -253,13 +273,15 @@ _DROPPED = (
 
 def _forwarded_fields(
     method: str, version: str, block: bytes
-) -> Optional[List[bytes]]:
-    """The header field lines a plain request is forwarded with, or None
-    when the request is malformed or its framing ambiguous (T-035)."""
+) -> Optional[Tuple[List[bytes], int]]:
+    """The header field lines a plain request is forwarded with and the
+    length of its body (0 without one), or None when the request is
+    malformed or its framing ambiguous (T-035)."""
     if not _TOKEN.fullmatch(method) or version not in ("HTTP/1.0", "HTTP/1.1"):
         return None
     forwarded = []
     lengths = 0
+    length = 0
     for line in block.split(b"\r\n"):
         if not line:
             continue
@@ -274,11 +296,12 @@ def _forwarded_fields(
             lengths += 1
             if lengths > 1 or not match.group(2).isdigit():
                 return None
+            length = int(match.group(2))
         if name in _DROPPED or name.startswith(b"proxy-"):
             continue
         # Sent in one form: the name, a colon, a blank and the trimmed value.
         forwarded.append(match.group(1) + b": " + match.group(2))
-    return forwarded
+    return forwarded, length
 
 
 def _connect_authority(target: str) -> Optional[fetch.Target]:

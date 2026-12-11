@@ -265,7 +265,9 @@ handled like any other. The Gelbooru resolver that T-015 built was retired with 
   request line and every header field are checked against HTTP/1.1's syntax before any
   connection, a request with `Transfer-Encoding` or more than one `Content-Length` is
   refused, fields are forwarded in one form, and the client's `Host` fields are replaced
-  by the checked authority (T-035). The proxy cannot see inside a CONNECT tunnel.
+  by the checked authority. Only the body the request declares goes on, none without a
+  `Content-Length`; the client is then no longer read while the answer comes back
+  (T-035). The proxy cannot see inside a CONNECT tunnel.
 - **The host is compared as DNS names it.** It arrives case-folded, in IDNA form, without
   port or user information, and a trailing root dot is ignored. So `WWW.PIXIV.NET.` and
   full-width letters are refused too.

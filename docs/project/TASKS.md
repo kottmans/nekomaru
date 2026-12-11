@@ -479,7 +479,7 @@ T-033 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-033).
 
 ## T-035 — Check the video downloader's proxy requests as the guarded fetch does
 
-**Status:** In Review (built 2026-12-11; corrected after review round 1)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 and 2)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-033)
 **Depends on:** T-033
@@ -553,6 +553,23 @@ fields.
 - **Tests** (13 more): ten malformed or ambiguous field sets and two malformed request
   lines are refused before any connection; well-formed fields with a length are
   forwarded trimmed. The round-1 proxy fails all 13.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1814
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
+  isort and flake8 pass.
+
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-035.md#round-2) resolved the header syntax and found that the
+relay forwarded bytes after the request's declared body
+([T-035-F002](reviews/T-035.md#t-035-f002)).
+
+- `_forwarded_fields` also returns the body's length, `Content-Length` or 0. The request
+  goes on with exactly that many bytes: those already read are cut at it, and `_relay`
+  reads at most the rest from the client, then stops reading the client while the
+  server's answer still comes back.
+- **Tests** (3 more, with an upstream that records every byte it receives): bytes after a
+  declared body, a second request after one without a body, and a body arriving in parts.
+  The round-2 proxy fails the first two; the third passes on both.
 - **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1814
   passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
   isort and flake8 pass.

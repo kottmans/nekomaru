@@ -215,6 +215,99 @@ def test_proxy_forwards_well_formed_fields_and_a_length(proxy, fake_web):
     assert headers["Host"] == "media.test"
 
 
+@pytest.fixture
+def raw_upstream(fake_web, monkeypatch):
+    """A proxy whose connections reach a server that records every byte it
+    receives, until the proxy stops sending, then answers."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    received = []
+
+    def serve():
+        upstream, _ = listener.accept()
+        upstream.settimeout(0.5)
+        data = b""
+        try:
+            while True:
+                chunk = upstream.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+        except socket.timeout:
+            pass
+        received.append(data)
+        upstream.sendall(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+            b"Connection: close\r\n\r\nok"
+        )
+        upstream.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    monkeypatch.setattr(
+        fetch,
+        "connector",
+        lambda address, port, timeout: socket.create_connection(
+            listener.getsockname(), timeout=timeout
+        ),
+    )
+    instance = video_downloader.Proxy(time.monotonic() + 5)
+    yield instance, received
+    instance.close()
+    listener.close()
+
+
+def test_proxy_forwards_only_the_declared_body(raw_upstream):
+    # T-035-F002: bytes after the request's body never reach the server.
+    proxy, received = raw_upstream
+
+    answer = _ask(
+        proxy,
+        b"POST http://media.test/api HTTP/1.1\r\nContent-Length: 3\r\n\r\n"
+        b"abcGET http://media.test/x HTTP/1.1\r\nHost: www.pixiv.net\r\n\r\n",
+    )
+
+    assert answer.endswith(b"ok")
+    assert received[0].endswith(b"\r\n\r\nabc")
+    assert b"pixiv" not in received[0] and received[0].count(b"HTTP/1.1") == 1
+
+
+def test_proxy_forwards_no_body_without_a_length(raw_upstream):
+    proxy, received = raw_upstream
+
+    answer = _ask(
+        proxy,
+        b"GET http://media.test/a HTTP/1.1\r\n\r\n"
+        b"GET http://media.test/b HTTP/1.1\r\nHost: www.pixiv.net\r\n\r\n",
+    )
+
+    assert answer.endswith(b"ok")
+    assert received[0].endswith(b"Connection: close\r\n\r\n")
+    assert b"/b" not in received[0] and b"pixiv" not in received[0]
+
+
+def test_proxy_forwards_a_body_that_arrives_in_parts(raw_upstream):
+    proxy, received = raw_upstream
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(5)
+    client.connect(proxy.path)
+    client.sendall(
+        b"POST http://media.test/api HTTP/1.1\r\nContent-Length: 5\r\n\r\nhe"
+    )
+    time.sleep(0.2)
+    client.sendall(b"llo")
+    answer = b""
+    while True:
+        chunk = client.recv(65536)
+        if not chunk:
+            break
+        answer += chunk
+    client.close()
+
+    assert answer.endswith(b"ok")
+    assert received[0].endswith(b"\r\n\r\nhello")
+
+
 def test_proxy_names_the_host_of_a_request_without_one(proxy, fake_web):
     fake_web.routes["/a.png"] = Route(body=PNG)
 
