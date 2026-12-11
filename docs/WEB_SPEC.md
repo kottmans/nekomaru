@@ -333,14 +333,22 @@ The NEKO-001 browser matrix, which [TESTING §5](project/TESTING.md#manual) refe
     is measured.
 - **Featured eligibility:** in both themes, the homepage shows no featured card when the
   featured post is untagged or tagged only `___`. The feature action:
-  - refuses a post without a descriptive tag, including one tagged only by unsaved edits;
-  - sees tags another session added or removed after the view loaded;
+  - refuses a post without a descriptive tag, including one tagged only by unsaved edits,
+    or only `⠀` (U+2800) or `ㅤ` (U+3164);
+  - sees tags another session added or removed after the view loaded, including when a
+    proxy marks post responses cacheable for ten minutes. A control request shows that
+    the browser's cache then answers stale.
   - passes a described post to the server.
 - **Category colours:** in both themes, the labels for an opaque, a non-opaque and the
   default category colour are measured on the tag list, the pool list and a post.
 - **Safety toggles:** in both themes and at both widths, each toggle's name, pressed state,
   check mark and contrast are checked, and the toggles are operated by mouse, Space and
   Enter. Upstream's `p` and `q` shortcuts are checked too.
+  - The post list header is measured for an administrator, who has the bulk editors, and
+    for a regular user.
+  - Widths: 320, 375, 800, 1000, 1001, 1024, 1050, 1100, 1150, 1200, 1280 and 1440 px, in
+    both browsers.
+  - No header control may end outside the viewport.
 - **Accessible names:** the homepage logo, the Home and Settings links, the featured
   artwork, and `aria-current` on the current page's link.
 - **Homepage lifecycle:** open Home with a featured post, leave through the navigation and
@@ -355,9 +363,12 @@ task records each combination it checked and its outcome.
 ## Appendix A. Rendered pairs, measured 2026-12-10
 
 Every distinct pair the browsers drew in the §9 checks, with its lowest measured ratio. The
-checks ran on the development instance in Chrome and Firefox, after T-026 to T-028:
+checks ran on the development instance in Chrome and Firefox, after T-026 to T-028 and
+their review corrections:
 - the 92 combinations in each browser;
-- the form, registration and featured-eligibility passes.
+- the form and featured-eligibility passes;
+- the registration pass, from the build before those corrections, which did not touch the
+  forms.
 
 Every pair appeared in both browsers, and every pair meets its target.
 
@@ -378,7 +389,7 @@ Every pair appeared in both browsers, and every pair meets its target.
 | Dark | theme | Text | `#EAF1FB` | `#22659D` | 5.41 | 4.5 | comments |
 | Dark | theme | Text | `#0F1A2E` | `#3BA4F5` | 6.47 | 4.5 | upload |
 | Dark | theme | Text | `#A9B7CF` | `#172542` | 7.51 | 4.5 | account edit, home, login, post and 3 more |
-| Dark | theme | Text | `#7CC4FA` | `#172542` | 8.07 | 4.5 | home, login, pools, post and 3 more |
+| Dark | theme | Text | `#7CC4FA` | `#172542` | 8.07 | 4.5 | home, login, pools, post and 2 more |
 | Dark | theme | Text | `#A9B7CF` | `#0F1A2E` | 8.58 | 4.5 | home, pools, posts, tags |
 | Dark | theme | Text | `#7CC4FA` | `#0F1A2E` | 9.22 | 4.5 | home, pools, post, tags |
 | Dark | theme | Text | `#0F1A2E` | `#F7A8B0` | 9.26 | 4.5 | home, login, post, posts and 3 more |
@@ -404,7 +415,7 @@ Every pair appeared in both browsers, and every pair meets its target.
 | Dark | theme | Control border | `#CFE3F7` | `#172542` | 11.58 | 3 | account edit, login, registration, settings |
 | Dark | theme | Control border | `#CFE3F7` | `#0F1A2E` | 13.24 | 3 | home, post, posts, upload |
 | Light | theme | Text | `#0B6FC2` | `#EAF5FD` | 4.67 | 4.5 | home, pools, post, tags |
-| Light | theme | Text | `#0B6FC2` | `#FFFFFF` | 5.16 | 4.5 | home, login, pools, post and 2 more |
+| Light | theme | Text | `#0B6FC2` | `#FFFFFF` | 5.16 | 4.5 | home, login, pools, post and 3 more |
 | Light | theme | Text | `#FFFFFF` | `#0B6FC2` | 5.16 | 4.5 | upload |
 | Light | theme | Text | `#4A5670` | `#EAF5FD` | 6.64 | 4.5 | home, pools, posts, tags |
 | Light | theme | Text | `#4A5670` | `#FFFFFF` | 7.35 | 4.5 | account edit, home, login, post and 3 more |
@@ -444,7 +455,7 @@ Every pair appeared in both browsers, and every pair meets its target.
 
 ## Appendix B. Focus indicators, measured 2026-12-10
 
-The indicators the §9 focus pass found: 962 stops in Chrome and 958 in Firefox, across 18
+The indicators the §9 focus pass found: 962 stops in Chrome and 960 in Firefox, across 18
 pages in both themes. Every stop had an indicator of at least 2 px reaching 3:1.
 
 | Theme | Indicator | Colour | Against | Width | Lowest ratio | Stops | Seen in |
@@ -456,6 +467,6 @@ pages in both themes. Every stop had an indicator of at least 2 px reaching 3:1.
 | Dark | outline | `#F7A8B0` | `#22355A` | 3 px | 6.48 | 12 | post edit |
 | Light | inset shadow | `#0B6FC2` | `#EAF5FD` | 2 px | 4.67 | 24 | post, post edit |
 | Light | inset shadow | `#0B6FC2` | `#FFFFFF` | 2 px | 5.16 | 10 | tag edit |
-| Light | outline | `#0B6FC2` | `#FFFFFF` | 3 px | 5.16 | 582 | comments, help, home, home (phone) and 14 more |
+| Light | outline | `#0B6FC2` | `#FFFFFF` | 3 px | 5.16 | 584 | comments, help, home, home (phone) and 14 more |
 | Light | outline | `#0B6FC2` | `#EAF5FD` | 3 px | 4.67 | 332 | home, home (phone), pools, post and 5 more |
 | Light | outline | `#0B6FC2` | `#D6ECFB` | 3 px | 4.24 | 12 | post edit |

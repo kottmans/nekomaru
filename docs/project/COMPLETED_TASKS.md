@@ -2147,3 +2147,270 @@ T-025-F001 is resolved for untagged posts.
 - [T-028](TASKS.md#t-028) tracks both.
 
 Pushed with the maintainer's approval on 2026-12-10 (`7d8bd616`).
+
+---
+
+<a id="t-026"></a>
+
+## T-026 — Make the post list's safety filter buttons accessible
+
+**Status:** Complete; review correction accepted under the maintainer's delegation
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 3
+**Depends on:** T-024
+**Relevant context:** `client/html/posts_header.tpl`,
+`client/js/views/posts_header_view.js`, `client/css/post-list-view.styl`; WEB_SPEC §1 and §9
+**Risk:** Low — one upstream control on the post list
+
+Found on 2026-12-10 by the control-boundary check added in T-024's round-2 corrections. The
+controls are upstream's, and the theme does not change them.
+
+The post list's three safety toggles are coloured squares without text:
+- they have no accessible name, and their on or off state is not exposed;
+- on the light theme their fills measure 1.29:1 to 2.00:1 against the ground, below
+  1.4.11's 3:1;
+- their state is shown only by the strength of the fill.
+
+### Acceptance criteria
+
+- Each toggle has an accessible name (Safe, Sketchy, Unsafe) and exposes its state with
+  `aria-pressed`.
+- Its boundary and its on or off state reach 3:1 against the adjacent colours in both
+  themes, and the state is not conveyed by colour alone.
+- Keyboard operation and the existing shortcuts keep working.
+- The WEB_SPEC §9 checks pass without the exception for these toggles.
+
+### Implementation record — 2026-12-10
+
+- `posts_header.tpl`: each toggle is a `<button type='button'>` named Safe, Sketchy or
+  Unsafe. It carries `aria-pressed` and an `aria-hidden` check icon. It keeps upstream's
+  `data-safety`, `mousetrap` and `disabled` classes, so upstream's handling and styles
+  still apply.
+- `posts_header_view.js`: the click handler uses `currentTarget`, so a click on the icon
+  toggles the button. It keeps `aria-pressed` in step with the `disabled` class.
+- `nekomaru-theme.styl`:
+  - every toggle has a 2 px outline in the sticker outline colour: 14.44:1 on the light
+    ground, 13.24:1 on the dark one;
+  - a shown rating has its safety colour and the check mark, with text at least 8.99:1
+    (light) and 9.79:1 (dark);
+  - a hidden rating has no fill, muted text and no check mark;
+  - the selectors match upstream's specificity, and the theme is bundled last.
+- **Phone width:** upstream's header never wraps. Firefox does not break at the
+  template's `<wbr>` under `nowrap`, so the wider labelled toggles scrolled the 375 px
+  post list sideways. The header's search form now wraps at 1000 px and below, and each
+  toggle and link stays on one line.
+
+**Checks** (Chrome, development instance, final tree):
+- Both themes at 1280 and 375 px: names, `aria-pressed`, the check mark matching the
+  state, outline and text contrast as above, and no horizontal scrolling.
+- Accessibility tree: `button "Safe" pressed=true`, `button "Sketchy" pressed=true`,
+  `button "Unsafe" pressed=false`.
+- Mouse: a click toggles a rating, and so does a click on its icon. Keyboard: Tab reaches
+  each toggle; Space and Enter toggle it.
+- Upstream's shortcuts still work: `p` focuses the first post, `q` the search field.
+
+**Regression for T-026 to T-028** (WEB_SPEC §9, Chrome and Firefox, the same build):
+- **Rendered and control sweep:** 92 combinations in each browser, with 2,388 and 2,383
+  measurements. No failures and no horizontal scrolling. The safety-toggle exception is
+  removed from the check.
+- **Appendices:** Appendix A now has 65 distinct pairs, all meeting their target and seen
+  in both browsers. Appendix B has 962 focus stops in Chrome and 958 in Firefox, all with
+  an indicator.
+- **Other passes:**
+  - forms and registration in both browsers, with self-registration enabled on the
+    development instance for the run, restored to `nobody`, and no account created;
+  - accessible names, the resize lifecycle, the self-test and the untagged-featured
+    check.
+- eslint 8.33.0 is clean on the changed files. prettier 2.7.1 is clean on them, apart from
+  upstream's existing lines in `post_main_controller.js`.
+
+### Correction for review round 1 (implementer, 2026-12-10)
+
+Review: [reviews/T-026.md](reviews/T-026.md#round-1), the final pass the maintainer
+designated.
+
+- **T-026-F001:** above 1000 px the header still kept the search and bulk forms on one
+  line. With the wider toggles, an administrator's "Mass edit safety" and "Mass delete"
+  ran off the page from 1024 to 1150 px.
+  - The theme now lets the whole `.post-list-header` wrap between controls at every width.
+    Each toggle, link, submit button and button stays on one line.
+  - At 1024 px the two bulk editors move to a second row. A regular user's header still
+    fits one row on desktop.
+
+**Checks** (development instance, final tree):
+- **Header widths, administrator and regular user,** in Chrome and Firefox at 320, 375,
+  800, 1000, 1001, 1024, 1050, 1100, 1150, 1200, 1280 and 1440 px: no horizontal
+  scrolling, and no header control ends outside the viewport.
+- **The rest of the T-026 checks and the regression**, rerun on this build:
+  - rendered sweep: 2,388 and 2,378 measurements, no failures;
+  - focus: 962 and 960 stops, all passing;
+  - forms, accessible names, resize, self-test and the untagged-featured check.
+- Appendices A and B are regenerated: 65 pairs, unchanged.
+
+
+### Closure — 2026-12-10
+
+The independent review ([record](reviews/T-026.md#round-1)) was the final pass the
+maintainer designated. It verified the toggles' names, states, keyboard operation and
+shortcuts, and requested one change: T-026-F001 (Medium).
+- The correction above was checked by the implementer in Chrome and Firefox.
+- It was accepted under the maintainer's delegation without a further independent review.
+
+<a id="t-027"></a>
+
+## T-027 — Keep translucent category labels readable
+
+**Status:** Complete; approved in its own review (round 1, the final pass)
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 3 (follow-up to T-024)
+**Depends on:** T-024
+**Risk:** Low — display rules for category text
+**Review:** [T-024-F004](reviews/T-024.md#t-024-f004)
+
+The colour validators accept transparent and alpha hex values. The browser keeps those
+raw declarations, which can make a category label unreadable. The final review accepts
+this limit for Phase 3 and records this follow-up.
+
+### Acceptance criteria
+
+- Category labels remain readable in both themes for accepted non-opaque colours such
+  as `transparent` and `#0000`, using an accessible fallback while leaving the stored
+  value and settings preview intact.
+- The adjusted opaque colours retain their contrast and runtime specificity.
+- The check covers real tag and pool labels with an opaque colour, a non-opaque colour,
+  and the default value. WEB_SPEC describes the resulting fallback.
+
+### Implementation record — 2026-12-10
+
+- `category_colors.js`: a value that is not an opaque colour now gets no rule. Before, it
+  kept upstream's raw rule.
+  - That covers a value the browser rejects (such as `default`) and one with any
+    transparency (`transparent`, `#0000`, `#ff000080`).
+  - Its names take the theme's link colour, like the default category's.
+  - The canvas parse already rejected translucent values, so opaque colours keep their
+    adjusted rules and `:where(.darktheme)` specificity.
+- The stored value, and the settings page's field and preview, are untouched.
+- WEB_SPEC §3 describes the fallback.
+
+**Checks** (Chrome, development instance, final tree):
+- **Fixtures:** tag categories `focus_clear` (`transparent`), `focus_zero` (`#0000`),
+  `focus_alpha` (`#ff000080`) and `focus_opaque` (`#81c784`), each with a tag; pool
+  categories `focus_clear` and `focus_opaque`, each with a pool; and the default
+  categories.
+- **Labels on the tag list, the pool list and post 180**, in both themes:
+  - non-opaque and default names show the link colour, 4.67:1 in light and 9.22:1 in
+    dark;
+  - the opaque one shows `#357637` (5.00:1) in light and `#81C784` (8.64:1) in dark.
+- **Runtime rules:** only the opaque fixtures get rules, two each.
+- **Settings pages:** they show each stored value with its preview, for example
+  `transparent` and `rgba(255, 0, 0, 0.5)`.
+
+
+### Closure — 2026-12-10
+
+The independent review approved T-027 in round 1, the final pass
+([record](reviews/T-027.md#round-1)).
+
+<a id="t-028"></a>
+
+## T-028 — Check current descriptive tags before featuring artwork
+
+**Status:** Complete; review corrections accepted under the maintainer's delegation
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 3 (follow-up to T-025)
+**Depends on:** T-025
+**Risk:** Low — client feature action and accessible label
+**Review:** [T-025-F003](reviews/T-025.md#t-025-f003)
+
+The client can check cached tags after another session edits the post. A nonempty list
+of tags can also yield an empty description after underscores are turned into spaces.
+The final review accepts these narrow limits and records this follow-up.
+
+### Acceptance criteria
+
+- The feature action checks the current saved tag list, including after another
+  session adds or removes tags, and ignores unsaved edits in the current view.
+- The action refuses when no tag supplies visible text after normalization. Home hides
+  featured records in the same state, including a post whose only tag is `___`.
+- A post with a descriptive tag is still eligible and has a nonempty description.
+  The existing API contract and privilege checks remain in force.
+
+### Implementation record — 2026-12-10
+
+- **`client/js/util/featured_artwork.js` (new):** one rule for both the homepage and the
+  feature action.
+  - A tag is descriptive if it leaves visible text once underscores are read as spaces,
+    with whitespace, control and format characters and combining marks removed.
+  - The pattern is a `RegExp` object with Unicode property escapes, so the build's Babel 6
+    leaves it alone.
+  - It builds the alternative text from descriptive tags only.
+- **`home_view.js`** hides the featured card for a post without a descriptive tag.
+- **`post_main_controller.js`** reads the post with `{ noCache: true }`, so it gets the
+  saved state now, not the client's cached copy or unsaved edits.
+- **`api.js`:** `get` takes a `noCache` option, which asks the server even when a response
+  is cached and caches the new one. No server or API change.
+
+**Checks** (Chrome, development instance, final tree; the fixture post #5 is tagged only
+`___`):
+- **#5, featured through the API (HTTP 200):** in both themes, Home shows no featured
+  card. The feature action on #5 refuses it.
+- **Another session's edits:**
+  - another session tagged the untagged #4 after the view had loaded it; the action then
+    featured it;
+  - another session removed #179's tags after load; the action refused.
+  - Both posts and the featured post were restored afterwards.
+- **Unsaved tags:** a tag typed but not saved on the untagged #3 did not count; the action
+  refused.
+- **A described post:** on #181 the action reached the server ("Post 181 is already
+  featured"), and Home names its image "Post #181, tagged pepper and carrot, sample
+  artwork". Firefox shows the same alternative text.
+- **Unit check:** `___`, `_<zero-width space>_` and a lone combining mark are not
+  descriptive. `__a__` and `a__b` are, read as "a" and "a b", and a list over 20 tags is
+  cut short.
+
+### Corrections for review round 1 (implementer, 2026-12-10)
+
+Review: [reviews/T-028.md](reviews/T-028.md#round-1), the final pass the maintainer
+designated.
+
+- **T-028-F001:** the fresh read bypassed the client's cache, but not the browser's HTTP
+  cache. A response a proxy marked cacheable could still be reused stale. With
+  `noCache`, `api.js` now:
+  - adds a `_fresh` query parameter that has not been used before, so the browser cannot
+    answer from its HTTP cache;
+  - sends `Cache-Control: no-cache` and `Pragma: no-cache`, so caches on the way
+    revalidate.
+  - The result is still stored under the stable key. The API ignores the extra parameter.
+- **T-028-F002:** U+2800 (Braille pattern blank) and U+3164 (Hangul filler) passed the
+  visibility rule.
+  - The rule now also removes default-ignorable characters, which include U+3164,
+    U+115F, U+1160 and U+FFA0, and removes U+2800.
+  - Eligibility and the alternative text still share the one filter.
+  - A character that only some fonts draw blank cannot be detected; WEB_SPEC §6 says so.
+
+**Checks** (Chrome, development instance, final tree):
+- **HTTP cache:** a local proxy in front of the instance marked post responses
+  `Cache-Control: private, max-age=600`.
+  - The view of #179 loaded through it, then another session removed #179's tags.
+  - Control: a plain request for the view's URL returned the old two tags from the
+    browser's cache, with no request reaching the proxy.
+  - The feature action sent `/api/post/179?_fresh=…` through the proxy, saw no tags and
+    refused. The tags were restored afterwards.
+- **Blank tags:** #6, tagged only `⠀` (U+2800) and then only `ㅤ` (U+3164), was
+  featured through the API.
+  - In both themes Home showed no featured card, and the feature action refused it.
+  - The featured post and #6 were restored.
+- **Unit check:** U+2800, U+3164, U+115F, U+1160, U+FFA0, U+180E, U+034F, U+00AD, U+200B
+  and U+3000 alone are not descriptive. `ㅤa`, `cat` and `ア` are.
+- The T-028 eligibility checks and the regression under T-026 pass again on this build.
+
+### Closure — 2026-12-10
+
+The independent review ([record](reviews/T-028.md#round-1)) was the final pass the
+maintainer designated. It requested two changes: T-028-F001 and T-028-F002 (both Medium).
+- The corrections above were checked by the implementer.
+- They were accepted under the maintainer's delegation without a further independent
+  review.

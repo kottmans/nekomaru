@@ -1,7 +1,7 @@
 # Project Status — Nekomaru
 
 **Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): exit criteria met
-and pushed; follow-ups T-026 to T-028 Ready ([PRD-001](DECISIONS.md#prd-001),
+and pushed; follow-ups T-026 to T-028 complete, local ([PRD-001](DECISIONS.md#prd-001),
 [WEB_SPEC](../WEB_SPEC.md)). Phases 1 and 3 complete; Phase 4 waits for scoping
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
@@ -22,13 +22,7 @@ resolvers are implemented and refuse links until configured.
 
 ## In progress
 
-- Follow-ups from the Phase 3 review, built and in review together:
-  - [T-026](TASKS.md#t-026): the post list's safety toggles are named buttons with
-    `aria-pressed`, a 3:1 outline and a check mark.
-  - [T-027](TASKS.md#t-027): non-opaque category colours fall back to the link colour.
-  - [T-028](TASKS.md#t-028): the feature action reads the saved post fresh, and a tag
-    must leave readable text.
-  - Checked in Chrome and Firefox. Not pushed.
+- None. [T-010](TASKS.md#t-010) is next.
 
 ## Completed
 
@@ -92,6 +86,16 @@ resolvers are implemented and refuse links until configured.
   assets in every view, and the new homepage. Approved with follow-ups in round 3, the
   final pass, with three accepted Medium limits (T-026 to T-028). Pushed with the
   maintainer's approval (`7d8bd616`).
+- [T-026](COMPLETED_TASKS.md#t-026) to [T-028](COMPLETED_TASKS.md#t-028) — the Phase 3
+  follow-ups:
+  - the post list's safety toggles are named buttons with `aria-pressed`, a 3:1 outline
+    and a check mark, and the header wraps;
+  - non-opaque category colours fall back to the link colour;
+  - the feature action reads the saved post past both caches, and a tag must leave
+    visible text.
+  - The final-pass review approved T-027. The corrections to T-026 and T-028 were checked
+    in Chrome and Firefox and accepted under the maintainer's delegation.
+  - Local; the push awaits the maintainer's approval.
 - **Phase 3 exit criteria met** (2026-12-10):
   - REQ-040 to REQ-046, with the three accepted limits tracked as T-026 to T-028;
   - the WEB_SPEC §9 browser matrix passes in Chrome and Firefox;
@@ -108,7 +112,7 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. The independent review of T-026 to T-028, then the push.
+1. The push of T-026 to T-028, after the maintainer's approval.
 2. T-010, then T-012's preparation: the target PostgreSQL version, the suite against it,
    and the development instance moved to it. Both ship in one Phase 5 window with the
    secret rotation ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of
