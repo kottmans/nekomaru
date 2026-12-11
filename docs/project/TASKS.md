@@ -694,3 +694,29 @@ Done overnight under the maintainer's instruction to work through what needs no 
     1 xfailed;
   - a container on the internal network could not resolve an internet host.
   - The job itself runs on the fork with the next push.
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-012.md#round-1) found two issues in the preparation.
+
+**[T-012-F001](reviews/T-012.md#t-012-f001), the rollback mounted the old data at the
+wrong path.** Images before PostgreSQL 18 keep the cluster in `/var/lib/postgresql/data`,
+and the documented rollback changed only the volume and the image. `dev/nekomaru-dev`
+now names the mount target as `POSTGRES_DATA`, and DEVELOPMENT gives the three settings
+to change together, with a read-only check that the volume holds the old cluster. The
+rollback was rehearsed on a copy of the retained volume (the volume itself was only
+read): with `postgres:11-alpine` mounted at `/var/lib/postgresql/data` it opened the old
+cluster, without initializing a new one, at migration `5b5c940b4e78`, with every table's
+row count equal to the count taken before the move. The copy was then deleted.
+
+**[T-012-F002](reviews/T-012.md#t-012-f002), a database created by a failed setup
+escaped cleanup.** `_ExternalPostgresql` now drops a database it created when the rest
+of its setup fails, and disposes of its administrative engine whatever happens, also in
+`stop()` when the drop fails. `tests/test_external_postgresql.py` (4) drives the class
+with a recording engine: a failure after creation drops the database, a failure before
+it drops nothing, and the engine is disposed of in every case. Against the previous
+fixture, 3 of the 4 fail.
+
+**Checks:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+1767 passed, 10 skipped, 1 xfailed (with the T-010 and T-033 corrections). The tool
+passes black, isort and flake8 at the server's settings.

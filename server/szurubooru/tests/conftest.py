@@ -40,24 +40,42 @@ class _ExternalPostgresql:
             random.choice(string.ascii_lowercase) for _ in range(8)
         )
         self._name = "nekomaru_test_%s_%s" % (worker, suffix)
-        with self._admin.connect() as conn:
-            conn.execute(sa.text('CREATE DATABASE "%s"' % self._name))
-            conn.execute(
-                sa.text(
-                    "ALTER DATABASE \"%s\" SET TimeZone TO 'UTC'" % self._name
+        created = False
+        try:
+            with self._admin.connect() as conn:
+                conn.execute(sa.text('CREATE DATABASE "%s"' % self._name))
+                created = True
+                conn.execute(
+                    sa.text(
+                        "ALTER DATABASE \"%s\" SET TimeZone TO 'UTC'"
+                        % self._name
+                    )
                 )
-            )
+        except BaseException:
+            # The fixture's cleanup never runs for a server that failed to
+            # start, so drop what was made here.
+            try:
+                if created:
+                    self._drop()
+            finally:
+                self._admin.dispose()
+            raise
         self._url = sa.engine.make_url(server_url).set(database=self._name)
 
     def url(self) -> str:
         return self._url.render_as_string(hide_password=False)
 
     def stop(self) -> None:
+        try:
+            self._drop()
+        finally:
+            self._admin.dispose()
+
+    def _drop(self) -> None:
         with self._admin.connect() as conn:
             conn.execute(
                 sa.text('DROP DATABASE "%s" WITH (FORCE)' % self._name)
             )
-        self._admin.dispose()
 
 
 @pytest.fixture(scope="session")

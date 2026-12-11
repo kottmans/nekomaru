@@ -23,10 +23,11 @@ and its resolver is retired by T-033.
 
 ## In progress
 
-- Built on 2026-12-10, committed locally, not pushed, and waiting for review:
-  [T-010](TASKS.md#t-010), [T-012](TASKS.md#t-012)'s preparation,
-  [T-030](TASKS.md#t-030), [T-033](TASKS.md#t-033), [T-031](TASKS.md#t-031) and
-  [T-029](TASKS.md#t-029).
+- Built on 2026-12-10 and 2026-12-11, committed locally, not pushed. Review round 1
+  (2026-12-11) approved [T-016](TASKS.md#t-016), [T-029](TASKS.md#t-029),
+  [T-030](TASKS.md#t-030) and [T-031](TASKS.md#t-031). It requested changes to
+  [T-010](TASKS.md#t-010), [T-012](TASKS.md#t-012)'s preparation and
+  [T-033](TASKS.md#t-033); their corrections (2026-12-11) wait for round 2.
 
 ## Completed
 

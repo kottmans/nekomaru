@@ -3,7 +3,7 @@
 **Purpose:** Setting up a workstation, running the isolated development instance, and the
 day-to-day commands.
 **Owner:** Implementer (commands and prerequisites); Documentation Maintainer (wording)
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Last verified:** 2026-12-09 on Fedora with rootless podman 5.8.9: `reset --yes`, `init`,
 `up`, `seed` and `smoke` from empty volumes, smoke test 15 of 15 passing, `down` and `up`
 keeping data, plus the safety checks recorded in [T-003](project/COMPLETED_TASKS.md#t-003).
@@ -65,9 +65,24 @@ later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain`
 **PostgreSQL 19 since 2026-12-10.** An instance created before then kept its database in
 `<project>-database`, under PostgreSQL 11. It was moved with a dump and restore: every
 table's row count matched (T-012). The tool no longer uses or removes that volume. It is
-the way back: point `VOLUMES` and `POSTGRES_IMAGE` in `dev/nekomaru-dev` at it and
-`postgres:11-alpine` again. To delete it once it is no longer wanted:
-`podman volume rm <project>-database`.
+the way back. Run `down`, then change three settings together in `dev/nekomaru-dev`:
+
+| Setting | PostgreSQL 19 (current) | PostgreSQL 11 (way back) |
+|---|---|---|
+| `VOLUMES["database"]` | `f"{PROJECT}-database-pg19"` | `f"{PROJECT}-database"` |
+| `POSTGRES_IMAGE` | `"docker.io/library/postgres:19.0-alpine3.25"` | `"docker.io/library/postgres:11-alpine"` |
+| `POSTGRES_DATA` | `"/var/lib/postgresql"` | `"/var/lib/postgresql/data"` |
+
+Images before version 18 keep the cluster in `/var/lib/postgresql/data`; mounted anywhere
+else, the old image starts a new, empty cluster. Before `up`, check that the volume holds
+the old cluster: `podman --remote=false run --rm --network none -v
+<project>-database:/v:ro docker.io/library/postgres:11-alpine cat /v/PG_VERSION` prints
+`11`. Two things to know before using it: `up` starts the server, which upgrades the old
+database to the current schema, and the media volume is shared, so it also holds the
+files of posts made since the move, which the old database does not list. On
+2026-12-11 these settings opened a copy of the retained volume as the PostgreSQL 11
+cluster, with every table's row count equal to the count taken before the move. To
+delete the volume once it is no longer wanted: `podman volume rm <project>-database`.
 
 **Safeguards.**
 
