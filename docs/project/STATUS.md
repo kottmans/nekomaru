@@ -8,7 +8,7 @@ Danbooru and yande.re post URLs import end to end with their typed tags behind t
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision.
 Zerochan imports end to end with the maintainer's username; Gelbooru is extension-only,
 and its resolver is retired by T-033.
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Last verified against repository:** 2026-12-10 (`origin/main` at `d32641dd`)
 **Owner:** Planner; task owners update their own entries
 
@@ -27,7 +27,11 @@ and its resolver is retired by T-033.
   (2026-12-11) approved [T-016](TASKS.md#t-016), [T-029](TASKS.md#t-029),
   [T-030](TASKS.md#t-030) and [T-031](TASKS.md#t-031). It requested changes to
   [T-010](TASKS.md#t-010), [T-012](TASKS.md#t-012)'s preparation and
-  [T-033](TASKS.md#t-033); their corrections (2026-12-11) wait for round 2.
+  [T-033](TASKS.md#t-033). Round 2 (2026-12-11) approved T-033. A Critical finding
+  remained in each of T-010 and T-012's preparation; their corrections (2026-12-11) wait
+  for round 3.
+- [T-034](TASKS.md#t-034), defined 2026-12-11 from T-010's review: write a post's replaced
+  files only once the change commits. Ready; to be done before the Phase 5 deployment.
 
 ## Completed
 

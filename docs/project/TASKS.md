@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -203,6 +203,47 @@ English message detail, or when the stored post was gone before its lookup. Now:
   Reported for a follow-up.
 - The existing `nontransacted_session` fixture waits forever for the autouse
   transaction's locks and is used by no test. It is left as it is.
+
+---
+
+<a id="t-034"></a>
+
+## T-034 — Write a post's replaced files only once the change commits
+
+**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Owner:** Implementer
+**Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
+**Depends on:** T-010
+**Relevant context:** inherited from upstream; [T-010 review round 2](reviews/T-010.md#round-2)
+("Adjacent inherited data-integrity limit")
+**Risk:** High — post media
+
+### Problem
+
+`after_update` (`func/posts.py`, `_sync_post_content`) writes a post's new content and
+regenerates its thumbnail when the change is flushed, before the transaction commits.
+The post's paths depend on its ID, the server secret and the file type. If a later
+step rejects the edit and the transaction rolls back, the database keeps the old checksum
+and type. When the new file has the same type, the old file is already overwritten at
+the same path. The reviewer reproduced it through the post edit handler. It does not
+depend on `delete_source_files`.
+
+### Scope
+
+Write replaced content, custom thumbnails and regenerated thumbnails so that a rollback
+leaves the stored files as they were, using the same per-transaction approach as T-010's
+deletions. Whether a new post's files also wait is decided in the task: within one
+database a rolled-back insert's ID is not given out again, so its file is only unused
+space.
+
+### Acceptance criteria
+
+- An edit rolled back after its flush, at any point up to the commit, leaves the post's
+  content and thumbnail files byte-for-byte as they were.
+- A committed edit serves the new files, including when the type changes.
+- Savepoints behave as in T-010: only the outermost commit makes the change.
+- Tests with real commits cover rollback, a savepoint closed or rolled back, and a
+  committed change; the previous code fails them.
 
 ---
 
