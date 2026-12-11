@@ -17,7 +17,7 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-006, T-007 | URL download characterization and import design, including the companion contract | [Combined review](reviews/T-007.md) |
 | T-008 | Guarded downloads, sandbox and attribution | [T-008 review](reviews/T-008.md) |
 | T-009 | Danbooru URL resolution | [T-009 review](reviews/T-009.md) |
-| T-010 | Concurrent upload checksum uniqueness | [T-010 review](reviews/T-010.md) · [Round 2](reviews/T-010.md#round-2) |
+| T-010 | Concurrent upload checksum uniqueness | [T-010 review](reviews/T-010.md) · [Round 3](reviews/T-010.md#round-3) |
 | T-011 | Negated string filters | [T-011 review](reviews/T-011.md) |
 | T-012 | PostgreSQL 19 upgrade preparation | [T-012 review](reviews/T-012.md) · [Round 2](reviews/T-012.md#round-2) |
 | T-013 | Rehearse and document rotating the server secret | [T-013 review](reviews/T-013.md) |
