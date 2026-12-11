@@ -15,7 +15,7 @@ or closed.
 | Documentation only (Markdown, comments) that no build reads | Relative links and anchors resolve; no private data in the diff. No test run. |
 | Server code, migrations or server dependencies | Full server suite (§2). New behavior has new tests; security-relevant code has negative tests. |
 | Server-side downloads (`func/fetch.py`, `func/net.py`, `func/video_downloader.py`) | Full server suite with the network disabled, run under rootless podman so the real-sandbox tests in `test_video_downloader.py` run; they skip where bubblewrap cannot create namespaces (as under Docker's default seccomp profile, so CI skips them). Then the T-006 cases in the development instance, where `videoDownloader` in `GET /api/info` must be `true`. |
-| A migration | Server suite plus an upgrade of a database at the previous head; before deployment, an upgrade of a restored copy of the production database (Phase 5). |
+| A migration | Server suite on the image's PostgreSQL and on PostgreSQL 19 (§2), plus an upgrade of a database at the previous head; before deployment, an upgrade of a restored copy of the production database (Phase 5). |
 | Client code, templates or styles | Client image build (§2) and the browser checks in §5 for the affected views. |
 | Dockerfiles, compose files, CI | The affected image builds; for CI, a workflow run on the fork. |
 | Operations tools (`ops/`) | The tool's tests pass with the server image and no network (`podman run --rm --network none --user 0 -v "$PWD/ops:/ops:ro" --entrypoint python3 <server image> -m unittest discover -s /ops`); each procedure that uses the tool is rehearsed end to end in the development instance, including its refusal paths and its rollback, with the results recorded in `docs/OPERATIONS.md`; the tool and tests pass black, isort and flake8 at 79 columns. |
@@ -41,10 +41,26 @@ podman build --target testing -t localhost/nekomaru-server-test ./server
 podman run --rm localhost/nekomaru-server-test --color=no \
   --cov-report=term-missing:skip-covered --cov=szurubooru szurubooru/
 
+# The same suite against PostgreSQL 19, the version production moves to (T-012). The
+# suite creates a database of its own on that server and drops it afterwards.
+podman pod create --name nk-pg19-test --network none
+password="$(openssl rand -hex 16)"
+podman run -d --pod nk-pg19-test --name nk-pg19-db -e POSTGRES_PASSWORD="$password" \
+  docker.io/library/postgres:19.0-alpine3.25
+podman exec nk-pg19-db pg_isready -h 127.0.0.1 -U postgres   # repeat until ready
+podman run --rm --pod nk-pg19-test \
+  -e NEKOMARU_TEST_POSTGRES="postgresql://postgres:$password@127.0.0.1:5432/postgres" \
+  localhost/nekomaru-server-test --color=no szurubooru/
+podman pod rm -f nk-pg19-test
+
 # Release images
 podman build --target release -t localhost/nekomaru-server ./server
 podman build -t localhost/nekomaru-client ./client
 ```
+
+The test image's own PostgreSQL is the one Alpine packages (17 in the image's Alpine
+release). CI runs the suite on both, and so do local checks of a migration or of SQL the
+server sends (T-012).
 
 ```bash
 # Development instance smoke test (see DEVELOPMENT)

@@ -22,8 +22,53 @@ _PG_ARGS = (
 )
 
 
+# NEKOMARU_TEST_POSTGRES names a PostgreSQL server to run the suite against
+# instead of the image's own, such as a container of the version production
+# runs (TESTING §2). Its role must be allowed to create databases. Each test
+# session, and each pytest-xdist worker, gets a database of its own, dropped
+# at the end.
+_EXTERNAL_SERVER = os.environ.get("NEKOMARU_TEST_POSTGRES")
+
+
+class _ExternalPostgresql:
+    def __init__(self, server_url: str) -> None:
+        self._admin = sa.create_engine(
+            server_url, isolation_level="AUTOCOMMIT"
+        )
+        worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+        suffix = "".join(
+            random.choice(string.ascii_lowercase) for _ in range(8)
+        )
+        self._name = "nekomaru_test_%s_%s" % (worker, suffix)
+        with self._admin.connect() as conn:
+            conn.execute(sa.text('CREATE DATABASE "%s"' % self._name))
+            conn.execute(
+                sa.text(
+                    "ALTER DATABASE \"%s\" SET TimeZone TO 'UTC'" % self._name
+                )
+            )
+        self._url = sa.engine.make_url(server_url).set(database=self._name)
+
+    def url(self) -> str:
+        return self._url.render_as_string(hide_password=False)
+
+    def stop(self) -> None:
+        with self._admin.connect() as conn:
+            conn.execute(
+                sa.text('DROP DATABASE "%s" WITH (FORCE)' % self._name)
+            )
+        self._admin.dispose()
+
+
 @pytest.fixture(scope="session")
 def _pg_server():
+    if _EXTERNAL_SERVER:
+        pg = _ExternalPostgresql(_EXTERNAL_SERVER)
+        try:
+            yield pg
+        finally:
+            pg.stop()
+        return
     with testing.postgresql.Postgresql(postgres_args=_PG_ARGS) as pg:
         yield pg
 

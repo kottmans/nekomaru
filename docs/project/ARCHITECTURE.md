@@ -406,7 +406,7 @@ featured post from `GET /info`.
 
 | Environment | Description |
 |---|---|
-| Local development | An isolated instance on the development workstation: release images built from the checkout, PostgreSQL 11, its own named volumes, port bound to `127.0.0.1`, run with podman by `dev/nekomaru-dev` ([DEVELOPMENT](../DEVELOPMENT.md); OPS-001). |
+| Local development | An isolated instance on the development workstation: release images built from the checkout, PostgreSQL 19, its own named volumes, port bound to `127.0.0.1`, run with podman by `dev/nekomaru-dev` ([DEVELOPMENT](../DEVELOPMENT.md); OPS-001). |
 | Production | One self-hosted instance running upstream's published `latest` images built from the baseline commit. Changing it is a maintainer action (AGENTS §7). |
 
 Continuous integration (`.github/workflows/run-unit-tests.yml`, T-005) runs on

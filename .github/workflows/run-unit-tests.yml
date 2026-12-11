@@ -38,6 +38,37 @@ jobs:
           --cov=szurubooru
           szurubooru/
 
+  server-pg19:
+    # The version production moves to (T-012); the job above uses the test
+    # image's own PostgreSQL. The database sits on an internal network, so the
+    # suite still has no internet access.
+    name: Server test suite on PostgreSQL 19
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the test image
+        run: docker build --target testing -t nekomaru-server-test ./server
+
+      - name: Run the server suite against PostgreSQL 19
+        run: |
+          password="$(openssl rand -hex 16)"
+          docker network create --internal pg19
+          docker run -d --name pg19 --network pg19 \
+            -e POSTGRES_PASSWORD="$password" \
+            docker.io/library/postgres:19.0-alpine3.25
+          for _ in $(seq 1 60); do
+            docker exec pg19 pg_isready -h 127.0.0.1 -U postgres && break
+            sleep 1
+          done
+          docker run --rm --network pg19 \
+            -e NEKOMARU_TEST_POSTGRES="postgresql://postgres:$password@pg19:5432/postgres" \
+            nekomaru-server-test --color=no szurubooru/
+
   ops:
     name: Operations tool tests
     runs-on: ubuntu-24.04

@@ -343,7 +343,7 @@ display
 
 ## T-012 — Plan and rehearse a PostgreSQL major-version upgrade
 
-**Status:** Ready for its preparation; the rehearsal and upgrade wait for Phase 5
+**Status:** Preparation in review (2026-12-10); the rehearsal and upgrade wait for Phase 5
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5, with its preparation brought forward (maintainer, 2026-12-10)
 **Depends on:** for the rehearsal, the Phase 5 backup and rollback procedure and a
@@ -381,3 +381,50 @@ record the result in the Phase 5 operations documentation.
   restored copy, with the rehearsal's results recorded.
 - The server test suite passes against the target version.
 - The production upgrade happens only as a maintainer action.
+
+### Preparation record — 2026-12-10
+
+Done overnight under the maintainer's instruction to work through what needs no input.
+
+- **The suite against PostgreSQL 19.**
+  - `tests/conftest.py`: `NEKOMARU_TEST_POSTGRES` names a server to use instead of the
+    test image's own PostgreSQL. Each session, and each pytest-xdist worker, gets a
+    database of its own on it (`TimeZone` UTC), dropped with `WITH (FORCE)` at the end.
+  - Without the variable, nothing changes.
+  - TESTING §2 gives the commands. A new CI job, `server-pg19`, runs the suite against
+    `postgres:19.0-alpine3.25` on an internal network with a password generated per run.
+- **The development instance on PostgreSQL 19.**
+  - `dev/nekomaru-dev` now uses `postgres:19.0-alpine3.25` and the volume
+    `<project>-database-pg19`, mounted at `/var/lib/postgresql`. From version 18 the
+    image keeps its data in `/var/lib/postgresql/<major>/docker`.
+  - The existing database was moved with `pg_dump -Fc` from the PostgreSQL 11 volume,
+    read by a container without network. It was restored with `pg_restore
+    --exit-on-error` into the new, labelled volume, then analysed.
+  - The PostgreSQL 11 volume is kept as the way back (DEVELOPMENT).
+- **For the Phase 5 runbook:**
+  - The new container needs its storage mapped to `/var/lib/postgresql`, not
+    `/var/lib/postgresql/data`.
+  - The restore needs no role or ownership changes when `POSTGRES_USER` is the same.
+  - The repository's own `docker-compose.yml` still names `postgres:11-alpine`; it is
+    upstream's file and is changed with the Phase 5 deployment.
+
+**Checks:**
+- **Server suite:**
+  - against PostgreSQL 19.0: 1643 passed, 10 skipped, 1 xfailed;
+  - on the image's own PostgreSQL (17.12): the same result.
+  - A one-test probe showed the session used server 19.0 in its own database, and left no
+    database behind. Without the variable the probe saw 17.12.
+- **Development instance move:** the dump was 94,843 bytes, and all 23 tables had the
+  same row counts before and after. Then `up` started the instance: all containers
+  healthy, schema at `5b5c940b4e78`, 14 posts. `smoke` passed 15 of 15.
+- **Development tooling gate**, on a throwaway checkout (its own project, port 8191):
+  - an unlabelled volume under the new database name was refused;
+  - `init`, `up` from nothing (data in `/var/lib/postgresql/19/docker`), `seed`, `smoke`
+    (15 of 15) and `reset --yes` all succeeded, leaving no container or volume.
+  - `dev/nekomaru-dev` passes black, isort and flake8 at 79 columns.
+- **CI:**
+  - the workflow passes actionlint 1.7.12;
+  - its new step, run with podman in place of docker, passed: 1643 passed, 10 skipped,
+    1 xfailed;
+  - a container on the internal network could not resolve an internet host.
+  - The job itself runs on the fork with the next push.

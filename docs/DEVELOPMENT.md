@@ -31,9 +31,9 @@ git config user.email "<your GitHub no-reply address>"   # the repository is pub
 
 ## Development instance
 
-`dev/nekomaru-dev` runs an instance only on the workstation: PostgreSQL 11 (as in
-production), the API server and the client, built from this checkout as **release
-images**, with their own named volumes. The web port is bound to `127.0.0.1` only. It
+`dev/nekomaru-dev` runs an instance only on the workstation: PostgreSQL 19 (the version
+production moves to, T-012), the API server and the client, built from this checkout as
+**release images**, with their own named volumes. The web port is bound to `127.0.0.1` only. It
 never uses production data or connects to a production instance.
 
 ```bash
@@ -62,10 +62,17 @@ Files are created with their final modes and never overwritten. To change the po
 later: `down`, edit `port` in `dev/local/settings.json` and the port in `domain` in
 `dev/local/config.yaml`, then `up`.
 
+**PostgreSQL 19 since 2026-12-10.** An instance created before then kept its database in
+`<project>-database`, under PostgreSQL 11. It was moved with a dump and restore: every
+table's row count matched (T-012). The tool no longer uses or removes that volume. It is
+the way back: point `VOLUMES` and `POSTGRES_IMAGE` in `dev/nekomaru-dev` at it and
+`postgres:11-alpine` again. To delete it once it is no longer wanted:
+`podman volume rm <project>-database`.
+
 **Safeguards.**
 
 - Each checkout has its own project, `nekomaru-dev-<hash of its dev/ path>`. Its
-  containers (`<project>-sql`, `-server`, `-client`), volumes (`<project>-database`,
+  containers (`<project>-sql`, `-server`, `-client`), volumes (`<project>-database-pg19`,
   `-media`), network and images carry that name, and the containers, volumes and network
   carry labels naming the project, the checkout path and their role.
 - Every podman call uses the local rootless engine (`--remote=false`, with remote-engine

@@ -53,13 +53,19 @@ CONTAINERS = {
     "server": f"{PROJECT}-server",
     "client": f"{PROJECT}-client",
 }
-VOLUMES = {"database": f"{PROJECT}-database", "media": f"{PROJECT}-media"}
+# The database volume holds PostgreSQL 19 since T-012. The PostgreSQL 11
+# volume, <project>-database, is no longer used or removed by this tool.
+VOLUMES = {
+    "database": f"{PROJECT}-database-pg19",
+    "media": f"{PROJECT}-media",
+}
 NETWORK = PROJECT
 IMAGES = {
     "server": f"localhost/{PROJECT}-server:latest",
     "client": f"localhost/{PROJECT}-client:latest",
 }
-POSTGRES_IMAGE = "docker.io/library/postgres:11-alpine"
+# The version production moves to (T-012), pinned to a bug-fix release.
+POSTGRES_IMAGE = "docker.io/library/postgres:19.0-alpine3.25"
 # Probe TCP, not the socket: during first-run initialization the PostgreSQL
 # image runs a temporary socket-only server that the API cannot reach.
 SQL_HEALTH = (
@@ -667,7 +673,9 @@ def cmd_up() -> None:
         "--env-file",
         env_file,
         "--volume",
-        f"{VOLUMES['database']}:/var/lib/postgresql/data",
+        # From version 18 the image keeps its data under
+        # /var/lib/postgresql/<major>/docker and declares the parent.
+        f"{VOLUMES['database']}:/var/lib/postgresql",
         "--health-cmd",
         SQL_HEALTH,
         "--health-interval",
