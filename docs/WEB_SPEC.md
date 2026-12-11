@@ -196,6 +196,9 @@ list each such element they find; the 2026-12-10 checks found none in the checke
   - A rating that is hidden has no fill, muted text and no check mark, so the state never
     rests on colour alone.
   - Clicking, Space and Enter toggle them; upstream's `p` and `q` shortcuts are kept.
+  - The post list header wraps between its controls at every width, where upstream kept
+    it on one line. The labelled toggles are wider, and an administrator's bulk editors
+    then need the room.
 - **Post thumbnails:** framed in the link blue, as upstream frames them in its main colour.
 
 <a id="homepage"></a>

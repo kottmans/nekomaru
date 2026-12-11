@@ -352,12 +352,12 @@ form.show-validation .input
         background: $safety-sketchy
     &.safety-unsafe[aria-pressed=true]
         background: $safety-unsafe
-// Upstream's header never wraps; with labelled toggles the row needs to on phones.
-// Firefox does not break at the template's <wbr> under nowrap.
-.post-list-header form.search
-    @media (max-width: 1000px)
-        white-space: normal
-    .safety[data-safety], .append
+// Upstream's header never wraps. With labelled toggles, the search form and the bulk
+// editors no longer fit one line at every width (Firefox also ignores the template's
+// <wbr> under nowrap), so the header wraps between controls; each control stays whole.
+.post-list-header
+    white-space: normal
+    .safety[data-safety], .append, input[type=submit], button
         white-space: nowrap
 .darktheme .post-list-header .safety[data-safety]
     border-color: $sticker-outline-color-darktheme
