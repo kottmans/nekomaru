@@ -108,12 +108,20 @@ nav#top-navigation
             overflow: hidden
             clip: rect(0 0 0 0)
             white-space: nowrap
+        li.active a
+            box-shadow: inset 0 0 0 2px $sticker-outline-color
         li[data-name=account] a,
         li[data-name=register] a,
         li[data-name=login] a
             background: $chip-background-color
             box-shadow: inset 0 0 0 2px $sticker-outline-color
             color: $text-color
+        // The current page inverts the chip, so it stays distinct from the others.
+        li[data-name=account].active a,
+        li[data-name=register].active a,
+        li[data-name=login].active a
+            background: $active-chip-background-color
+            color: $active-chip-text-color
         #mobile-navigation-toggle
             box-shadow: none
             border-radius: 0
@@ -142,12 +150,20 @@ nav#top-navigation
 .darktheme nav#top-navigation
     border-bottom-color: $sticker-outline-color-darktheme
     ul
+        li.active a
+            box-shadow: inset 0 0 0 2px $sticker-outline-color-darktheme
         li[data-name=account] a,
         li[data-name=register] a,
         li[data-name=login] a
             background: $chip-background-color-darktheme
             box-shadow: inset 0 0 0 2px $sticker-outline-color-darktheme
             color: $chip-text-color-darktheme
+        li[data-name=account].active a,
+        li[data-name=register].active a,
+        li[data-name=login].active a
+            background: $active-chip-background-color-darktheme
+            box-shadow: inset 0 0 0 2px $chip-background-color-darktheme
+            color: $active-chip-text-color-darktheme
 
 /* Content panels */
 #content-holder >.content-wrapper:not(.transparent)
@@ -239,6 +255,33 @@ input[type=time]
             color: $inactive-link-color-darktheme
         &:focus
             border-color: $link-color-darktheme
+
+::placeholder
+    color: $placeholder-color
+    opacity: 1
+.darktheme ::placeholder
+    color: $placeholder-color-darktheme
+
+/* Validation states. Upstream's rules set outline: 0 at a higher specificity
+   than the focus ring, and kept light fills under dark text colours. */
+form.show-validation .input
+    input:invalid,
+    input:valid
+        color: $input-enabled-text-color
+    input:focus-visible
+        outline: 3px solid $focus-ring-color
+        outline-offset: 2px
+.darktheme form.show-validation .input
+    input:invalid
+        border-color: $input-bad-border-color-darktheme
+        background: $input-bad-background-color-darktheme
+        color: $text-color-darktheme
+    input:valid
+        border-color: $input-good-border-color-darktheme
+        background: $input-good-background-color-darktheme
+        color: $text-color-darktheme
+    input:focus-visible
+        outline-color: $focus-ring-color-darktheme
 
 .radio:before, .checkbox:before
     border-color: $input-enabled-border-color

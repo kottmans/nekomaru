@@ -29,10 +29,16 @@ class TopNavigationView {
 
     activate(key) {
         for (let itemNode of this._hostNode.querySelectorAll("[data-name]")) {
-            itemNode.classList.toggle(
-                "active",
-                itemNode.getAttribute("data-name") === key
-            );
+            const active = itemNode.getAttribute("data-name") === key;
+            itemNode.classList.toggle("active", active);
+            const linkNode = itemNode.querySelector("a");
+            if (linkNode) {
+                if (active) {
+                    linkNode.setAttribute("aria-current", "page");
+                } else {
+                    linkNode.removeAttribute("aria-current");
+                }
+            }
         }
     }
 

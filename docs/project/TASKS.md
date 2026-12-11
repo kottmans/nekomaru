@@ -189,6 +189,67 @@ The checks this plan specifies ran for T-024 and T-025; their results are record
   - Upload, pools, comments, users, help and settings were reviewed by eye in both
     themes. Tag colours keep their categories in dark.
 
+### Corrections for review round 1 (implementer, 2026-12-10)
+
+Review: [reviews/T-024.md](reviews/T-024.md#round-1). Both findings were reproduced before
+being corrected (see the self-test under Checks).
+
+- **T-024-F001, cause:**
+  - Upstream's `form.show-validation .input input:invalid` and `:valid` rules set
+    `outline: 0`. At specificity (0,3,2) they beat the theme's `:focus-visible` (0,1,0).
+  - Their light fills sat under the theme's dark-theme text colour, giving 1.06:1.
+  - The homepage placeholder kept the browser default `#757575`: 3.77:1 on the dark
+    input.
+- **T-024-F001, correction** (`nekomaru-theme.styl`, `colors.styl`):
+  - The theme restores the ring on marked fields at equal specificity; it is bundled
+    last.
+  - Dark marked fields get their own borders and fills, and text keeps the theme's text
+    colour in both themes.
+  - The light borders now reach 3:1: `#FCC` becomes `#C42B2B`, and `#D3E3D3` becomes
+    `#2B7A3D`.
+  - Placeholders use the muted colour at full opacity.
+- **T-024-F002:**
+  - On its own page, an Account, Register or Log in chip inverts: navy with white text in
+    light, the active-tab fill with a pink outline in dark.
+  - Every current-page pill also gets a 2 px inset outline.
+  - `TopNavigationView.activate` sets `aria-current="page"` on the current link and
+    removes it from the others.
+
+**Checks** (development instance; headless Chrome over CDP, headless Firefox over WebDriver
+BiDi):
+- The client image builds. eslint 8.33.0 is clean on the changed files, and prettier 2.7.1
+  is clean on them except `post_content_control.js`. That file keeps upstream's unformatted
+  lines from `4b6b231f`, which this change does not touch.
+- **Rendered-contrast sweep** (WEB_SPEC §9): 92 combinations in each browser, with 2,088
+  (Chrome) and 2,073 (Firefox) text runs, values and placeholders measured.
+  - None is below target, and none scrolls horizontally.
+  - Signed in, all 46 rendered. Signed out, under the development policy, 18 rendered
+    (home, help, login, settings) and 28 showed the permission message.
+  - Opening login while signed in signed the user out, 4 times in each browser, and the
+    harness signed in again.
+  - Instance data: three tag categories in the development data measure under 4.5:1 on
+    the light ground of the tag list. They are artist `#E57373` (2.70), character
+    `#81C784` (1.82) and copyright `#BA68C8` (3.22). These are administrator settings, and
+    they pass in dark.
+- **Form pass**, both browsers and both themes:
+  - forms: login, account editing, and registration;
+  - for registration, self-registration was enabled on the development instance for the
+    run, then restored, and no account was created;
+  - at each state, the focused field showed a 3 px ring, at 5.16:1 in light and 8.11:1 in
+    dark;
+  - no text or placeholder was below target;
+  - the homepage search, reached by keyboard, shows its ring in both themes.
+- **Self-test:** with the reviewed build's rules put back in the page, the same checks
+  report the missing ring, 1.06:1 for the invalid field and 3.77:1 for the placeholder.
+- **Navigation:**
+  - the current link has `aria-current="page"`, and no other link has it;
+  - the current Log in or Account chip is navy with white text in light, and `#22355A`
+    with light text and a pink outline in dark;
+  - the other chips are unchanged.
+- The matrix sweeps ran before a prettier line wrap in `home_view.js`. The form, name,
+  resize, registration and self-test passes ran after the image was rebuilt from the
+  final tree.
+
 <a id="t-025"></a>
 
 ## T-025 — Implement the homepage
