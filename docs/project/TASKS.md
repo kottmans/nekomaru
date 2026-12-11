@@ -562,7 +562,7 @@ check's settings removed only the check's pair.
 
 ## T-036 — Clear the search result cache between tests
 
-**Status:** Ready (defined 2026-12-11)
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 5 (CI reliability)
 **Depends on:** none
@@ -589,3 +589,13 @@ executor's key stays as it is.
 - The search configuration tests pass in any order. A test that caches a search under
   one configuration and then searches with a configuration created at the same address
   shows the cache cleared.
+
+### Implementation record — 2026-12-11
+
+- `tests/conftest.py`: an autouse fixture, `purge_cache_between_tests`, clears the cache
+  before each test.
+- `tests/test_cache_isolation.py`: the first test leaves an entry in the cache, the next
+  finds it gone. The suite runs in one process, in file order, so the pair is
+  deterministic; without the fixture the second fails.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1794
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19.

@@ -13,6 +13,7 @@ import testing.postgresql
 from sqlalchemy import event
 
 from szurubooru import config, db, model, rest
+from szurubooru.func import cache
 
 _PG_ARGS = (
     "-c TimeZone=UTC "
@@ -212,6 +213,19 @@ def query_logger(pytestconfig):
         )
         logging.basicConfig()
         logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
+
+
+@pytest.fixture(autouse=True)
+def purge_cache_between_tests():
+    """Each test starts with an empty result cache (T-036).
+
+    The search executor keys its results by the id() of its configuration.
+    A test's configuration can take the address of one an earlier test freed,
+    and so be given that test's results. In the server each configuration
+    lives as long as the process, so this happens only in tests.
+    """
+    cache.purge()
+    yield
 
 
 @pytest.fixture(scope="function", autouse=True)
