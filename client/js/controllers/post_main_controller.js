@@ -4,6 +4,7 @@ const router = require("../router.js");
 const api = require("../api.js");
 const uri = require("../util/uri.js");
 const misc = require("../util/misc.js");
+const featuredArtwork = require("../util/featured_artwork.js");
 const settings = require("../models/settings.js");
 const Comment = require("../models/comment.js");
 const Post = require("../models/post.js");
@@ -147,15 +148,16 @@ class PostMainController extends BasePostController {
         this._view.sidebarControl.disableForm();
         this._view.sidebarControl.clearMessages();
         // The homepage describes featured artwork by its tags and does not
-        // show an untagged featured post (WEB_SPEC §6), so check the saved
-        // post, not the unsaved edits.
-        Post.get(e.detail.post.id)
+        // show a featured post without a descriptive tag (WEB_SPEC §6), so
+        // check the post as saved now, bypassing the client's cache, and not
+        // the unsaved edits.
+        Post.get(e.detail.post.id, { noCache: true })
             .then((savedPost) => {
-                if (!savedPost.tags.length) {
+                if (!featuredArtwork.isDescribed(savedPost)) {
                     throw new Error(
-                        "Tag this post and save it before featuring it: " +
-                            "the homepage describes featured artwork by " +
-                            "its tags."
+                        "Give this post a tag with a readable name and " +
+                            "save it before featuring it: the homepage " +
+                            "describes featured artwork by its tags."
                     );
                 }
                 return e.detail.post.feature();

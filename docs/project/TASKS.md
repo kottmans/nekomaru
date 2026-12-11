@@ -217,7 +217,7 @@ this limit for Phase 3 and records this follow-up.
 
 ## T-028 — Check current descriptive tags before featuring artwork
 
-**Status:** Ready
+**Status:** In Review, with T-026 and T-027
 **Owner:** Implementer
 **Phase:** 3 (follow-up to T-025)
 **Depends on:** T-025
@@ -236,6 +236,39 @@ The final review accepts these narrow limits and records this follow-up.
   featured records in the same state, including a post whose only tag is `___`.
 - A post with a descriptive tag is still eligible and has a nonempty description.
   The existing API contract and privilege checks remain in force.
+
+### Implementation record — 2026-12-10
+
+- **`client/js/util/featured_artwork.js` (new):** one rule for both the homepage and the
+  feature action.
+  - A tag is descriptive if it leaves visible text once underscores are read as spaces,
+    with whitespace, control and format characters and combining marks removed.
+  - The pattern is a `RegExp` object with Unicode property escapes, so the build's Babel 6
+    leaves it alone.
+  - It builds the alternative text from descriptive tags only.
+- **`home_view.js`** hides the featured card for a post without a descriptive tag.
+- **`post_main_controller.js`** reads the post with `{ noCache: true }`, so it gets the
+  saved state now, not the client's cached copy or unsaved edits.
+- **`api.js`:** `get` takes a `noCache` option, which asks the server even when a response
+  is cached and caches the new one. No server or API change.
+
+**Checks** (Chrome, development instance, final tree; the fixture post #5 is tagged only
+`___`):
+- **#5, featured through the API (HTTP 200):** in both themes, Home shows no featured
+  card. The feature action on #5 refuses it.
+- **Another session's edits:**
+  - another session tagged the untagged #4 after the view had loaded it; the action then
+    featured it;
+  - another session removed #179's tags after load; the action refused.
+  - Both posts and the featured post were restored afterwards.
+- **Unsaved tags:** a tag typed but not saved on the untagged #3 did not count; the action
+  refused.
+- **A described post:** on #181 the action reached the server ("Post 181 is already
+  featured"), and Home names its image "Post #181, tagged pepper and carrot, sample
+  artwork". Firefox shows the same alternative text.
+- **Unit check:** `___`, `_<zero-width space>_` and a lone combining mark are not
+  descriptive. `__a__` and `a__b` are, read as "a" and "a b", and a list over 20 tags is
+  cut short.
 
 ---
 

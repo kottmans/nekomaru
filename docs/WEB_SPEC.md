@@ -209,7 +209,7 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
 |---|---|---|
 | Logo as the page's `h1` | always | `client/img/logo.png`; alternative text is the instance's name |
 | Search: a visible label, a search field with tag completion, a Search button, then links to all posts and to the search syntax help | the viewer may list posts | the existing search syntax; submitting opens the post list |
-| Featured post: a card with the post, then who featured it and when | the instance has a featured post, and it has at least one tag | `GET /api/info` (`featuredPost`, `featuringUser`, `featuringTime`), through upstream's post content control |
+| Featured post: a card with the post, then who featured it and when | the instance has a featured post, and it has a descriptive tag | `GET /api/info` (`featuredPost`, `featuringUser`, `featuringTime`), through upstream's post content control |
 | Statistics: post count, and disk usage when reported | always, once `/api/info` answers | `GET /api/info` (`postCount`, `diskUsage`) |
 | Quick links: upload, tags, pools, comments | each only with its privilege (`posts:create`, `tags:list`, `pools:list`, `comments:list`) | none |
 | Recent uploads: the 12 newest posts as square thumbnails that link to their posts | the viewer may list posts | the existing post search, with the viewer's safety settings applied as on the post list |
@@ -229,14 +229,18 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
 - The featured artwork's alternative text is the post and its tags: "Post #<id>, tagged
   <tags>". Tags are listed with underscores read as spaces, up to 20, then "and <n> more".
   For a video, the same text is the video's accessible name.
-- **Featured artwork must be tagged.** Tags are how the collection describes its artwork,
-  and they are the text alternative.
-  - The post view's "Feature this post" action checks the saved post. It refuses an
-    untagged post with: "Tag this post and save it before featuring it: the homepage
-    describes featured artwork by its tags."
-  - If the featured post has no tags, for example because its tags were removed later or
-    it was featured through the API, the homepage does not show the featured card. The
-    statistics and quick links then share the row.
+- **Featured artwork must have a descriptive tag.** Tags are how the collection describes
+  its artwork, and they are the text alternative.
+  - A tag is descriptive if it leaves visible text once underscores are read as spaces.
+    `___`, or a name of invisible characters or combining marks only, is not.
+  - The alternative text lists descriptive tags only.
+  - The post view's "Feature this post" action reads the post as saved on the server now,
+    bypassing the client's cached copy and ignoring unsaved edits. Without a descriptive
+    tag it refuses with: "Give this post a tag with a readable name and save it before
+    featuring it: the homepage describes featured artwork by its tags."
+  - If the featured post has no descriptive tag, the homepage does not show the featured
+    card. That happens if its tags were changed later or it was featured through the API.
+    The statistics and quick links then share the row.
 - The featured post keeps upstream's content and notes behaviour, including video. Its
   resize handling ends when the homepage is left.
 - If `/api/info` fails, the existing error message appears. If the recent-uploads search

@@ -38,7 +38,9 @@ class Api extends events.EventTarget {
     }
 
     get(url, options) {
-        if (url in this.cache) {
+        // noCache: ask the server even when a response is cached, and cache
+        // the new one.
+        if (url in this.cache && !(options && options.noCache)) {
             return new Promise((resolve, reject) => {
                 resolve(this.cache[url]);
             });
