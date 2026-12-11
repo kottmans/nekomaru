@@ -3054,3 +3054,54 @@ The independent review approved T-033 in round 2, the final pass
   [T-035](TASKS.md#t-035).
 
 Pushed with the maintainer's approval on 2026-12-11 (`7d0d44c5`).
+
+---
+
+<a id="t-036"></a>
+
+## T-036 — Clear the search result cache between tests
+
+**Status:** Complete; approved in its own review (round 1)
+**Completed:** 2026-12-11
+**Owner:** Implementer
+**Phase:** 5 (CI reliability)
+**Depends on:** none
+**Relevant context:** CI run 48839823537 for `7d0d44c5`, whose PostgreSQL 19 job failed
+once and passed when run again; inherited from upstream
+**Risk:** Low — tests only
+
+### Problem
+
+The search executor caches results under a key built from `id(self.config)`
+(`search/executor.py`). Tests create a search configuration each, and Python can give a
+new one the address of one already freed, so a test can be given another test's cached
+results. `test_pool_search_config.py::test_escaping` received comments that way. The
+search tests never clear the cache. In the server, each configuration lives as long as
+the process, so its address is never reused.
+
+### Scope
+
+Clear the cache before each test (an autouse fixture in `tests/conftest.py`). The
+executor's key stays as it is.
+
+### Acceptance criteria
+
+- The search configuration tests pass in any order. A test that caches a search under
+  one configuration and then searches with a configuration created at the same address
+  shows the cache cleared.
+
+### Implementation record — 2026-12-11
+
+- `tests/conftest.py`: an autouse fixture, `purge_cache_between_tests`, clears the cache
+  before each test.
+- `tests/test_cache_isolation.py`: the first test leaves an entry in the cache, the next
+  finds it gone. The suite runs in one process, in file order, so the pair is
+  deterministic; without the fixture the second fails.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1794
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19.
+
+### Closure — 2026-12-11
+
+The independent review approved T-036 in round 1 ([record](reviews/T-036.md#round-1)):
+real searches sharing a forced cache identity were isolated, and both orders of the search
+suite passed.

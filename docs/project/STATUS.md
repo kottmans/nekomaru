@@ -29,13 +29,13 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- Built on 2026-12-11, committed locally, not pushed; waiting for review together with
-  the importer's T-015 and T-016:
-  - [T-034](TASKS.md#t-034): an edit's replaced content and thumbnails are staged and
-    moved into place only when the change commits;
-  - [T-035](TASKS.md#t-035): the video downloader's proxy reads CONNECT targets with the
-    guarded parser and sends plain requests to the checked host by name;
-  - [T-036](TASKS.md#t-036): the result cache is cleared between tests.
+- Built on 2026-12-11, committed locally, not pushed. Review round 1 (2026-12-11)
+  approved T-036 and requested changes to the others; their corrections wait for round 2
+  together with the importer's T-015 and T-016:
+  - [T-034](TASKS.md#t-034): an edit's files are published just before the commit, under
+    the row lock, with a journal for recovery at the next start;
+  - [T-035](TASKS.md#t-035): the proxy checks a plain request's fields before any
+    connection, and sends the checked host by name.
 - [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
   request's session. Ready, before the Phase 5 deployment.
 
@@ -111,6 +111,9 @@ links refused with a pointer to the extension.
   - The final-pass review approved T-027. The corrections to T-026 and T-028 were checked
     in Chrome and Firefox and accepted under the maintainer's delegation.
   - Pushed with the maintainer's approval (`d32641dd`).
+- [T-036](COMPLETED_TASKS.md#t-036) — the result cache is cleared between tests, so a
+  search cannot get another test's results; approved in round 1. Committed locally, not
+  pushed.
 - [T-016](COMPLETED_TASKS.md#t-016), [T-029](COMPLETED_TASKS.md#t-029) to
   [T-031](COMPLETED_TASKS.md#t-031) and [T-033](COMPLETED_TASKS.md#t-033) — Phase 4:
   - the server adds the tags implied by the tags an upload or edit adds, on every path;
@@ -140,8 +143,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. The review of [T-034](TASKS.md#t-034) to [T-036](TASKS.md#t-036), built on 2026-12-11,
-   together with the importer's T-015 and T-016.
+1. Review round 2 of [T-034](TASKS.md#t-034) and [T-035](TASKS.md#t-035), together with
+   the importer's T-015 and T-016.
 2. [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
    request's session can fail a list request with HTTP 500. Before the Phase 5 deployment.
 3. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
