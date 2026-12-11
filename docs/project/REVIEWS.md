@@ -31,3 +31,6 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-023 | WEB_SPEC for the Sticker identity and homepage | [T-023 review](reviews/T-023.md) |
 | T-024 | Client theme and brand assets | [T-024 review](reviews/T-024.md) |
 | T-025 | Homepage | [T-025 review](reviews/T-025.md) |
+| T-026 | Post-list safety filter controls | [T-026 review](reviews/T-026.md) |
+| T-027 | Translucent category label fallback | [T-027 review](reviews/T-027.md) |
+| T-028 | Current descriptive tags for featured artwork | [T-028 review](reviews/T-028.md) |
