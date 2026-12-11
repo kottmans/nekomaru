@@ -2,7 +2,7 @@
 
 **Purpose:** Navigation to canonical independent review records.
 **Owner:** Reviewer
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 **Update when:** A task receives its first formal review or its canonical record moves.
 
 Review policy is in [TESTING §7](TESTING.md#review-policy). Each linked record holds its
@@ -17,7 +17,9 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-006, T-007 | URL download characterization and import design, including the companion contract | [Combined review](reviews/T-007.md) |
 | T-008 | Guarded downloads, sandbox and attribution | [T-008 review](reviews/T-008.md) |
 | T-009 | Danbooru URL resolution | [T-009 review](reviews/T-009.md) |
+| T-010 | Concurrent upload checksum uniqueness | [T-010 review](reviews/T-010.md) |
 | T-011 | Negated string filters | [T-011 review](reviews/T-011.md) |
+| T-012 | PostgreSQL 19 upgrade preparation | [T-012 review](reviews/T-012.md) |
 | T-013 | Rehearse and document rotating the server secret | [T-013 review](reviews/T-013.md) |
 | T-014 | yande.re URL resolution | [T-014 review](reviews/T-014.md) |
 | T-015 | Gelbooru URL resolution | [T-015 review](reviews/T-015.md) |
@@ -34,3 +36,7 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-026 | Post-list safety filter controls | [T-026 review](reviews/T-026.md) |
 | T-027 | Translucent category label fallback | [T-027 review](reviews/T-027.md) |
 | T-028 | Current descriptive tags for featured artwork | [T-028 review](reviews/T-028.md) |
+| T-029 | Server-side tag implications | [T-029 review](reviews/T-029.md) |
+| T-030 | Safebooru URL resolution | [T-030 review](reviews/T-030.md) |
+| T-031 | Konachan URL resolution | [T-031 review](reviews/T-031.md) |
+| T-033 | Unsupported page refusals and Gelbooru retirement | [T-033 review](reviews/T-033.md) |
