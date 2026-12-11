@@ -415,7 +415,7 @@ T-033 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-033).
 
 ## T-035 — Check the video downloader's proxy requests as the guarded fetch does
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; corrected after review round 1)
 **Owner:** Implementer
 **Phase:** 4 (follow-up of T-033)
 **Depends on:** T-033
@@ -467,6 +467,29 @@ whose `Host` differs.
     information and the oversized port. The other refusals were already made, by the
     resolver or the earlier parsing.
 - **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1794
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
+  isort and flake8 pass.
+
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-035.md#round-1) found that the plain request's other header
+fields went to the receiving server unchecked ([T-035-F001](reviews/T-035.md#t-035-f001)),
+so the authority guarantee depended on how that server read malformed or ambiguous
+fields.
+
+- `_forwarded_fields` checks the request before any connection: the method is a token
+  and the version HTTP/1.0 or HTTP/1.1; every field is a token, a colon and a value of
+  visible characters and blanks (no blank before the colon, no folded line, no control
+  character, no bare CR or LF); a request with `Transfer-Encoding`, or with more than
+  one `Content-Length` or one that is not a number, is refused. Anything else gets 400.
+- Fields are forwarded in one form, the name, `: ` and the trimmed value. `Host`,
+  `Connection` and `Proxy-*` fields are dropped, and the checked authority is the one
+  `Host`.
+- **Tests** (13 more): ten malformed or ambiguous field sets and two malformed request
+  lines are refused before any connection; well-formed fields with a length are
+  forwarded trimmed. The round-1 proxy fails all 13.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1814
   passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
   isort and flake8 pass.
 

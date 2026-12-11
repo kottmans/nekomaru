@@ -159,6 +159,62 @@ def test_proxy_sends_plain_http_to_the_checked_host_by_name(proxy, fake_web):
     )
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        b"Host : www.pixiv.net\r\n",
+        b"X-A: 1\r\n folded\r\n",
+        b"NoColon\r\n",
+        b"X-A: a\x00b\r\n",
+        b"X(A): 1\r\n",
+        b"X-A: 1\nHost: www.pixiv.net\r\n",
+        b"X-A: 1\rHost: www.pixiv.net\r\n",
+        b"Transfer-Encoding: chunked\r\n",
+        b"Content-Length: 1\r\nContent-Length: 2\r\n",
+        b"Content-Length: 1,1\r\n",
+    ],
+)
+def test_proxy_refuses_a_plain_request_with_malformed_fields(
+    proxy, fake_web, fields
+):
+    # T-035: the receiving server must not read the request differently.
+    answer = _ask(
+        proxy, b"GET http://media.test/a.png HTTP/1.1\r\n" + fields + b"\r\n"
+    )
+
+    assert answer.startswith(b"HTTP/1.1 400")
+    assert fake_web.connections == []
+
+
+@pytest.mark.parametrize(
+    "request_line",
+    [
+        b"G(T http://media.test/a.png HTTP/1.1",
+        b"GET http://media.test/a.png HTTP/2.0",
+    ],
+)
+def test_proxy_refuses_a_malformed_request_line(proxy, fake_web, request_line):
+    answer = _ask(proxy, request_line + b"\r\n\r\n")
+
+    assert answer.startswith(b"HTTP/1.1 400")
+    assert fake_web.connections == []
+
+
+def test_proxy_forwards_well_formed_fields_and_a_length(proxy, fake_web):
+    fake_web.routes["/a.png"] = Route(body=PNG)
+
+    answer = _ask(
+        proxy,
+        b"GET http://media.test/a.png HTTP/1.1\r\nX-Empty:\r\n"
+        b"User-Agent:  test agent \t\r\nContent-Length: 0\r\n\r\n",
+    )
+
+    assert answer.startswith(b"HTTP/1.1 200")
+    headers = fake_web.requests[0]["headers"]
+    assert headers["User-Agent"] == "test agent"
+    assert headers["Host"] == "media.test"
+
+
 def test_proxy_names_the_host_of_a_request_without_one(proxy, fake_web):
     fake_web.routes["/a.png"] = Route(body=PNG)
 

@@ -154,19 +154,17 @@ class Proxy:
                     return _refuse(client, 403)
                 if parsed.scheme != "http":
                     return _refuse(client, 403)
+                # The fields are checked before any connection, so that the
+                # receiving server cannot read the request differently from
+                # this proxy (T-035).
+                headers = _forwarded_fields(method, version, rest)
+                if headers is None:
+                    return _refuse(client, 400)
                 upstream = self._open(parsed.host, parsed.port)
                 if upstream is None:
                     return _refuse(client, 403)
                 # The request goes to the host that was checked, by name
-                # too: the client's own Host headers are dropped (T-035).
-                headers = [
-                    line
-                    for line in rest.split(b"\r\n")
-                    if line
-                    and not line.lower().startswith(b"proxy-")
-                    and not line.lower().startswith(b"connection:")
-                    and not line.lower().startswith(b"host:")
-                ]
+                # too: the client's own Host fields are dropped.
                 host = parsed.origin.split("://", 1)[1]
                 leftover = (
                     ("%s %s %s\r\n" % (method, parsed.path, version)).encode(
@@ -232,6 +230,55 @@ class Proxy:
                     return
                 self._send(upstream if source is client else client, data)
                 moved += len(data)
+
+
+# RFC 9112 section 5 and RFC 9110 section 5: a field is a token, a colon,
+# optional blanks, a value of visible characters (and blanks between them),
+# and optional blanks. No blank before the colon, no line folding, no
+# control character.
+_FIELD = re.compile(
+    rb"([!#$%&'*+.^_`|~0-9A-Za-z-]+):[ \t]*"
+    rb"((?:[\x21-\x7e\x80-\xff](?:[ \t\x21-\x7e\x80-\xff]*"
+    rb"[\x21-\x7e\x80-\xff])?)?)[ \t]*"
+)
+_TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+# Fields this proxy sets itself, or that describe its own connection.
+_DROPPED = (
+    b"host",
+    b"connection",
+    b"proxy-connection",
+    b"proxy-authorization",
+)
+
+
+def _forwarded_fields(
+    method: str, version: str, block: bytes
+) -> Optional[List[bytes]]:
+    """The header field lines a plain request is forwarded with, or None
+    when the request is malformed or its framing ambiguous (T-035)."""
+    if not _TOKEN.fullmatch(method) or version not in ("HTTP/1.0", "HTTP/1.1"):
+        return None
+    forwarded = []
+    lengths = 0
+    for line in block.split(b"\r\n"):
+        if not line:
+            continue
+        match = _FIELD.fullmatch(line)
+        if not match:
+            return None
+        name = match.group(1).lower()
+        if name == b"transfer-encoding":
+            # Only a length frames a body this proxy relays.
+            return None
+        if name == b"content-length":
+            lengths += 1
+            if lengths > 1 or not match.group(2).isdigit():
+                return None
+        if name in _DROPPED or name.startswith(b"proxy-"):
+            continue
+        # Sent in one form: the name, a colon, a blank and the trimmed value.
+        forwarded.append(match.group(1) + b": " + match.group(2))
+    return forwarded
 
 
 def _connect_authority(target: str) -> Optional[fetch.Target]:

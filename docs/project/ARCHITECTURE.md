@@ -246,9 +246,11 @@ handled like any other. The Gelbooru resolver that T-015 built was retired with 
   target before requesting it (`check_destination`). yt-dlp's own requests are checked in
   its proxy at the connection: the host of a CONNECT request, or the authority of a plain
   request's target, both read by the guarded fetch's parser (`fetch.parse_url`; a CONNECT
-  target must name its port). A plain request reaches the checked host by name too: the
-  client's `Host` headers are replaced by the checked authority (T-035). The proxy cannot
-  see inside a CONNECT tunnel.
+  target must name its port). A plain request reaches the checked host by name too: its
+  request line and every header field are checked against HTTP/1.1's syntax before any
+  connection, a request with `Transfer-Encoding` or more than one `Content-Length` is
+  refused, fields are forwarded in one form, and the client's `Host` fields are replaced
+  by the checked authority (T-035). The proxy cannot see inside a CONNECT tunnel.
 - **The host is compared as DNS names it.** It arrives case-folded, in IDNA form, without
   port or user information, and a trailing root dot is ignored. So `WWW.PIXIV.NET.` and
   full-width letters are refused too.
