@@ -81,7 +81,6 @@ def paths(fake_web):
         ("https://danbooru.donmai.us/posts/123#c", "https://danbooru", 123),
         ("http://danbooru.donmai.us/posts/123", "https://danbooru", 123),
         ("https://DANBOORU.donmai.us/posts/7", "https://danbooru", 7),
-        ("https://safebooru.donmai.us/posts/99", "https://safebooru", 99),
         (
             "https://danbooru.donmai.us/posts/999999999999",
             "https://danbooru",
@@ -99,6 +98,31 @@ def test_recognized_post_urls(url, origin, post_id):
 
 
 @pytest.mark.parametrize(
+    "url,page_url",
+    [
+        (
+            "https://safebooru.donmai.us/posts/99",
+            "https://safebooru.donmai.us/posts/99",
+        ),
+        (
+            "http://safebooru.donmai.us/posts/99/?q=x",
+            "https://safebooru.donmai.us/posts/99",
+        ),
+        ("https://donmai.moe/posts/99", "https://donmai.moe/posts/99"),
+        ("https://DONMAI.moe/posts/99#c", "https://donmai.moe/posts/99"),
+    ],
+)
+def test_safebooru_urls_are_asked_at_danbooru(url, page_url):
+    recognized = sources.recognize(url)
+
+    assert recognized.site == "danbooru"
+    assert recognized.site_name == "Safebooru"
+    assert recognized.origin == "https://danbooru.donmai.us"
+    assert recognized.post_id == 99
+    assert recognized.page_url == page_url
+
+
+@pytest.mark.parametrize(
     "url",
     [
         "https://danbooru.donmai.us.evil.test/posts/1",
@@ -111,6 +135,10 @@ def test_recognized_post_urls(url, origin, post_id):
         "https://danbooru.donmai.us:8443/posts/1",
         "https://danbooru.donmai.us:443/posts/1",
         "https://media.test/posts/1",
+        "https://donmai.moe.evil.test/posts/1",
+        "https://www.donmai.moe/posts/1",
+        "https://safebooru.donmai.us:8443/posts/1",
+        "https://safebooru.org/index.php?page=post&s=view&id=1",
     ],
 )
 def test_other_urls_are_not_recognized(url):
@@ -162,20 +190,60 @@ def test_a_post_url_imports_the_original_file(fake_web):
     assert "Authorization" not in api["headers"]
 
 
-def test_a_safebooru_url_is_asked_at_safebooru(fake_web):
-    serve(fake_web)
+@pytest.mark.parametrize(
+    "url",
+    ["https://safebooru.donmai.us/posts/123", "https://donmai.moe/posts/123"],
+)
+def test_a_safebooru_post_rated_general_imports_through_danbooru(
+    fake_web, url
+):
+    serve(fake_web, post(rating="g"))
 
-    net.download("https://safebooru.donmai.us/posts/123")
+    content = net.download(url)
 
-    assert fake_web.requests[0]["headers"]["Host"] == "safebooru.donmai.us"
+    assert content == PNG
+    assert paths(fake_web) == ["/posts/123.json", MEDIA_PATH]
+    assert fake_web.requests[0]["headers"]["Host"] == "danbooru.donmai.us"
+    resolved = sources.resolve(sources.recognize(url))
+    assert resolved.page_url == url
+    assert resolved.site_name == "Safebooru"
 
 
-def test_errors_name_the_origin_that_was_asked(fake_web):
+@pytest.mark.parametrize("rating", ["s", "q", "e", None, "G", ""])
+def test_a_post_safebooru_hides_is_refused(fake_web, rating):
+    serve(fake_web, post(rating=rating))
+
+    with pytest.raises(base.PostNotShownError) as ex:
+        net.download("https://safebooru.donmai.us/posts/123")
+
+    assert str(ex.value) == (
+        "Safebooru does not show post 123; it shows only posts rated general."
+    )
+    assert paths(fake_web) == ["/posts/123.json"]
+
+
+@pytest.mark.parametrize("rating", ["g", "s", "q", "e"])
+def test_danbooru_links_ignore_the_rating(fake_web, rating):
+    serve(fake_web, post(rating=rating))
+
+    assert net.download("https://danbooru.donmai.us/posts/123") == PNG
+
+
+def test_a_missing_safebooru_post_is_reported_as_missing(fake_web):
+    serve(fake_web, {"success": False}, 404)
+
+    with pytest.raises(base.PostNotFoundError) as ex:
+        net.download("https://safebooru.donmai.us/posts/123")
+    assert str(ex.value) == "Safebooru post 123 was not found."
+
+
+def test_errors_name_safebooru_for_its_links(fake_web):
     serve(fake_web, {"success": False}, 403)
 
     with pytest.raises(base.SiteRefusedError) as ex:
         net.download("https://safebooru.donmai.us/posts/123")
     assert str(ex.value).startswith("Safebooru refused")
+    assert fake_web.requests[0]["headers"]["Host"] == "danbooru.donmai.us"
 
 
 def test_resolution_reports_the_tags_with_their_types(fake_web):

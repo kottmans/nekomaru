@@ -120,7 +120,8 @@ resolvers are implemented and refuse links until configured.
    ([T-010](TASKS.md#t-010)). Production has no duplicate posts as of 2026-12-10.
 2. Phase 4, scoped by the maintainer on 2026-12-10 ([DEC-006](DECISIONS.md#dec-006)):
    - [T-029](TASKS.md#t-029): tag implications applied by the server;
-   - [T-030](TASKS.md#t-030): Safebooru links through Danbooru's API;
+   - [T-030](TASKS.md#t-030): Safebooru links through Danbooru's API (built
+     2026-12-10, in review);
    - [T-031](TASKS.md#t-031): a Konachan resolver;
    - [T-033](TASKS.md#t-033): Gelbooru and Pixiv links refused clearly, and the Gelbooru
      resolver retired (T-015 cancelled);

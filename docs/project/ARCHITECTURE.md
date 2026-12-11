@@ -212,15 +212,21 @@ checks.
 
 | Site | Hosts (each its own origin) | Post route | API request, at the submitted host |
 |---|---|---|---|
-| Danbooru | `danbooru.donmai.us`, `safebooru.donmai.us` | `/posts/<id>`, optionally ending in `/` | `/posts/<id>.json` |
+| Danbooru | `danbooru.donmai.us`; Safebooru: `safebooru.donmai.us`, `donmai.moe` | `/posts/<id>`, optionally ending in `/` | `/posts/<id>.json`, always at `danbooru.donmai.us` |
 | yande.re | `yande.re` | `/post/show/<id>`, optionally followed by `/` and one title segment | `/post.json?tags=id:<id>&api_version=2&include_tags=1` |
 | Gelbooru | `gelbooru.com` | `/index.php` with exactly one each of `page=post`, `s=view` and `id=<id>` | `/index.php?page=dapi&s=post&q=index&json=1&id=<id>`, then tag-type requests |
 | Zerochan | `www.zerochan.net`, `zerochan.net` | `/<id>` | `/<id>?json` |
 
-API requests always use `https` at the host submitted, so Safebooru's own restrictions
-apply to Safebooru URLs; a refusal there is reported, never retried at Danbooru. The one
-exception is `zerochan.net`, which only redirects to `www.zerochan.net` (checked on
-2026-12-09) and is asked there, because API requests follow no redirects.
+API requests always use `https` at the host submitted, and a refusal is reported, never
+retried at another origin. There are two exceptions:
+- `zerochan.net` only redirects to `www.zerochan.net` (checked on 2026-12-09). It is asked
+  there, because API requests follow no redirects.
+- **Safebooru** is Danbooru's safe mode: the same posts under the same numbers, showing
+  only those rated general. Since T-030 ([ARC-001
+  amendment](DECISIONS.md#arc-001-safebooru)), its links are asked at Danbooru's API and
+  imported only when the post is rated general. Otherwise they are refused with
+  "Safebooru does not show post N; it shows only posts rated general." The post keeps the
+  Safebooru link as its page.
 
 Verified on 2026-12-09 with read-only requests: Danbooru returns `file_url`, `md5` and
 `tag_string_general`, `_artist`, `_copyright`, `_character` and `_meta`, and HTTP 404 for a

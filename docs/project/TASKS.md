@@ -326,7 +326,7 @@ imports and direct API calls get none.
 
 ## T-030 — Import Safebooru links through Danbooru's API
 
-**Status:** Ready
+**Status:** In Review (implemented 2026-12-10)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-009
@@ -346,6 +346,53 @@ Safebooru links are recognized today but asked at Safebooru's own API, which ref
 - Errors still name Safebooru for a Safebooru link. Danbooru links are unchanged.
 - REQ-021 and REQ-023 to REQ-028 hold, with offline tests for success, a filtered post and
   a missing post.
+
+### Implementation record — 2026-12-10
+
+Built overnight under the maintainer's instruction to work through what needs no input.
+
+**What Safebooru shows, as found on 2026-12-10:**
+- `safebooru.donmai.us` answers programs only with a browser challenge ("Just a
+  moment… Enable JavaScript and cookies", HTTP 403), so its behaviour cannot be read
+  directly. The import does not try to get past that (REQ-025).
+- Danbooru's `help:safe_mode` page, read through Danbooru's API, says: "Safe mode is a
+  version of Danbooru that shows only rating:general posts. rating:sensitive,
+  rating:questionable, and rating:explicit posts are completely hidden from view. Safe
+  mode is accessible at https://donmai.moe or https://safebooru.donmai.us."
+- REQ-033 now names `donmai.moe` as well, and the rule above.
+
+**Changes:**
+- `func/sources/danbooru.py`:
+  - `safebooru.donmai.us` and `donmai.moe` post links are recognized with
+    Danbooru's API as their origin, and the submitted link as their page.
+  - The resolver refuses a safe-mode link whose post is not rated `g`, before any media
+    request, with the new `PostNotShownError`: "Safebooru does not show post N; it shows
+    only posts rated general."
+  - Danbooru links are unchanged.
+  - Errors for a Safebooru link still name Safebooru.
+- ARCHITECTURE §6a and an [ARC-001 amendment](DECISIONS.md#arc-001-safebooru) record
+  the change from "asked at the submitted host".
+
+**Checks:**
+- **Offline tests** (`tests/func/test_sources.py`):
+  - both hosts, with and without query, fragment or trailing slash, are recognized;
+    look-alikes and other ports are not;
+  - a general post imports through `danbooru.donmai.us`;
+  - posts rated `s`, `q`, `e`, missing, `G` or empty are refused, with no media request;
+  - Danbooru links import whatever the rating;
+  - a missing post and a refusal name Safebooru.
+- The resolver, import-preview and source-rule tests pass: 188 passed.
+- **Server suite:** 1670 passed, 10 skipped, 1 xfailed, on PostgreSQL 19 and on the
+  image's own PostgreSQL. black, isort and flake8 are clean.
+- **End to end** in the development instance, against the live sites, with a regular
+  account:
+  - a general-rated Danbooru post's `safebooru.donmai.us` and `donmai.moe` links both
+    previewed as Safebooru with its 22 tags;
+  - importing it through `donmai.moe` created a post with that link as its source;
+  - the same post through `safebooru.donmai.us` was then "already uploaded";
+  - Danbooru post 1, rated sensitive, was refused through its Safebooru link with the
+    message above, in the preview and on upload.
+  - The test post was deleted.
 
 <a id="t-031"></a>
 

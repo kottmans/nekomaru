@@ -77,6 +77,14 @@ class PostRestrictedError(SourceError):
         )
 
 
+class PostNotShownError(SourceError):
+    def __init__(self, site_name: str, post_id: int, shown: str) -> None:
+        super().__init__(
+            "%s does not show post %d; it shows %s."
+            % (site_name, post_id, shown)
+        )
+
+
 class SiteRefusedError(SourceError):
     def __init__(self, site_name: str, post_id: int) -> None:
         super().__init__(

@@ -29,7 +29,7 @@ Current navigation, maintained by the Planner.
 | [DEC-004](#dec-004) | Track upstream in `docs/UPSTREAM.md`; merge, never rebase | Accepted | [DEC-005](#dec-005) |
 | [DEC-005](#dec-005) | The fork is self-contained; nothing is offered upstream | Accepted | — |
 | [DEC-006](#dec-006) | Phase 4 scope: implied tags, three more sources, gallery-dl evaluated as a fallback | Accepted | [gallery-dl declined](#dec-006-gallery-dl) |
-| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1) |
+| [ARC-001](#arc-001) | URL import: per-site resolvers over official APIs, with one set of tag rules | Accepted | [Type-to-category mapping](#arc-001-type-mapping); [review round 1](#arc-001-review-1); [Safebooru at Danbooru](#arc-001-safebooru) |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
@@ -497,6 +497,32 @@ holds the corrected design. These points replace the ones above:
   the file is fetched at reverse search and at post creation, as today. Staging on
   addition was dropped because it stored bytes before the user uploaded and required
   `uploads:create` where post creation may not.
+
+<a id="arc-001-safebooru"></a>
+
+### Amendment — Safebooru links asked at Danbooru (2026-12-10)
+
+**Source:** REQ-033, which the maintainer chose with Phase 4 ([DEC-006](#dec-006)).
+Implemented by T-030.
+
+The original design asked each link's API at the host submitted. A Safebooru link was
+asked at Safebooru, and a refusal there was never retried at Danbooru.
+
+Safebooru, at `safebooru.donmai.us` and also `donmai.moe`, is Danbooru's safe mode:
+Danbooru's posts under the same numbers. It shows only posts rated general, according
+to Danbooru's `help:safe_mode` page, read through Danbooru's API on 2026-12-10. Programs
+now reach it only through a browser challenge, which the import does not get around
+(REQ-025).
+
+- **Decision:** a Safebooru link is asked at Danbooru's API, under the same post number.
+  It is imported only when the post is rated general, the one rating Safebooru shows.
+  Otherwise it is refused with a message that says so.
+- **Records:** the post keeps the Safebooru link as its page, and errors name Safebooru.
+- **Danbooru links** are unchanged and imported whatever their rating.
+
+The rule "a refusal is never retried at another origin" still holds for every other
+case. Here Danbooru is the origin asked from the start, and Safebooru's own filter is
+applied to its answer.
 
 ---
 

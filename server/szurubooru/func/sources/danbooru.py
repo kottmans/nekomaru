@@ -1,4 +1,11 @@
-"""Danbooru and Safebooru post pages, resolved through Danbooru's JSON API."""
+"""Danbooru and Safebooru post pages, resolved through Danbooru's JSON API.
+
+Safebooru (safebooru.donmai.us, also donmai.moe) is Danbooru's safe mode: the
+same posts under the same numbers, showing only those rated general
+(Danbooru's help:safe_mode, read on 2026-12-10). Programs reach it only
+through a browser challenge, so its links are asked at Danbooru's API and
+imported only when Safebooru would show the post (T-030, REQ-033).
+"""
 
 import base64
 import json
@@ -12,7 +19,12 @@ from szurubooru.func.sources import base
 
 SITE = "danbooru"
 NAME = "Danbooru"
-HOSTS = ("danbooru.donmai.us", "safebooru.donmai.us")
+SAFE_NAME = "Safebooru"
+API_ORIGIN = "https://danbooru.donmai.us"
+SAFE_HOSTS = ("safebooru.donmai.us", "donmai.moe")
+HOSTS = ("danbooru.donmai.us",) + SAFE_HOSTS
+# The only rating safe mode shows.
+SAFE_RATING = "g"
 INTERVAL = 0.5
 API_MAX_BYTES = 2 * 1024 * 1024
 TAG_FIELDS = (
@@ -38,14 +50,13 @@ def recognize(
         post_id = post_id[:-1]
     if not base.POST_ID.fullmatch(post_id):
         raise base.InvalidPostUrlError(NAME)
-    origin = "https://" + target.host
     return base.Recognized(
         site=SITE,
-        # Errors name the origin that was asked.
-        site_name="Safebooru" if target.host == HOSTS[1] else NAME,
-        origin=origin,
+        # Errors name the site of the link.
+        site_name=SAFE_NAME if target.host in SAFE_HOSTS else NAME,
+        origin=API_ORIGIN,
         post_id=int(post_id),
-        page_url="%s/posts/%s" % (origin, post_id),
+        page_url="https://%s/posts/%s" % (target.host, post_id),
     )
 
 
@@ -68,8 +79,12 @@ def _tags(post: dict) -> List[Tuple[str, Optional[str]]]:
     return tags
 
 
+def _safe_mode(recognized: base.Recognized) -> bool:
+    return urllib.parse.urlsplit(recognized.page_url).hostname in SAFE_HOSTS
+
+
 def resolve(recognized: base.Recognized, request) -> base.ResolvedPost:
-    """Ask the API at the submitted origin; never substitute another file."""
+    """Ask Danbooru's API; never substitute another file."""
     post_id = recognized.post_id
     name = recognized.site_name
     try:
@@ -96,6 +111,8 @@ def resolve(recognized: base.Recognized, request) -> base.ResolvedPost:
         raise base.SiteAnswerError(name, post_id) from None
     if not isinstance(post, dict) or post.get("id") != post_id:
         raise base.SiteAnswerError(name, post_id)
+    if _safe_mode(recognized) and post.get("rating") != SAFE_RATING:
+        raise base.PostNotShownError(name, post_id, "only posts rated general")
     if post.get("is_deleted") is True:
         raise base.PostDeletedError(name, post_id)
     file_url = post.get("file_url")
