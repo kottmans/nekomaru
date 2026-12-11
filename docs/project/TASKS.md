@@ -480,6 +480,31 @@ The post list's three safety toggles are coloured squares without text:
 - Keyboard operation and the existing shortcuts keep working.
 - The WEB_SPEC §9 checks pass without the exception for these toggles.
 
+
+<a id="t-027"></a>
+
+## T-027 — Keep translucent category labels readable
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 3 (follow-up to T-024)
+**Depends on:** T-024
+**Risk:** Low — display rules for category text
+**Review:** [T-024-F004](reviews/T-024.md#t-024-f004)
+
+The colour validators accept transparent and alpha hex values. The browser keeps those
+raw declarations, which can make a category label unreadable. The final review accepts
+this limit for Phase 3 and records this follow-up.
+
+### Acceptance criteria
+
+- Category labels remain readable in both themes for accepted non-opaque colours such
+  as `transparent` and `#0000`, using an accessible fallback while leaving the stored
+  value and settings preview intact.
+- The adjusted opaque colours retain their contrast and runtime specificity.
+- The check covers real tag and pool labels with an opaque colour, a non-opaque colour,
+  and the default value. WEB_SPEC describes the resulting fallback.
+
 ---
 
 ## Phase 4 — Enhanced importing
