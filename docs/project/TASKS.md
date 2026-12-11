@@ -505,6 +505,31 @@ this limit for Phase 3 and records this follow-up.
 - The check covers real tag and pool labels with an opaque colour, a non-opaque colour,
   and the default value. WEB_SPEC describes the resulting fallback.
 
+
+<a id="t-028"></a>
+
+## T-028 — Check current descriptive tags before featuring artwork
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 3 (follow-up to T-025)
+**Depends on:** T-025
+**Risk:** Low — client feature action and accessible label
+**Review:** [T-025-F003](reviews/T-025.md#t-025-f003)
+
+The client can check cached tags after another session edits the post. A nonempty list
+of tags can also yield an empty description after underscores are turned into spaces.
+The final review accepts these narrow limits and records this follow-up.
+
+### Acceptance criteria
+
+- The feature action checks the current saved tag list, including after another
+  session adds or removes tags, and ignores unsaved edits in the current view.
+- The action refuses when no tag supplies visible text after normalization. Home hides
+  featured records in the same state, including a post whose only tag is `___`.
+- A post with a descriptive tag is still eligible and has a nonempty description.
+  The existing API contract and privilege checks remain in force.
+
 ---
 
 ## Phase 4 — Enhanced importing
