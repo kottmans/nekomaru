@@ -52,7 +52,7 @@ def _paths(post):
 
 def _nothing_waits():
     """No deletion is left waiting with a transaction that has ended."""
-    return not db.session.info.get(posts._FILES_TO_DELETE)
+    return not db.session.info.get(posts._FILE_CHANGES)
 
 
 def _bump_version_elsewhere(sessions, post_id):

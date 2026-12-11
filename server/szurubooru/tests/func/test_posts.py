@@ -504,7 +504,8 @@ def test_update_post_content_for_new_post(
         content = read_asset(input_file)
         posts.update_post_content(post, content)
         assert not os.path.exists(output_file_path)
-        db.session.flush()
+        # A post's replaced files are in place once the change commits (T-034).
+        db.session.commit()
         assert post.mime_type == expected_mime_type
         assert post.type == expected_type
         assert post.checksum == "crc"
@@ -620,7 +621,7 @@ def test_update_post_thumbnail_to_new_one(
     posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
     assert not os.path.exists(generated_path)
     assert not os.path.exists(source_path)
-    db.session.flush()
+    db.session.commit()
     assert os.path.exists(generated_path)
     assert os.path.exists(source_path)
     with open(source_path, "rb") as handle:
@@ -662,7 +663,7 @@ def test_update_post_thumbnail_to_default(
     posts.update_post_thumbnail(post, None)
     assert not os.path.exists(generated_path)
     assert not os.path.exists(source_path)
-    db.session.flush()
+    db.session.commit()
     assert os.path.exists(generated_path)
     assert not os.path.exists(source_path)
 
@@ -701,7 +702,7 @@ def test_update_post_thumbnail_with_broken_thumbnail(
     posts.update_post_thumbnail(post, read_asset("png-broken.png"))
     assert not os.path.exists(generated_path)
     assert not os.path.exists(source_path)
-    db.session.flush()
+    db.session.commit()
     assert os.path.exists(generated_path)
     assert os.path.exists(source_path)
     with open(source_path, "rb") as handle:
@@ -731,7 +732,7 @@ def test_update_post_content_leaving_custom_thumbnail(
     posts.update_post_content(post, read_asset("png.png"))
     posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
     posts.update_post_content(post, read_asset("png.png"))
-    db.session.flush()
+    db.session.commit()
     generated_path = (
         "{}/data/generated-thumbnails/".format(tmpdir)
         + "1_244c8840887984c4.jpg"
@@ -763,7 +764,7 @@ def test_update_post_content_convert_heif_to_png_when_processing(
     db.session.add(post)
     posts.update_post_content(post, read_asset(filename))
     posts.update_post_thumbnail(post, read_asset(filename))
-    db.session.flush()
+    db.session.commit()
     generated_path = (
         "{}/data/generated-thumbnails/".format(tmpdir)
         + "1_244c8840887984c4.jpg"
@@ -1187,7 +1188,7 @@ def test_merge_posts_replaces_content(
     db.session.add_all([source_post, target_post])
     db.session.commit()
     posts.update_post_content(source_post, content)
-    db.session.flush()
+    db.session.commit()
     source_path = os.path.join(
         "{}/data/posts/1_244c8840887984c4.png".format(tmpdir)
     )
@@ -1201,9 +1202,9 @@ def test_merge_posts_replaces_content(
     assert not os.path.exists(target_path1)
     assert not os.path.exists(target_path2)
     posts.merge_posts(source_post, target_post, True)
-    db.session.flush()
-    assert posts.try_get_post_by_id(source_post.post_id) is None
-    post = posts.get_post_by_id(target_post.post_id)
+    db.session.commit()
+    assert posts.try_get_post_by_id(1) is None
+    post = posts.get_post_by_id(2)
     assert post is not None
     assert os.path.exists(source_path)
     assert os.path.exists(target_path1)

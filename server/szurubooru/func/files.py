@@ -28,6 +28,13 @@ def move(source_path: str, target_path: str) -> None:
     os.rename(_get_full_path(source_path), _get_full_path(target_path))
 
 
+def replace(source_path: str, target_path: str) -> None:
+    """Move a file over another at once (both on the data volume)."""
+    full_target = _get_full_path(target_path)
+    os.makedirs(os.path.dirname(full_target), exist_ok=True)
+    os.replace(_get_full_path(source_path), full_target)
+
+
 def get(path: str) -> Optional[bytes]:
     full_path = _get_full_path(path)
     if not os.path.exists(full_path):

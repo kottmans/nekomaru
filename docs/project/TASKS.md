@@ -269,7 +269,7 @@ The task stays open for its acceptance criterion on a copy of the production dat
 
 ## T-034 — Write a post's replaced files only once the change commits
 
-**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
 **Depends on:** T-010
@@ -306,6 +306,61 @@ which T-010's round 3 found after a savepoint closed out of order.
 - Savepoints behave as in T-010: only the outermost commit makes the change.
 - Tests with real commits cover rollback, a savepoint closed or rolled back, and a
   committed change; the previous code fails them.
+
+### Implementation record — 2026-12-11
+
+- **One queue of file changes.** T-010's queue of deletions becomes a queue of changes kept
+  with the transaction that made them: `("delete", path)` or `("replace", staged, path)`.
+  The rules are T-010's: a released savepoint hands its changes to the transaction it was
+  begun in, only the outermost commit applies them, and any other end drops the
+  transaction's own. Dropping a replacement removes its staged file.
+- **Edits are staged.** `_sync_post_content(post, replace)` runs from `after_update` with
+  `replace=True`: the new content, a new custom thumbnail and the generated thumbnail are
+  written to `temporary-uploads/replace-<random>.dat` (not served, on the media volume,
+  purged after an hour like old uploads), and removing a custom thumbnail is queued. The
+  commit moves each staged file over the post's file with `files.replace` (`os.replace`).
+  A failed move after the commit is logged.
+- **The generated thumbnail** is made from the files as they will be: the custom thumbnail
+  or the content just given, or else what an earlier flush of the same transaction
+  staged, or else the stored file (`_pending_content`). `generate_post_thumbnail`, which
+  `szuru-admin --regenerate-thumbnails` uses outside any transaction, still writes at once.
+- **New posts** (`after_insert`, `replace=False`) are written at once, as before: their ID
+  is never given out again, so a rollback leaves only unused files. In the server, whose
+  sessions do not autoflush, a new post is inserted with its content, so its files are
+  written then. A post inserted before its content is given, as in tests that autoflush,
+  gets its files at the commit.
+- **Transaction ends identified robustly.** Writing the tests showed that the test suite's
+  savepoint listener begins a savepoint while the outermost transaction commits, so the
+  current savepoint at `after_commit` was not the transaction committing, and the one it
+  leaves behind was still named as the session's savepoint. Now `after_commit` only notes
+  the commit, and `after_transaction_end`, which names the transaction ending, applies,
+  hands on or drops its changes. A savepoint counts as current only if it belongs to the
+  current outermost transaction.
+- **Tests.**
+  - `tests/func/test_post_file_replacement.py` (10), with real commits in a schema of its
+    own:
+    - an edit rolled back after its flush leaves every file byte for byte, staged files
+      removed;
+    - an edit through the post edit handler, rejected by a later step (an invalid safety
+      after the tags step's flush), keeps the files and the checksum;
+    - a committed edit replaces content and thumbnail, also of another type;
+    - an edit in a savepoint closed or rolled back keeps the files; one in a released
+      savepoint waits for the outer commit;
+    - the generated thumbnail follows content staged by an earlier flush;
+    - a removed custom thumbnail comes back with a rollback;
+    - a new post has its files once flushed;
+    - a move that fails after the commit is logged.
+  - `tests/func/test_posts.py`: 21 tests that checked an existing post's files right
+    after a flush now commit first, as the API handlers do.
+  - **Mutation check:** the previous `posts.py` fails 9 of the 10 (the new post's case
+    behaves as before). Edits written at flush fail 6; staged files not removed fail 3;
+    the thumbnail made from the stored files only fails 1.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both 1794
+  passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19. black,
+  isort and flake8 pass on the changed files. In the development instance, rebuilt
+  (smoke 15 of 15), an edit through the API whose safety was invalid, after the tags
+  step's flush, answered 400 and left the post's file, thumbnail and checksum as they
+  were; an accepted edit replaced the file and the thumbnail. No staged file was left.
 
 ---
 

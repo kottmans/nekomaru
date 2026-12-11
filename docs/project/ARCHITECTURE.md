@@ -105,8 +105,18 @@ transaction. Releasing a savepoint hands them to the one it was begun in, and on
 outermost commit deletes files. Any other end of a transaction (a rollback, including
 after a failed flush; a savepoint closed while active; a session closed) forgets only
 that transaction's paths. That can leave files behind, but never a post without its
-media. This covers deleting a post and merging one into another (T-010-F002). Replaced
-content is still written when it is flushed ([T-034](TASKS.md#t-034)).
+media. This covers deleting a post and merging one into another (T-010-F002).
+
+An edit's files follow the same rule (T-034). When an existing post's content or custom
+thumbnail changes, the flush writes the new bytes, and the generated thumbnail made from
+them, to staged files in `temporary-uploads/` (not served, purged after an hour), and
+queues a replacement with the same transaction. The outermost commit moves each staged
+file over the post's file with one rename on the media volume. Removing a custom
+thumbnail waits likewise. A rollback, or a savepoint that ends without being released,
+removes its staged files and leaves the post's files as they were. A file that cannot be
+moved after the commit is logged. A new post's files are still written at its flush: its
+ID is never given out again, so a rollback leaves only files nothing uses. When an edit
+changes the file's type, the file under the old extension stays, as before.
 
 <a id="arch-personal-data"></a>
 
