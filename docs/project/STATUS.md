@@ -1,13 +1,14 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): built and in review
+**Current phase:** Phase 3 — Visual identity and homepage (NEKO-001): T-023 to T-025
+approved, push awaiting the maintainer's approval; follow-ups T-026 to T-028 Ready
 ([PRD-001](DECISIONS.md#prd-001), [WEB_SPEC](../WEB_SPEC.md)); Phase 1 complete
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
 resolvers are implemented and refuse links until configured.
 **Last updated:** 2026-12-10
-**Last verified against repository:** 2026-12-10 (`main` at `8d716dab`, local; `origin/main` at `ed3b60a6`)
+**Last verified against repository:** 2026-12-10 (`main` at `de9c13dc`, local; `origin/main` at `ed3b60a6`)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -21,17 +22,12 @@ resolvers are implemented and refuse links until configured.
 
 ## In progress
 
-- [T-023](TASKS.md#t-023) to [T-025](TASKS.md#t-025): WEB_SPEC, the Sticker theme and
-  brand assets in the client, and the new homepage. Rounds 1 and 2 of review requested
-  changes, and both sets of corrections are made.
-  - Round 2 left: the rendered-pair inventory, the dark compact-tag focus, and untagged
-    featured artwork.
-  - The corrections add per-theme category colours, a featured-eligibility rule, a
-    control and focus pass that found two more fixes, and the WEB_SPEC appendices.
-  - Rechecked in Chrome and Firefox on the development instance.
-  - Awaiting review round 3, the final pass under the maintainer's delegation. Not pushed.
-- [T-026](TASKS.md#t-026), Ready: the post list's safety toggles, an upstream control,
-  need a name, an exposed state and 3:1 boundaries.
+- Follow-ups from the Phase 3 review, all Ready:
+  - [T-026](TASKS.md#t-026): the post list's safety toggles, an upstream control, need a
+    name, an exposed state and 3:1 boundaries.
+  - [T-027](TASKS.md#t-027): a readable fallback for non-opaque category colours.
+  - [T-028](TASKS.md#t-028): check current saved tags before featuring, and treat
+    underscore-only tags as no description.
 
 ## Completed
 
@@ -90,6 +86,11 @@ resolvers are implemented and refuse links until configured.
   library scan is kept only when every library path opens alike in the sandbox.
   `fec0::/10` is refused, and aliases take the first known type. Approved in round 4, the
   final pass, with one accepted Medium limit; pushed.
+- [T-023](COMPLETED_TASKS.md#t-023) to [T-025](COMPLETED_TASKS.md#t-025) — WEB_SPEC
+  (WCAG 2.2 AA, measured rendered pairs and focus indicators), the Sticker theme and brand
+  assets in every view, and the new homepage. Approved with follow-ups in round 3, the
+  final pass, with three accepted Medium limits (T-026 to T-028). Local; the push awaits
+  the maintainer's approval.
 - **Phase 1 exit criteria met** (2026-12-10, with Gelbooru and Zerochan moved to Phase 4):
   - REQ-020 to REQ-028 and REQ-030 to REQ-032 verified for Danbooru (T-008, T-009, T-017);
   - REQ-029 for yande.re (T-014, T-019);
@@ -100,12 +101,13 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. Review round 3 (final pass) of T-023 to T-025. Then the push, after the maintainer's
-   approval. T-026 follows. The favicon's simplified mark is a draft derived from the logo, which the
-   maintainer may replace.
-2. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
+1. The push of T-023 to T-025, after the maintainer's approval. Phase 3's exit criteria
+   are then met, with T-026 to T-028 as follow-ups. The favicon's simplified mark is a
+   draft derived from the logo, which the maintainer may replace.
+2. T-026 to T-028, the Phase 3 follow-ups.
+3. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
    together, including site accounts and Gelbooru's terms of service.
-3. T-010 is carried in from the triage and starts with a read-only duplicate count on
+4. T-010 is carried in from the triage and starts with a read-only duplicate count on
    production.
 
 ## Current risks
