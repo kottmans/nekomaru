@@ -14,6 +14,35 @@ logger = logging.getLogger(__name__)
 DownloadError = fetch.DownloadError
 DownloadTooLargeError = fetch.DownloadTooLargeError
 
+_PAGE_TYPES = ("text/html", "application/xhtml+xml")
+_PAGE_STARTS = (b"<!doctype html", b"<html")
+
+
+class UnsupportedPageError(fetch.DownloadError):
+    """A link that gave a web page, not media, and that no site resolves."""
+
+    def __init__(self, host: str, site_name: Optional[str]) -> None:
+        if site_name:
+            first = (
+                "This %s link is not a post page the instance can import."
+                % (site_name)
+            )
+        else:
+            first = "Page links from %s cannot be imported." % host
+        super().__init__(
+            first
+            + " Paste the link of the image itself, upload the file, or use "
+            "the Nekomaru Importer browser extension while viewing the page."
+        )
+
+
+def _is_page(result: fetch.FetchResult) -> bool:
+    if mime.get_mime_type(result.content) != "application/octet-stream":
+        return False
+    content_type = (result.content_type or "").split(";")[0].strip().lower()
+    start = result.content[:512].lstrip().lower()
+    return content_type in _PAGE_TYPES or start.startswith(_PAGE_STARTS)
+
 
 def download(
     url: str,
@@ -34,7 +63,11 @@ def download(
     With the downloader privilege, yt-dlp runs first, in its sandbox, and the
     URL it prints is fetched instead. If yt-dlp fails or is unavailable, the
     URL itself is fetched; when that gives no recognized media, the yt-dlp
-    failure is reported.
+    failure is reported, except that a web page yt-dlp could not extract from
+    is reported as an unsupported page link.
+
+    A link that gives a web page rather than media is refused with a message
+    that names the alternatives (T-033).
     """
     assert url
     if chain is not None:
@@ -60,6 +93,11 @@ def download(
         chain.extend(result.chain)
     content = result.content
 
+    if _is_page(result) and not isinstance(
+        downloader_error, video_downloader.Unavailable
+    ):
+        host = fetch.parse_url(url).host
+        raise UnsupportedPageError(host, sources.site_name_for_host(host))
     if (
         downloader_error
         and mime.get_mime_type(content) == "application/octet-stream"

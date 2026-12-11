@@ -14,7 +14,6 @@ from szurubooru.func import fetch
 from szurubooru.func.sources import (
     base,
     danbooru,
-    gelbooru,
     limiter,
     yandere,
     zerochan,
@@ -26,7 +25,18 @@ from szurubooru.func.sources.base import (  # noqa: F401
     SourceError,
 )
 
-RESOLVERS = (danbooru, yandere, gelbooru, zerochan)
+RESOLVERS = (danbooru, yandere, zerochan)
+
+# Sites whose page links the server never fetches (REQ-036): their terms
+# forbid automated retrieval. The companion extension imports from them while
+# the user browses. Their media hosts are not listed, so a direct media link
+# keeps the behaviour of any other (REQ-022).
+EXTENSION_ONLY = {
+    "gelbooru.com": "Gelbooru",
+    "www.gelbooru.com": "Gelbooru",
+    "pixiv.net": "Pixiv",
+    "www.pixiv.net": "Pixiv",
+}
 
 
 def recognize(url: str) -> Optional[base.Recognized]:
@@ -36,11 +46,23 @@ def recognize(url: str) -> Optional[base.Recognized]:
     site's post route raises InvalidPostUrlError rather than returning None.
     """
     target = fetch.parse_url(url)
+    if target.host in EXTENSION_ONLY:
+        raise base.ExtensionOnlySiteError(EXTENSION_ONLY[target.host])
     parts = urllib.parse.urlsplit(url)
     for resolver in RESOLVERS:
         recognized = resolver.recognize(target, parts)
         if recognized:
             return recognized
+    return None
+
+
+def site_name_for_host(host: str) -> Optional[str]:
+    """The name of the site a resolver serves at the host, if any."""
+    for resolver in RESOLVERS:
+        if host in resolver.HOSTS:
+            if resolver is danbooru and host in danbooru.SAFE_HOSTS:
+                return danbooru.SAFE_NAME
+            return resolver.NAME
     return None
 
 

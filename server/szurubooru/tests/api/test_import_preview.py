@@ -128,3 +128,20 @@ def test_a_resolved_post_gets_its_canonical_page_as_source(
         posts.update_post_source.assert_called_once_with(
             post, "https://danbooru.donmai.us/posts/5"
         )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://gelbooru.com/index.php?page=post&s=view&id=1",
+        "https://www.pixiv.net/artworks/1",
+    ],
+)
+def test_preview_of_an_extension_only_site_is_refused(
+    fake_web, context_factory, user_factory, url
+):
+    with pytest.raises(base.ExtensionOnlySiteError) as ex:
+        preview(context_factory, user_factory(), url)
+
+    assert "Nekomaru Importer browser extension" in str(ex.value)
+    assert fake_web.requests == []

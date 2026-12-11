@@ -203,18 +203,32 @@ fetch.
 The whole submitted URL first passes the guarded fetch's URL rules (scheme, no user
 information). Recognition then needs an exact host from the table, the scheme's default
 port, and the site's post route. The post ID is ASCII digits without a leading zero, 1 to
-12 of them. On a post route, an ID that breaks this grammar, extra path segments, or a
-Gelbooru query with a selector missing or given twice are a typed error: "not a valid
-<site> post URL". The URL is not handled any other way. A URL on a site host that is not
-on the post route is not a post URL and is handled like any other URL. Of a recognized
-URL, only the host and the ID are used; the query and fragment are dropped after these
-checks.
+12 of them. On a post route, an ID that breaks this grammar or extra path segments are a
+typed error: "not a valid <site> post URL". The URL is not handled any other way. A URL on
+a site host that is not on the post route is not a post URL and is handled like any other
+URL. Of a recognized URL, only the host and the ID are used; the query and fragment are
+dropped after these checks.
+
+**Extension-only sites (REQ-036, T-033).** Before any site is asked, a URL on
+`gelbooru.com`, `www.gelbooru.com`, `pixiv.net` or `www.pixiv.net` is refused with a
+message naming the site and pointing to the companion extension. Those sites' terms
+forbid automated retrieval. Their media hosts are not refused, so a direct media URL is
+handled like any other. The Gelbooru resolver that T-015 built was retired with T-033.
+
+**Pages no site resolves (T-033).** A URL that no resolver recognizes is fetched as
+before, through yt-dlp first when the user may use it. When the result is a web page
+rather than media, the import is refused with a message. "Web page" means no media
+signature, and either an HTML content type or a body that starts as HTML.
+- The message says page links from that host cannot be imported. For the host of a
+  supported site, it says the link is not a post page instead.
+- It suggests the image's own link, a file upload or the extension.
+- A web page yt-dlp could not extract from gets the same message. "The video downloader
+  is not available" is still reported as such.
 
 | Site | Hosts (each its own origin) | Post route | API request, at the submitted host |
 |---|---|---|---|
 | Danbooru | `danbooru.donmai.us`; Safebooru: `safebooru.donmai.us`, `donmai.moe` | `/posts/<id>`, optionally ending in `/` | `/posts/<id>.json`, always at `danbooru.donmai.us` |
 | yande.re | `yande.re` | `/post/show/<id>`, optionally followed by `/` and one title segment | `/post.json?tags=id:<id>&api_version=2&include_tags=1` |
-| Gelbooru | `gelbooru.com` | `/index.php` with exactly one each of `page=post`, `s=view` and `id=<id>` | `/index.php?page=dapi&s=post&q=index&json=1&id=<id>`, then tag-type requests |
 | Zerochan | `www.zerochan.net`, `zerochan.net` | `/<id>` | `/<id>?json` |
 
 API requests always use `https` at the host submitted, and a refusal is reported, never
@@ -232,10 +246,10 @@ Verified on 2026-12-09 with read-only requests: Danbooru returns `file_url`, `md
 `tag_string_general`, `_artist`, `_copyright`, `_character` and `_meta`, and HTTP 404 for a
 missing post; yande.re returns the post with `file_url`, `md5`, `status` and a `tags`
 object of name to type, and an empty list for a missing post; Zerochan returns `full`,
-`hash` and a list of tag names without types; Gelbooru answers HTTP 401 without an API
-key, so its response format and tag type codes come from its documentation until T-015
-verifies them with an account. Safebooru answered HTTP 403 to the same anonymous request
-that Danbooru answered; T-009 checks it with the configured identification.
+`hash` and a list of tag names without types. (Gelbooru, whose resolver T-015 built and
+T-033 retired, answered HTTP 401 without an API key.) Safebooru answered HTTP 403 to the
+same anonymous request that Danbooru answered; T-009 checks it with the configured
+identification.
 
 **What the site allows.** The import takes only the original file that the site's answer,
 for that origin and the configured account, offers. If the answer omits the original file
@@ -261,7 +275,6 @@ url_import:
     refused_networks: [] # further networks to refuse, e.g. the host's own public address
     sites:
         danbooru: {login: null, api_key: null}     # optional
-        gelbooru: {user_id: null, api_key: null}   # required by Gelbooru's API
         zerochan: {username: null}                 # required by Zerochan's API rules
 ```
 
@@ -269,23 +282,21 @@ url_import:
   with empty values.
 - **Binding.** A site's credentials and identification are attached only to requests to
   that site's API, over `https`, at the exact origin the API request was built for:
-  Danbooru's as HTTP Basic authentication, Gelbooru's in the query string as its
-  documentation requires, Zerochan's username in the User-Agent `<project> - <username>`
-  that its rules require. API requests follow no redirects: a redirect is an unexpected
-  answer. Media requests carry no site credentials and use the general User-Agent.
+  Danbooru's as HTTP Basic authentication, and Zerochan's username in the User-Agent
+  `<project> - <username>` that its rules require. API requests follow no redirects: a
+  redirect is an unexpected answer. Media requests carry no site credentials and use the
+  general User-Agent.
 - A site that needs a value refuses its links with an error that says so until the value
   is configured.
 - **Request limits.** One limiter in the server process keeps a minimum interval per site:
-  1 s for yande.re, Gelbooru and Zerochan (whose limit is 60 a minute), 0.5 s for
-  Danbooru. A caller reserves the next free slot atomically under a lock and waits for it;
-  if the wait would exceed 5 s it reserves nothing and fails as busy. Every API request
-  counts, including Gelbooru's tag-type requests and preview requests. HTTP 429 or 503
-  from a site starts a cooldown for that site shared by all callers: until it ends, every
-  request to the site fails at once with an error giving the time left. The cooldown is
+  1 s for yande.re and Zerochan (whose limit is 60 a minute), 0.5 s for Danbooru. A
+  caller reserves the next free slot atomically under a lock and waits for it; if the
+  wait would exceed 5 s it reserves nothing and fails as busy. Every API request counts,
+  including preview requests. HTTP 429 or 503 from a site starts a cooldown for that site
+  shared by all callers: until it ends, every request to the site fails at once with an
+  error giving the time left. The cooldown is
   the site's `Retry-After`, or 60 s without one, at most 10 minutes. Nothing is retried
   automatically, and no anti-bot measure is worked around.
-- **Gelbooru tag types** come from tag-type requests listing at most 100 names each, within
-  a URL length limit, until every name has an answer or a request fails.
 
 ### Diagnostics (REQ-028)
 
@@ -325,8 +336,8 @@ Tag import happens only for names a client submits in `tags` with an entry in `t
 Names without an entry are handled as today. A content-only edit never changes tags.
 
 **Names.** A name with a type is trimmed, lowercased, has each run of whitespace replaced
-by one underscore, and loses leading and trailing underscores. Danbooru, yande.re and
-Gelbooru names already have this form; Zerochan's `Blue Hair` becomes `blue_hair`. A name
+by one underscore, and loses leading and trailing underscores. Danbooru and yande.re
+names already have this form; Zerochan's `Blue Hair` becomes `blue_hair`. A name
 the instance's `tag_name_regex` then rejects is left out and reported as rejected. Names
 that normalize to the same name, or that match names of the same existing tag, become one
 tag, reported as merged; its type is the first known type in submission order.
@@ -334,14 +345,15 @@ tag, reported as merged; its type is the first known type in submission order.
 **Types.** Sites' types are brought to one vocabulary. A type selects a category: the one
 `url_import.type_categories` maps it to, or, for a type with no entry, the category of the
 same name, compared without case. An entry that names a category the instance does not
-have selects none. A type that is not known, which includes every Zerochan tag and any
-Gelbooru tag whose type request failed, is sent as `null` and selects none.
+have selects none. A type that is not known, which includes every Zerochan tag, is sent
+as `null` and selects none. A resolver can mark its types as incomplete; the preview then
+says so. Only the retired Gelbooru resolver did, and the field is kept for later
+resolvers.
 
 | Site | Types as the site gives them | Type used |
 |---|---|---|
 | Danbooru | general, artist, copyright, character, meta | the same |
 | yande.re | general, artist, copyright, character, circle, faults | the same |
-| Gelbooru | tag, artist, copyright, character, metadata (numeric codes 0, 1, 3, 4, 5) | general, artist, copyright, character, meta |
 | Zerochan | none through its API | `null` |
 
 [DATA_SOURCES](../DATA_SOURCES.md) is now this table's home and holds each site's API details.

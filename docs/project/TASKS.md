@@ -164,59 +164,7 @@ T-026 to T-028 are complete; their records are in [COMPLETED_TASKS](COMPLETED_TA
 
 <a id="t-015"></a>
 
-## T-015 — Implement the Gelbooru resolver
-
-**Status:** Blocked; to be cancelled by [T-033](#t-033). The maintainer decided on
-2026-12-10 that Gelbooru stays extension-only ([DEC-006](DECISIONS.md#dec-006), REQ-036).
-Gelbooru's terms of service, read that day, forbid using "any automated process to
-retrieve or index any portion of the site", except public search engines. The resolver is
-implemented and refuses links, since no account is configured. T-033 retires it. Its
-review ([round 1](reviews/T-015.md#round-1)) stays blocked and will not be completed.
-**Owner:** Implementer
-**Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
-**Depends on:** T-017
-**Relevant context:** REQUIREMENTS §4 future scope (deferred from REQ-029); REQ-030,
-REQ-031; REQ-021 to REQ-028 as they apply to Gelbooru;
-the API key and user ID Gelbooru may require are instance configuration, never committed
-
-### Acceptance criteria
-
-From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
-
-- The Gelbooru resolver joins the registry: the post request and the tag-type requests carry the configured key, bound to the API origin; tag types are fetched in requests of at most 100 names within a URL length limit, checked for completeness, and a failed or partial lookup imports the rest with `null` types and reports it; without a configured key the link fails with an error that says so; the response format and type codes are verified against the live API with an account.
-- Offline tests with synthetic answers cover the exact hosts and post route, the ID
-  grammar and an invalid ID on the post route, look-alikes, an omitted original, a
-  refused, rate-limited, slow and malformed answer, an API redirect, and a checksum
-  mismatch where a checksum applies.
-- With synthetic markers as configured values, no marker reaches a media request, log,
-  error, exception or response.
-- Every Gelbooru API request counts in the limiter, and a 429 starts the shared cooldown.
-- A Gelbooru post imports end to end in the development instance with its tags under the
-  tag rules, and importing it again is refused as a duplicate.
-
-### Implementation record — 2026-12-10
-
-`server/szurubooru/func/sources/gelbooru.py` joins the registry. `gelbooru.com`
-`/index.php` with exactly one each of `page=post`, `s=view` and `id=<id>` is a post URL;
-a missing or repeated selector or an invalid ID there is an error. Without
-`url_import.sites.gelbooru.user_id` and `api_key`, a link fails with "Importing from
-Gelbooru needs settings this instance does not have." before any request, and Gelbooru
-is not listed in `importSites`. With them, the post request and the tag-type requests (at
-most 100 names and about 1,800 characters of names each) carry the key in the query
-string, as Gelbooru documents, to the API origin only, with no redirects; neither the key
-nor the user ID appears in an error, a log or a media request. Type codes 0, 1, 3, 4 and
-5 map to general, artist, copyright, character and meta; a name a type request did not
-answer gets no type, and the preview then says `typesIncomplete`, which the upload page
-shows. `md5` is checked.
-
-Tests: `tests/func/test_sources_gelbooru_zerochan.py`, with synthetic answers shaped
-after Gelbooru's documentation. In the development instance an unconfigured Gelbooru link
-is refused with that error.
-
-**Not verified:** the live response format and type codes, and an end-to-end import, both
-of which need the account values in the development instance's configuration.
-
----
+T-015 was cancelled after implementation: [its record](COMPLETED_TASKS.md#t-015).
 
 <a id="t-016"></a>
 
@@ -265,8 +213,9 @@ upload page lists them under "no type".
 **Established on 2026-12-10:** `hash` is the MD5 of the full file (it matched a downloaded
 file), so it is checked; a missing entry is HTTP 404 with an empty JSON object.
 
-Tests: `tests/func/test_sources_gelbooru_zerochan.py`. In the development instance an
-unconfigured Zerochan link is refused with that error.
+Tests: `tests/func/test_sources_gelbooru_zerochan.py`, renamed
+`tests/func/test_sources_zerochan.py` when T-033 removed the Gelbooru tests. In the
+development instance an unconfigured Zerochan link is refused with that error.
 
 **Not verified:** an end-to-end import, which needs the username in the development
 instance's configuration.
@@ -424,7 +373,7 @@ T-032 was cancelled before it started: [its record](COMPLETED_TASKS.md#t-032).
 
 ## T-033 — Refuse unsupported page links clearly and retire the Gelbooru resolver
 
-**Status:** Ready
+**Status:** Ready for review (built 2026-12-10)
 **Owner:** Implementer
 **Phase:** 4
 **Depends on:** T-015 (the code it retires)
@@ -445,6 +394,68 @@ display
 - The Gelbooru resolver, its configuration keys and its tests are removed. T-015 moves to
   COMPLETED_TASKS as Cancelled, with this reason.
 - Exact host names are matched. Tests cover both sites and a look-alike host.
+
+### Implementation record — 2026-12-10
+
+**Extension-only sites.** `sources.EXTENSION_ONLY` lists `gelbooru.com`,
+`www.gelbooru.com`, `pixiv.net` and `www.pixiv.net`. `sources.recognize` refuses those
+hosts before any resolver runs, so neither the preview nor an upload makes a request.
+The message (`ExtensionOnlySiteError`) is: "This instance does not import Gelbooru page
+links, because Gelbooru's terms forbid automated retrieval. Import the post with the
+Nekomaru Importer browser extension while viewing its page, or upload the file."
+- Hosts are compared exactly, after the guarded fetch's URL rules lowercase them.
+- Media hosts such as `img3.gelbooru.com` and `i.pximg.net` are not listed, so a direct
+  media link behaves as before (REQ-022).
+
+**Pages no site resolves.** `net.download` now checks what it fetched. A result with no
+media signature and either an HTML content type or a body starting `<!doctype html` or
+`<html` is refused with `UnsupportedPageError`:
+- "Page links from example.com cannot be imported. Paste the link of the image itself,
+  upload the file, or use the Nekomaru Importer browser extension while viewing the
+  page."
+- On a supported site's host, such as a yande.re tag search, the first sentence is
+  instead "This yande.re link is not a post page the instance can import."
+- When yt-dlp ran and could not extract, the same message replaces its error. When
+  yt-dlp is unavailable, that is still what is reported. Content that is not a page and
+  not media keeps today's error.
+
+**Gelbooru retired.** Removed: `func/sources/gelbooru.py`, the `url_import.sites.gelbooru`
+keys in `config.yaml.dist`, its fake-web hosts, and its tests. The Zerochan tests from the
+shared file moved to `tests/func/test_sources_zerochan.py`. T-015 moved to COMPLETED_TASKS
+as cancelled. The resolver interface's `types_complete` flag, and the upload page's
+"types incomplete" note, are now unused. They are kept for later resolvers.
+
+**Records.** ARCHITECTURE §6a and DATA_SOURCES describe the refusals and drop Gelbooru.
+DATA_SOURCES had also kept two older errors, now corrected. It still described Safebooru
+links as asked "at the submitted origin" (T-030 changed that). It still called Zerochan
+"not yet verified end to end", which T-016's end-to-end import had settled.
+
+**Tests.**
+- `tests/func/test_unsupported_links.py`:
+  - both sites and both host forms, with and without the post route, refused before
+    any request;
+  - look-alike hosts and media hosts not refused;
+  - the page message by content type and by body;
+  - the supported-site wording;
+  - media labelled `text/html` still accepted;
+  - unknown non-page content unchanged;
+  - yt-dlp's extraction failure on a page;
+  - yt-dlp unavailable.
+- `tests/api/test_import_preview.py`: an extension-only link refused by the preview.
+- `tests/func/test_net_download.py`: the yt-dlp fallback test now expects the page
+  message.
+- Server suite: 1671 passed, 10 skipped, 1 xfailed, both against PostgreSQL 19 and the
+  image's own PostgreSQL.
+
+**Development instance** (rebuilt from this tree; checked on 2026-12-10):
+- **API:** Gelbooru and Pixiv post links are refused by the preview and by an upload,
+  with the message above. `https://example.com/` and a yande.re tag search are refused
+  with the page message, both for the regular user and for the administrator. The
+  administrator's upload ran yt-dlp first.
+- **Upload page:** in headless Chrome, the Gelbooru message appears on the link's row as
+  soon as the link is added, and again on submit. The `example.com` message appears on
+  upload.
+- **Smoke test:** 15 passed, including a direct media URL upload.
 
 ---
 

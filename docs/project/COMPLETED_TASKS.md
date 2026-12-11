@@ -2463,3 +2463,71 @@ The maintainer imports only from sites Phase 4 already covers, and traces images
 elsewhere to their Pixiv or Danbooru source. So a fallback would serve no site in use.
 gallery-dl was declined ([DEC-006 amendment](DECISIONS.md#dec-006-gallery-dl)), and this
 evaluation was not started.
+
+---
+
+<a id="t-015"></a>
+
+## T-015 — Implement the Gelbooru resolver
+
+**Status:** Cancelled after implementation
+**Completed:** 2026-12-10
+**Owner:** Implementer
+**Phase:** 4 (moved from Phase 1 by the maintainer, 2026-12-10)
+**Depends on:** T-017
+**Relevant context:** REQUIREMENTS §4 future scope (deferred from REQ-029); REQ-030,
+REQ-031; REQ-021 to REQ-028 as they apply to Gelbooru;
+the API key and user ID Gelbooru may require are instance configuration, never committed
+
+### Acceptance criteria
+
+From [ARC-001](DECISIONS.md#arc-001) as amended and [ARCHITECTURE §6a](ARCHITECTURE.md#arch-url-import-design):
+
+- The Gelbooru resolver joins the registry: the post request and the tag-type requests carry the configured key, bound to the API origin; tag types are fetched in requests of at most 100 names within a URL length limit, checked for completeness, and a failed or partial lookup imports the rest with `null` types and reports it; without a configured key the link fails with an error that says so; the response format and type codes are verified against the live API with an account.
+- Offline tests with synthetic answers cover the exact hosts and post route, the ID
+  grammar and an invalid ID on the post route, look-alikes, an omitted original, a
+  refused, rate-limited, slow and malformed answer, an API redirect, and a checksum
+  mismatch where a checksum applies.
+- With synthetic markers as configured values, no marker reaches a media request, log,
+  error, exception or response.
+- Every Gelbooru API request counts in the limiter, and a 429 starts the shared cooldown.
+- A Gelbooru post imports end to end in the development instance with its tags under the
+  tag rules, and importing it again is refused as a duplicate.
+
+### Implementation record — 2026-12-10
+
+`server/szurubooru/func/sources/gelbooru.py` joins the registry. `gelbooru.com`
+`/index.php` with exactly one each of `page=post`, `s=view` and `id=<id>` is a post URL;
+a missing or repeated selector or an invalid ID there is an error. Without
+`url_import.sites.gelbooru.user_id` and `api_key`, a link fails with "Importing from
+Gelbooru needs settings this instance does not have." before any request, and Gelbooru
+is not listed in `importSites`. With them, the post request and the tag-type requests (at
+most 100 names and about 1,800 characters of names each) carry the key in the query
+string, as Gelbooru documents, to the API origin only, with no redirects; neither the key
+nor the user ID appears in an error, a log or a media request. Type codes 0, 1, 3, 4 and
+5 map to general, artist, copyright, character and meta; a name a type request did not
+answer gets no type, and the preview then says `typesIncomplete`, which the upload page
+shows. `md5` is checked.
+
+Tests: `tests/func/test_sources_gelbooru_zerochan.py`, with synthetic answers shaped
+after Gelbooru's documentation. In the development instance an unconfigured Gelbooru link
+is refused with that error.
+
+**Not verified:** the live response format and type codes, and an end-to-end import, both
+of which need the account values in the development instance's configuration.
+
+### Cancellation — 2026-12-10
+
+The maintainer decided on 2026-12-10 that Gelbooru stays extension-only
+([DEC-006](DECISIONS.md#dec-006), REQ-036). Gelbooru's terms of service, read that day,
+forbid using "any automated process to retrieve or index any portion of the site", except
+public search engines. The resolver was never configured with an account, so it refused
+every link and was never verified live. Its review ([round 1](reviews/T-015.md#round-1))
+was blocked on that verification and was not completed.
+
+[T-033](TASKS.md#t-033) retired the resolver, its configuration keys and its tests.
+Gelbooru links are now refused before any request, with a message that points to the
+browser extension.
+
+The status before cancellation read: "Blocked; to be cancelled by T-033", followed by the
+reason above.

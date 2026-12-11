@@ -85,6 +85,16 @@ class PostNotShownError(SourceError):
         )
 
 
+class ExtensionOnlySiteError(SourceError):
+    def __init__(self, site_name: str) -> None:
+        super().__init__(
+            "This instance does not import %s page links, because %s's terms "
+            "forbid automated retrieval. Import the post with the Nekomaru "
+            "Importer browser extension while viewing its page, or upload the "
+            "file." % (site_name, site_name)
+        )
+
+
 class SiteRefusedError(SourceError):
     def __init__(self, site_name: str, post_id: int) -> None:
         super().__init__(

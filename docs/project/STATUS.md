@@ -5,8 +5,9 @@ and pushed; follow-ups T-026 to T-028 complete and pushed ([PRD-001](DECISIONS.m
 [WEB_SPEC](../WEB_SPEC.md)). Phases 1 and 3 complete; Phase 4 is scoped (DEC-006)
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
-protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision; their
-resolvers are implemented and refuse links until configured.
+protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision.
+Zerochan imports end to end with the maintainer's username; Gelbooru is extension-only,
+and its resolver is retired by T-033.
 **Last updated:** 2026-12-10
 **Last verified against repository:** 2026-12-10 (`origin/main` at `d32641dd`)
 **Owner:** Planner; task owners update their own entries
@@ -22,7 +23,9 @@ resolvers are implemented and refuse links until configured.
 
 ## In progress
 
-- None. [T-010](TASKS.md#t-010) is next.
+- Built on 2026-12-10, committed locally, not pushed, and waiting for review:
+  [T-010](TASKS.md#t-010), [T-012](TASKS.md#t-012)'s preparation,
+  [T-030](TASKS.md#t-030) and [T-033](TASKS.md#t-033).
 
 ## Completed
 
@@ -45,10 +48,9 @@ resolvers are implemented and refuse links until configured.
   delegation.
 - [T-005](COMPLETED_TASKS.md#t-005) — tests-only CI; the first run on the fork passed
   (server suite 1257 passed). Phase 0 is complete.
-- [T-015](TASKS.md#t-015) and [T-016](TASKS.md#t-016) — Gelbooru and Zerochan resolvers
-  implemented and tested offline, and pushed. Moved to Phase 4 by the maintainer
-  (2026-12-10). Zerochan stays in scope and needs the maintainer's username; Gelbooru is
-  extension-only, so its resolver is to be retired (T-033).
+- [T-015](COMPLETED_TASKS.md#t-015) — the Gelbooru resolver, implemented and pushed, then
+  cancelled: the maintainer made Gelbooru extension-only (2026-12-10), and T-033 retires
+  the resolver. The Zerochan resolver ([T-016](TASKS.md#t-016)) stays in Phase 4.
 - [T-014](COMPLETED_TASKS.md#t-014) — yande.re post URLs import end to end with their typed
   tags, through Moebooru's visibility filter (T-019); pushed.
 - [T-017](COMPLETED_TASKS.md#t-017) — tags with their types, and the upload page's tag
@@ -124,7 +126,7 @@ resolvers are implemented and refuse links until configured.
      2026-12-10, in review);
    - [T-031](TASKS.md#t-031): a Konachan resolver;
    - [T-033](TASKS.md#t-033): Gelbooru and Pixiv links refused clearly, and the Gelbooru
-     resolver retired (T-015 cancelled);
+     resolver retired (built 2026-12-10, in review; T-015 cancelled);
    - [T-016](TASKS.md#t-016): Zerochan imports end to end in the development instance
      with the maintainer's username (2026-12-10); the rest of its review is next.
 

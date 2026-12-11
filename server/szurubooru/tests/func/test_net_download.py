@@ -146,4 +146,10 @@ def test_video_downloader_failure_on_a_page_is_a_download_error(
     with patch.object(video_downloader, "extract_url", side_effect=failure()):
         with pytest.raises(net.DownloadError) as ex:
             net.download(fake_web.url("/page"), use_video_downloader=True)
-    assert isinstance(ex.value, failure)
+    # T-033: a page yt-dlp could not extract from is an unsupported page link.
+    expected = (
+        net.UnsupportedPageError
+        if failure is video_downloader.ExtractionError
+        else failure
+    )
+    assert isinstance(ex.value, expected)
