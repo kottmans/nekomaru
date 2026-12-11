@@ -92,7 +92,7 @@ Their follow-ups are T-026 to T-028 below.
 
 ## T-026 — Make the post list's safety filter buttons accessible
 
-**Status:** Ready
+**Status:** In Review, with T-027 and T-028
 **Owner:** Implementer
 **Phase:** 3
 **Depends on:** T-024
@@ -117,6 +117,50 @@ The post list's three safety toggles are coloured squares without text:
   themes, and the state is not conveyed by colour alone.
 - Keyboard operation and the existing shortcuts keep working.
 - The WEB_SPEC §9 checks pass without the exception for these toggles.
+
+### Implementation record — 2026-12-10
+
+- `posts_header.tpl`: each toggle is a `<button type='button'>` named Safe, Sketchy or
+  Unsafe. It carries `aria-pressed` and an `aria-hidden` check icon. It keeps upstream's
+  `data-safety`, `mousetrap` and `disabled` classes, so upstream's handling and styles
+  still apply.
+- `posts_header_view.js`: the click handler uses `currentTarget`, so a click on the icon
+  toggles the button. It keeps `aria-pressed` in step with the `disabled` class.
+- `nekomaru-theme.styl`:
+  - every toggle has a 2 px outline in the sticker outline colour: 14.44:1 on the light
+    ground, 13.24:1 on the dark one;
+  - a shown rating has its safety colour and the check mark, with text at least 8.99:1
+    (light) and 9.79:1 (dark);
+  - a hidden rating has no fill, muted text and no check mark;
+  - the selectors match upstream's specificity, and the theme is bundled last.
+- **Phone width:** upstream's header never wraps. Firefox does not break at the
+  template's `<wbr>` under `nowrap`, so the wider labelled toggles scrolled the 375 px
+  post list sideways. The header's search form now wraps at 1000 px and below, and each
+  toggle and link stays on one line.
+
+**Checks** (Chrome, development instance, final tree):
+- Both themes at 1280 and 375 px: names, `aria-pressed`, the check mark matching the
+  state, outline and text contrast as above, and no horizontal scrolling.
+- Accessibility tree: `button "Safe" pressed=true`, `button "Sketchy" pressed=true`,
+  `button "Unsafe" pressed=false`.
+- Mouse: a click toggles a rating, and so does a click on its icon. Keyboard: Tab reaches
+  each toggle; Space and Enter toggle it.
+- Upstream's shortcuts still work: `p` focuses the first post, `q` the search field.
+
+**Regression for T-026 to T-028** (WEB_SPEC §9, Chrome and Firefox, the same build):
+- **Rendered and control sweep:** 92 combinations in each browser, with 2,388 and 2,383
+  measurements. No failures and no horizontal scrolling. The safety-toggle exception is
+  removed from the check.
+- **Appendices:** Appendix A now has 65 distinct pairs, all meeting their target and seen
+  in both browsers. Appendix B has 962 focus stops in Chrome and 958 in Firefox, all with
+  an indicator.
+- **Other passes:**
+  - forms and registration in both browsers, with self-registration enabled on the
+    development instance for the run, restored to `nobody`, and no account created;
+  - accessible names, the resize lifecycle, the self-test and the untagged-featured
+    check.
+- eslint 8.33.0 is clean on the changed files. prettier 2.7.1 is clean on them, apart from
+  upstream's existing lines in `post_main_controller.js`.
 
 
 <a id="t-027"></a>

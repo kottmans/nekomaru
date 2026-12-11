@@ -326,6 +326,48 @@ form.show-validation .input
 .darktheme .file-dropper-holder .file-dropper
     border-color: $input-enabled-border-color-darktheme
 
+/* Post list safety toggles. The outline identifies each toggle; a shown rating
+   has its safety colour and a check mark, so the state does not rest on colour. */
+// [data-safety] matches upstream's .safety.safety-* specificity; the theme is bundled last.
+.post-list-header .safety[data-safety]
+    display: inline-flex
+    align-items: center
+    gap: 0.35em
+    padding: 0.2em 0.85em
+    border: 2px solid $sticker-outline-color
+    box-shadow: none
+    font-family: $display-font
+    font-weight: 600
+    color: $text-color
+    .fa-check
+        font-size: 0.85em
+    &[aria-pressed=false]
+        background: transparent
+        color: $inactive-link-color
+        .fa-check
+            visibility: hidden
+    &.safety-safe[aria-pressed=true]
+        background: $safety-safe
+    &.safety-sketchy[aria-pressed=true]
+        background: $safety-sketchy
+    &.safety-unsafe[aria-pressed=true]
+        background: $safety-unsafe
+// Upstream's header never wraps; with labelled toggles the row needs to on phones.
+// Firefox does not break at the template's <wbr> under nowrap.
+.post-list-header form.search
+    @media (max-width: 1000px)
+        white-space: normal
+    .safety[data-safety], .append
+        white-space: nowrap
+.darktheme .post-list-header .safety[data-safety]
+    border-color: $sticker-outline-color-darktheme
+    box-shadow: none
+    &[aria-pressed=true]
+        color: $chip-text-color-darktheme
+    &[aria-pressed=false]
+        background: transparent
+        color: $inactive-link-color-darktheme
+
 /* Muted text and links. Upstream's mid-grey read on both light and dark grounds;
    the theme's muted colours need their dark variant wherever upstream has none. */
 a.icon

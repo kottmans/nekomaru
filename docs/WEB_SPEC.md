@@ -186,6 +186,13 @@ list each such element they find; the 2026-12-10 checks found none in the checke
   validation keep the ring.
 - **Messages:** info, error and success keep their meaning colours, with rounded corners and
   a 2 px border.
+- **Post list safety toggles:** three buttons named Safe, Sketchy and Unsafe.
+  - Each shows its state with `aria-pressed` and has a 2 px outline in the sticker outline
+    colour.
+  - A rating that is shown has its safety colour and a check mark.
+  - A rating that is hidden has no fill, muted text and no check mark, so the state never
+    rests on colour alone.
+  - Clicking, Space and Enter toggle them; upstream's `p` and `q` shortcuts are kept.
 - **Post thumbnails:** framed in the link blue, as upstream frames them in its main colour.
 
 <a id="homepage"></a>
@@ -293,10 +300,6 @@ The NEKO-001 browser matrix, which [TESTING §5](project/TESTING.md#manual) refe
   is compared with the background around it: its border, or its fill when the fill stands
   out more. Both need 3:1 (1.4.11). A button drawn as text alone has no boundary, and its
   label identifies it.
-  - One known exception: the post list's safety toggles. These are upstream controls the
-    theme does not change, and they measure 1.29:1 to 2.00:1 on the light ground.
-    [T-026](project/TASKS.md#t-026) tracks them; until then the check lists them
-    separately.
 - **Focus pass**, both themes, signed in as an administrator so every control is present:
   - Tab through every stop of the homepage, post list, post, post editing, upload, tags,
     tag, tag editing (with an implication), pools, pool, pool editing, comments, users,

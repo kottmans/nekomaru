@@ -5,9 +5,12 @@
         %><input class='mousetrap' type='submit' value='Search'/><%
         %><wbr/><%
         %><% if (ctx.enableSafety) { %><%
-            %><input data-safety=safe type='button' class='mousetrap safety safety-safe <%- ctx.settings.listPosts.safe ? '' : 'disabled' %>'/><%
-            %><input data-safety=sketchy type='button' class='mousetrap safety safety-sketchy <%- ctx.settings.listPosts.sketchy ? '' : 'disabled' %>'/><%
-            %><input data-safety=unsafe type='button' class='mousetrap safety safety-unsafe <%- ctx.settings.listPosts.unsafe ? '' : 'disabled' %>'/><%
+            %><% for (let safety of ['safe', 'sketchy', 'unsafe']) { %><%
+                %><button type='button' data-safety='<%- safety %>' class='mousetrap safety safety-<%- safety %> <%- ctx.settings.listPosts[safety] ? '' : 'disabled' %>' aria-pressed='<%- ctx.settings.listPosts[safety] ? 'true' : 'false' %>'><%
+                    %><i class='fa fa-check' aria-hidden='true'></i><%
+                    %><%- safety.charAt(0).toUpperCase() + safety.slice(1) %><%
+                %></button><%
+            %><% } %><%
         %><% } %><%
         %><wbr/><%
         %><a class='mousetrap button append' href='<%- ctx.formatClientLink('help', 'search', 'posts') %>'>Syntax help</a><%

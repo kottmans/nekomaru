@@ -292,8 +292,11 @@ class PostsHeaderView extends events.EventTarget {
 
     _evtSafetyButtonClick(e, url) {
         e.preventDefault();
-        e.target.classList.toggle("disabled");
-        const safety = e.target.getAttribute("data-safety");
+        // currentTarget: a click on the button's icon targets the icon.
+        const buttonNode = e.currentTarget;
+        const shown = buttonNode.classList.toggle("disabled") === false;
+        buttonNode.setAttribute("aria-pressed", shown ? "true" : "false");
+        const safety = buttonNode.getAttribute("data-safety");
         let browsingSettings = settings.get();
         browsingSettings.listPosts[safety] =
             !browsingSettings.listPosts[safety];
