@@ -22,9 +22,12 @@ resolvers are implemented and refuse links until configured.
 ## In progress
 
 - [T-023](TASKS.md#t-023) to [T-025](TASKS.md#t-025): WEB_SPEC, the Sticker theme and
-  brand assets in the client, and the new homepage. Built and checked in the development
-  instance, in Chrome and Firefox, both themes, desktop and phone widths, with a keyboard
-  pass. In review, not pushed.
+  brand assets in the client, and the new homepage. Review round 1 requested changes:
+  form-state contrast and focus, the current-page navigation state, the featured
+  artwork's text alternative, and a resize error after leaving the homepage. Corrected
+  and rechecked in the development instance, in Chrome and Firefox: a rendered-contrast
+  sweep of 92 combinations each, a form pass and a homepage lifecycle check. Awaiting
+  review round 2; not pushed.
 
 ## Completed
 
@@ -93,8 +96,7 @@ resolvers are implemented and refuse links until configured.
 
 ## Next
 
-1. The independent review of T-023 to T-025. Then the push, after the maintainer's
-   approval. The favicon's simplified mark is a draft derived from the logo, which the
+1. Review round 2 of T-023 to T-025. Then the push, after the maintainer's approval. The favicon's simplified mark is a draft derived from the logo, which the
    maintainer may replace.
 2. T-015 and T-016 wait for Phase 4, where Gelbooru, Zerochan and other sites are decided
    together, including site accounts and Gelbooru's terms of service.
