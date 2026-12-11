@@ -235,10 +235,15 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
 - **Featured artwork must have a descriptive tag.** Tags are how the collection describes
   its artwork, and they are the text alternative.
   - A tag is descriptive if it leaves visible text once underscores are read as spaces.
-    `___`, or a name of invisible characters or combining marks only, is not.
+  - Not visible: whitespace, control and format characters, combining marks,
+    default-ignorable characters (such as the Hangul fillers), and the blank Braille
+    pattern U+2800. So `___`, `⠀` or `ㅤ` alone is not descriptive.
+  - A character that only some fonts draw blank cannot be detected this way.
   - The alternative text lists descriptive tags only.
   - The post view's "Feature this post" action reads the post as saved on the server now,
-    bypassing the client's cached copy and ignoring unsaved edits. Without a descriptive
+    and ignores unsaved edits.
+  - That read bypasses the client's cached copy and the browser's HTTP cache: it uses a
+    request URL not used before and asks caches to revalidate. Without a descriptive
     tag it refuses with: "Give this post a tag with a readable name and save it before
     featuring it: the homepage describes featured artwork by its tags."
   - If the featured post has no descriptive tag, the homepage does not show the featured

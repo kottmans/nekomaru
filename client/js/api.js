@@ -8,6 +8,7 @@ const uri = require("./util/uri.js");
 
 let fileTokens = {};
 let remoteConfig = null;
+let freshRequestCount = 0;
 
 class Api extends events.EventTarget {
     constructor() {
@@ -38,8 +39,8 @@ class Api extends events.EventTarget {
     }
 
     get(url, options) {
-        // noCache: ask the server even when a response is cached, and cache
-        // the new one.
+        // noCache: ask the server even when a response is cached here or in
+        // the browser's HTTP cache, and cache the new one under `url`.
         if (url in this.cache && !(options && options.noCache)) {
             return new Promise((resolve, reject) => {
                 resolve(this.cache[url]);
@@ -386,6 +387,15 @@ class Api extends events.EventTarget {
             let req = requestFactory(fullUrl);
 
             req.set("Accept", "application/json");
+
+            if (options.noCache) {
+                // A request URL the browser has not used cannot be answered
+                // from its HTTP cache; the headers ask caches on the way to
+                // revalidate too.
+                req.query({ _fresh: `${Date.now()}-${++freshRequestCount}` });
+                req.set("Cache-Control", "no-cache");
+                req.set("Pragma", "no-cache");
+            }
 
             if (query) {
                 req.query(query);
