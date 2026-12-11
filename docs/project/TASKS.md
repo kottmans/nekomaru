@@ -204,6 +204,49 @@ English message detail, or when the stored post was gone before its lookup. Now:
 - The existing `nontransacted_session` fixture waits forever for the autouse
   transaction's locks and is used by no test. It is left as it is.
 
+### Review round 2 corrections — 2026-12-11
+
+[Review round 2](reviews/T-010.md#round-2) resolved T-010-F001 and kept
+[T-010-F002](reviews/T-010.md#t-010-f002) open. Closing an active savepoint rolls its
+statements back without a rollback event, and only the outermost transaction's end
+cleared the queue, so the files of a post that survived went at the outer commit. An
+explicit savepoint rollback cleared the whole queue, so files of deletions made before
+the savepoint stayed behind. Request handlers use the outermost transaction only, but the
+hook's guarantee did not hold. Now:
+- the paths wait with the transaction that deleted the row: the innermost savepoint, or
+  the outermost transaction (`get_nested_transaction()` or `get_transaction()`);
+- releasing a savepoint hands its paths to the savepoint or transaction it was begun in;
+- only the outermost commit deletes files;
+- every other end of a transaction (`after_transaction_end`: rollback, a savepoint closed
+  while active, a session closed or removed) forgets that transaction's own paths and
+  nothing else. The separate `after_soft_rollback` handler is gone.
+
+**Tests.** `tests/func/test_post_file_deletion.py` adds 7 savepoint cases, with real
+commits:
+- a savepoint closed while active;
+- a savepoint rolled back after an earlier deletion, whose files still go;
+- a savepoint left by an error;
+- a released savepoint, whose files go only at the outer commit;
+- a released savepoint inside one that is then closed;
+- a released savepoint followed by a rollback of the outer transaction;
+- a session removed inside a savepoint.
+
+The six that end with a commit also check that nothing is left waiting.
+- **Mutation check:** against the previous `posts.py`, 3 of the 7 fail (close, rollback,
+  release inside a closed savepoint). Each change below also fails at least one test:
+  - not handing paths on (1);
+  - handing them to the outermost transaction (1);
+  - deleting when a savepoint is released (3);
+  - keying every path to the outermost transaction (6);
+  - not forgetting a transaction's paths at its end (5).
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL,
+  both 1774 passed, 10 skipped, 1 xfailed; no test database was left on PostgreSQL 19.
+  black, isort and flake8 pass on the changed files.
+
+**Not changed:** Round 2 confirmed the inherited `after_update` case noted above as a
+Critical data-integrity consequence, independent of this queue. It is now its own task,
+[T-034](#t-034).
+
 ---
 
 <a id="t-034"></a>

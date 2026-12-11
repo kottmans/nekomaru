@@ -2,7 +2,7 @@
 
 **Purpose:** The current approved technical design and its boundaries.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Update when:** A boundary, component responsibility, data flow, dependency or delivery
 mechanism changes.
 
@@ -99,10 +99,14 @@ index on `post.checksum`.
 With `delete_source_files` on, a deleted post's content and thumbnail are deleted only
 once the deletion commits (`posts._delete_files_of_deleted_posts`, on the session's
 `after_commit`). The database can still refuse the deletion, for example for a stale
-version, or roll back the transaction, and deleted files cannot come back. A rollback, a
-failed flush or a session closed without committing forgets the pending deletions, which
-can leave files behind but never a post without its media. This covers deleting a post
-and merging one into another (T-010-F002).
+version, or roll back the transaction, and deleted files cannot come back. The paths wait
+with the transaction that deleted the row: the innermost savepoint, or else the outermost
+transaction. Releasing a savepoint hands them to the one it was begun in, and only the
+outermost commit deletes files. Any other end of a transaction (a rollback, including
+after a failed flush; a savepoint closed while active; a session closed) forgets only
+that transaction's paths. That can leave files behind, but never a post without its
+media. This covers deleting a post and merging one into another (T-010-F002). Replaced
+content is still written when it is flushed ([T-034](TASKS.md#t-034)).
 
 <a id="arch-personal-data"></a>
 

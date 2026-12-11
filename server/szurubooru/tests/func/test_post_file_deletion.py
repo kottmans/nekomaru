@@ -3,7 +3,9 @@
 With delete_source_files on, deleting a post, or merging it into another,
 used to delete its files while the database could still refuse the deletion
 or roll it back, which left a post without its media. These tests commit for
-real, in a schema of their own, and turn the option on.
+real, in a schema of their own, and turn the option on. Savepoints are
+covered as well: only the root commit deletes, and a savepoint that ends
+without being released forgets only its own deletions.
 """
 
 import logging
@@ -46,6 +48,11 @@ def _paths(post):
         posts.get_post_content_path(post),
         posts.get_post_thumbnail_path(post),
     ]
+
+
+def _nothing_waits():
+    """No deletion is left waiting with a transaction that has ended."""
+    return not db.session.info.get(posts._FILES_TO_DELETE)
 
 
 def _bump_version_elsewhere(sessions, post_id):
@@ -189,3 +196,119 @@ def test_a_file_that_cannot_be_deleted_does_not_fail_the_commit(
         db.session.commit()
     assert posts.try_get_post_by_id(post_id) is None
     assert "read-only" in caplog.text
+
+
+def test_a_savepoint_closed_while_active_keeps_the_files(
+    sessions, post_factory
+):
+    # Closing an active savepoint rolls its statements back without a
+    # rollback event; the post stays, so its files must stay too.
+    post = _stored_post(post_factory)
+    post_id = post.post_id
+    paths = _paths(post)
+    savepoint = db.session.begin_nested()
+    posts.delete(post)
+    db.session.flush()
+    savepoint.close()
+    db.session.commit()
+    assert _nothing_waits()
+    assert posts.try_get_post_by_id(post_id) is not None
+    assert all(files.has(path) for path in paths)
+
+
+def test_a_savepoint_rolled_back_keeps_only_its_own_files(
+    sessions, post_factory
+):
+    kept = _stored_post(post_factory)
+    deleted = _stored_post(post_factory)
+    kept_id = kept.post_id
+    kept_paths = _paths(kept)
+    deleted_paths = _paths(deleted)
+    posts.delete(deleted)
+    db.session.flush()
+    savepoint = db.session.begin_nested()
+    posts.delete(kept)
+    db.session.flush()
+    savepoint.rollback()
+    db.session.commit()
+    assert _nothing_waits()
+    assert posts.try_get_post_by_id(kept_id) is not None
+    assert all(files.has(path) for path in kept_paths)
+    # The deletion made before the savepoint committed, and its files go.
+    assert not any(files.has(path) for path in deleted_paths)
+
+
+def test_a_savepoint_left_by_an_error_keeps_the_files(sessions, post_factory):
+    post = _stored_post(post_factory)
+    post_id = post.post_id
+    paths = _paths(post)
+    with pytest.raises(RuntimeError):
+        with db.session.begin_nested():
+            posts.delete(post)
+            db.session.flush()
+            raise RuntimeError("a later step failed")
+    db.session.commit()
+    assert _nothing_waits()
+    assert posts.try_get_post_by_id(post_id) is not None
+    assert all(files.has(path) for path in paths)
+
+
+def test_a_released_savepoint_deletes_only_when_the_root_commits(
+    sessions, post_factory
+):
+    post = _stored_post(post_factory)
+    paths = _paths(post)
+    with db.session.begin_nested():
+        posts.delete(post)
+    assert all(files.has(path) for path in paths)
+    db.session.commit()
+    assert _nothing_waits()
+    assert not any(files.has(path) for path in paths)
+
+
+def test_a_released_savepoint_inside_a_closed_one_keeps_the_files(
+    sessions, post_factory
+):
+    post = _stored_post(post_factory)
+    post_id = post.post_id
+    paths = _paths(post)
+    outer = db.session.begin_nested()
+    with db.session.begin_nested():
+        posts.delete(post)
+    outer.close()
+    db.session.commit()
+    assert _nothing_waits()
+    assert posts.try_get_post_by_id(post_id) is not None
+    assert all(files.has(path) for path in paths)
+
+
+def test_a_released_savepoint_then_a_root_rollback_keeps_the_files(
+    sessions, post_factory
+):
+    post = _stored_post(post_factory)
+    post_id = post.post_id
+    paths = _paths(post)
+    with db.session.begin_nested():
+        posts.delete(post)
+    db.session.rollback()
+    db.session.add(post_factory())
+    db.session.commit()
+    assert _nothing_waits()
+    assert posts.try_get_post_by_id(post_id) is not None
+    assert all(files.has(path) for path in paths)
+
+
+def test_a_session_removed_inside_a_savepoint_keeps_the_files(
+    sessions, post_factory
+):
+    post = _stored_post(post_factory)
+    post_id = post.post_id
+    paths = _paths(post)
+    db.session.begin_nested()
+    posts.delete(post)
+    db.session.flush()
+    sessions.remove()
+    db.session.add(post_factory())
+    db.session.commit()
+    assert posts.try_get_post_by_id(post_id) is not None
+    assert all(files.has(path) for path in paths)

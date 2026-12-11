@@ -542,26 +542,52 @@ def _after_post_update(
 _FILES_TO_DELETE = "nekomaru_post_files_to_delete"
 
 
+def _current_boundary(session: Any) -> Any:
+    """The savepoint, or else the root transaction, statements run in now."""
+    return session.get_nested_transaction() or session.get_transaction()
+
+
+def _enclosing_boundary(savepoint: Any) -> Any:
+    """The savepoint or root transaction a savepoint was begun in."""
+    transaction = savepoint.parent
+    while transaction.parent is not None and not transaction.nested:
+        transaction = transaction.parent
+    return transaction
+
+
 @sa.event.listens_for(model.Post, "before_delete")
 def _before_post_delete(
     _mapper: Any, _connection: Any, post: model.Post
 ) -> None:
-    # The database can still refuse the deletion (a stale version) or a
-    # later statement of the same transaction, and a rollback cannot bring
-    # deleted files back. So the files go only once the deletion commits.
+    # The database can still refuse the deletion (a stale version), and the
+    # savepoint or transaction that deleted the row can still be rolled back
+    # or closed, which a deleted file cannot follow. So the paths wait with
+    # that transaction, and the files go only when the root one commits.
     if post.post_id and config.config["delete_source_files"]:
         session = sa.orm.object_session(post)
-        session.info.setdefault(_FILES_TO_DELETE, []).extend(
+        waiting = session.info.setdefault(_FILES_TO_DELETE, {})
+        waiting.setdefault(_current_boundary(session), []).extend(
             [get_post_content_path(post), get_post_thumbnail_path(post)]
         )
 
 
 @sa.event.listens_for(sa.orm.Session, "after_commit")
 def _delete_files_of_deleted_posts(session: Any) -> None:
-    if session.in_nested_transaction():
-        # Releasing a savepoint commits nothing yet.
+    # Also runs when a savepoint is released, while it is still current.
+    waiting = session.info.get(_FILES_TO_DELETE)
+    if not waiting:
         return
-    for path in session.info.pop(_FILES_TO_DELETE, []):
+    committed = _current_boundary(session)
+    paths = waiting.pop(committed, [])
+    if committed.nested:
+        # Releasing a savepoint commits nothing yet: its deletions now wait
+        # with the transaction it was begun in.
+        if paths:
+            waiting.setdefault(_enclosing_boundary(committed), []).extend(
+                paths
+            )
+        return
+    for path in paths:
         try:
             files.delete(path)
         except OSError as ex:
@@ -569,18 +595,16 @@ def _delete_files_of_deleted_posts(session: Any) -> None:
             logger.warning("Could not delete %s: %s", path, ex)
 
 
-@sa.event.listens_for(sa.orm.Session, "after_soft_rollback")
-def _keep_files_after_rollback(session: Any, _transaction: Any) -> None:
-    # Also on a failed flush or a savepoint's rollback. Forgetting a deletion
-    # that still commits leaves its files behind, which loses nothing.
-    session.info.pop(_FILES_TO_DELETE, None)
-
-
 @sa.event.listens_for(sa.orm.Session, "after_transaction_end")
 def _keep_files_unless_committed(session: Any, transaction: Any) -> None:
-    # A session closed without committing deleted nothing either.
-    if transaction.parent is None:
-        session.info.pop(_FILES_TO_DELETE, None)
+    # Every end comes here: a rollback, a savepoint closed while active, a
+    # session closed or removed. A commit has already taken its own paths,
+    # so any still waiting with this transaction were not deleted; for a
+    # savepoint, they include those handed on by savepoints released inside
+    # it. The transactions around it keep theirs.
+    waiting = session.info.get(_FILES_TO_DELETE)
+    if waiting:
+        waiting.pop(transaction, None)
 
 
 def _sync_post_content(post: model.Post) -> None:
