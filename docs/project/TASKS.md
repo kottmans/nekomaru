@@ -232,6 +232,16 @@ Choose the target PostgreSQL version; write a dump-and-restore upgrade with a ve
 backup and a rollback; rehearse it on a restored copy using the development instance; and
 record the result in the Phase 5 operations documentation.
 
+**Target version (maintainer, 2026-12-10): PostgreSQL 19.**
+- Reasons: support until November 2031; the problems reported against 19.0 need features
+  szurubooru does not use (`auto_explain`, indexes on SQL functions, psycopg 3).
+- Production goes live on 19.1 or later, due on 11 February 2027 as the first quarterly
+  update, unless a reason to deploy earlier is recorded.
+- Development and testing start on 19.0. No other version is tested, by the maintainer's
+  decision. If 19 shows a problem, the choice is revisited then.
+- Images stay on the Alpine family. A later bug-fix update within 19 changes only the
+  pinned image tag; no dump or restore is needed.
+
 **Order (maintainer, 2026-12-10):**
 - **Preparation, early, after T-010:** the target version, the server suite against it,
   and the development instance moved to it.
