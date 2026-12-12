@@ -501,7 +501,8 @@ T-037 is complete: [its record](COMPLETED_TASKS.md#t-037).
 
 ## T-038 — Keep votes private in post searches
 
-**Status:** In Review (built 2026-12-11); to be done before the Phase 5 deployment
+**Status:** In Review (built 2026-12-11; corrected after review round 1); to be done
+before the Phase 5 deployment
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** T-037 (the same function)
@@ -565,6 +566,46 @@ invited ones behind the access proxy.
 - **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
   1857 passed, 10 skipped, 1 xfailed, with no new warnings but the new tests'; no test
   database was left on PostgreSQL 19. black, isort and flake8 pass on the changed files.
+
+### Review round 1 corrections — 2026-12-11
+
+[Review round 1](reviews/T-038.md#round-1) found two faults left:
+- **[T-038-F001](reviews/T-038.md#t-038-f001) (Critical):** the vote filter joined every
+  vote on a post and negated the match of value and voter. A negated personal search,
+  `-special:liked` or `-special:disliked`, therefore left out posts nobody had voted on
+  and kept a post the user had liked once anyone else had voted on it: other accounts'
+  votes changed the results and the count, in the list and in navigation alike.
+- **[T-038-F002](reviews/T-038.md#t-038-f002) (High):** personal results were still
+  cached, under a key built from the account's name, which can change hands; and the
+  voter was matched by a name pattern, whose exactness depends on the configured name
+  rules.
+
+Now:
+- **The account's own vote, by its ID** (`search/configs/post_search_config.py`): the
+  internal criterion carries the requesting account's ID, and the filter asks whether
+  that account's vote of the given value exists on the post (`EXISTS`); negated, whether
+  it does not. No join, so no other vote takes part.
+- **Personal searches are never cached** (`search/executor.py`): a search holding a token
+  made for the requesting account (`special:fav`, `special:liked`, `special:disliked`)
+  neither reads nor fills the cache. Navigation never used it.
+- **Tests** (8 more; 2 adjusted): each of the four personal vote searches gives the
+  account's own posts, in the list, its count and navigation, and stays the same when
+  another account votes on every post; an account given a name another had, then
+  searching its own likes, gets its own; an account whose name is `a*` does not get the
+  votes of `alice`; and the six personal special searches neither read nor fill the
+  cache, replacing the test that expected a cache entry per account. The round-1 code
+  fails 10 of them: the two negated searches, the name passed on, the wildcard name and
+  the six cache cases. The concurrent test now passes saved accounts, as the API does.
+- **Mutation check:** matching the voter by name again fails 1; caching personal searches
+  again fails 7.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1867 passed, 10 skipped, 1 xfailed, with the same warnings as at T-039; no test database
+  was left on PostgreSQL 19. black, isort and flake8 pass on the changed files. The
+  development instance, rebuilt, passed smoke 15 of 15 and the extension's Firefox
+  harness, 26 of 26, and logged no error. On it, the administrator's `special:liked` and
+  `-special:liked` stayed the same after the regular account voted on both posts
+  concerned, `-special:liked` left out the post the administrator liked, and the regular
+  account's `liked:<the administrator>` was refused; the votes were then removed.
 
 <a id="t-039"></a>
 

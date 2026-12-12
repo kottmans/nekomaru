@@ -31,8 +31,9 @@ not yet checked)
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
 - [T-038](TASKS.md#t-038), built 2026-12-11, committed locally, not pushed: a search is
-  checked before the cache is read, and each thread keeps its own user for post searches.
-  Waits for review round 1 with T-037.
+  checked before the cache is read, each thread keeps its own user for post searches, a
+  personal vote search matches only the account's own votes, by its ID, and personal
+  searches are never cached. Corrected after round 1, waits for round 2.
 
 ## Completed
 
@@ -155,8 +156,7 @@ not yet checked)
 
 ## Next
 
-1. Review round 1 of [T-037](TASKS.md#t-037), [T-038](TASKS.md#t-038) and
-   [T-039](TASKS.md#t-039), together.
+1. Review round 2 of [T-038](TASKS.md#t-038).
 2. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
@@ -171,7 +171,8 @@ not yet checked)
   `special:liked` or `special:disliked`, anyone searching `liked:<that user>` or
   `disliked:<that user>` gets that user's results until the cache is next cleared, which
   any request other than GET does. Concurrent requests can also search one user's votes
-  for another. Limited to the invited users behind the access proxy. Fixed in the fork by
+  for another, and a negated search of one's own votes, such as `-special:liked`, shows
+  whether others have voted on a post. Limited to the invited users behind the access proxy. Fixed in the fork by
   T-038 (in review); production keeps the risk until the Phase 5 deployment.
 - **Server-side request forgery** through URL uploads exists in the code production runs
   (upstream #792; `SECURITY.md`): every route that fetches a `…Url` parameter, under its

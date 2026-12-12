@@ -64,20 +64,15 @@ def _create_score_filter(score: int) -> Filter:
                 "Votes cannot be seen publicly. Did you mean %r?"
                 % "special:liked"
             )
-        user_alias = sa.orm.aliased(model.User)
-        score_alias = sa.orm.aliased(model.PostScore)
-        expr = score_alias.score == score
-        expr = expr & search_util.apply_str_criterion_to_column(
-            user_alias.name, criterion
+        # Only the requesting account's own vote counts, by its ID; negated,
+        # the post lacks that vote. No other account's vote changes the
+        # results (T-038).
+        own_vote = sa.exists().where(
+            (model.PostScore.post_id == model.Post.post_id)
+            & (model.PostScore.user_id == getattr(criterion, "user_id"))
+            & (model.PostScore.score == score)
         )
-        if negated:
-            expr = ~expr
-        ret = (
-            query.join(score_alias, score_alias.post_id == model.Post.post_id)
-            .join(user_alias, user_alias.user_id == score_alias.user_id)
-            .filter(expr)
-        )
-        return ret
+        return query.filter(~own_vote if negated else own_vote)
 
     return wrapper
 
@@ -179,7 +174,10 @@ class PostSearchConfig(BaseSearchConfig):
                 criterion = criteria.PlainCriterion(
                     original_text=self.user.name, value=self.user.name
                 )
+                # Made for the requesting account: votes are matched by its
+                # ID, and the search is never cached (T-038).
                 setattr(criterion, "internal", True)
+                setattr(criterion, "user_id", self.user.user_id)
                 search_query.named_tokens.append(
                     tokens.NamedToken(
                         name=token.value,

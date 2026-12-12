@@ -103,8 +103,14 @@ class Executor:
         count_query = count_query.options(sa.orm.lazyload("*"))
         count_query = self._prepare_db_query(count_query, search_query, False)
 
+        # A search made for the requesting account, such as its own votes, is
+        # never cached: its results are that account's alone (T-038).
+        personal = any(
+            getattr(token.criterion, "internal", False)
+            for token in search_query.named_tokens
+        )
         key = (id(self.config), hash(search_query), offset, limit)
-        cached = cache.get(key)
+        cached = None if personal else cache.get(key)
         if cached is not None:
             count, ids = cached
             return count, self._load(ids, disable_eager_loads)
@@ -118,8 +124,9 @@ class Executor:
         # The cache keeps only what no session owns: the count and the IDs in
         # order. The entities belong to this request's session, which closes
         # with the request; a later request loads its own (T-037).
-        ids = tuple(sa.inspect(entity).identity[0] for entity in entities)
-        cache.put(key, (count, ids))
+        if not personal:
+            ids = tuple(sa.inspect(entity).identity[0] for entity in entities)
+            cache.put(key, (count, ids))
         return count, entities
 
     def _load(

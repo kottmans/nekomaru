@@ -124,30 +124,22 @@ def test_putting_non_equivalent_queries_into_cache():
         "-special:disliked",
     ],
 )
-def test_putting_auth_dependent_queries_into_cache(user_factory, input):
+def test_never_caching_auth_dependent_queries(user_factory, input):
+    # T-038: a search made for the requesting account is never cached; its
+    # results are that account's alone.
     config = search.configs.PostSearchConfig()
-    with unittest.mock.patch("szurubooru.func.cache.has"), unittest.mock.patch(
+    with unittest.mock.patch("szurubooru.func.cache.get"), unittest.mock.patch(
         "szurubooru.func.cache.put"
     ):
-        hashes = []
-
-        def appender(key, _value):
-            hashes.append(key)
-
-        cache.has.side_effect = lambda *args: False
-        cache.put.side_effect = appender
         executor = search.Executor(config)
-
-        executor.config.user = user_factory()
-        executor.execute(input, 1, 1)
-        assert len(set(hashes)) == 1
-
-        executor.config.user = user_factory()
-        executor.execute(input, 1, 1)
-        assert len(set(hashes)) == 2
-
-        executor.execute(input, 1, 1)
-        assert len(set(hashes)) == 2
+        for _ in range(2):
+            user = user_factory()
+            db.session.add(user)
+            db.session.flush()
+            executor.config.user = user
+            executor.execute(input, 1, 1)
+        assert not cache.get.called
+        assert not cache.put.called
 
 
 def _listing(context_factory, user_factory, fields):
