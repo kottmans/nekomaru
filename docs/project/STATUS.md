@@ -29,10 +29,6 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- [T-038](TASKS.md#t-038), built 2026-12-11, committed locally, not pushed: a search is
-  checked before the cache is read, each thread keeps its own user for post searches, a
-  personal vote search matches only the account's own votes, by its ID, and personal
-  searches are never cached. Corrected after round 1, waits for round 2.
 
 ## Completed
 
@@ -117,6 +113,11 @@ links refused with a pointer to the extension.
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-038](COMPLETED_TASKS.md#t-038) — votes stay private in post searches: a search is
+  checked before the cache is read, each thread keeps its own user, a personal vote
+  search matches only the account's own votes by its ID, and personal searches are never
+  cached; approved in round 2 ([record](reviews/T-038.md)). Committed locally, not
+  pushed.
 - [T-039](COMPLETED_TASKS.md#t-039) — the result cache keeps one table under a lock, and
   its callers read it in one step; approved in round 1 ([record](reviews/T-039.md)).
   Committed locally, not pushed.
@@ -155,7 +156,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 2 of [T-038](TASKS.md#t-038).
+1. Push T-037 to T-039, with the maintainer's approval and decision on publishing
+   T-038's record of an upstream privacy flaw.
 2. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
@@ -171,8 +173,9 @@ links refused with a pointer to the extension.
   `disliked:<that user>` gets that user's results until the cache is next cleared, which
   any request other than GET does. Concurrent requests can also search one user's votes
   for another, and a negated search of one's own votes, such as `-special:liked`, shows
-  whether others have voted on a post. Limited to the invited users behind the access proxy. Fixed in the fork by
-  T-038 (in review); production keeps the risk until the Phase 5 deployment.
+  whether others have voted on a post. Limited to the invited users behind the access
+  proxy. Fixed in the fork by T-038 (approved, not pushed); production keeps the risk
+  until the Phase 5 deployment.
 - **Server-side request forgery** through URL uploads exists in the code production runs
   (upstream #792; `SECURITY.md`): every route that fetches a `…Url` parameter, under its
   own privilege. Temporary uploads and custom post thumbnails keep fetched bytes
