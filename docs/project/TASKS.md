@@ -584,6 +584,28 @@ version, and nothing publishes the images: CI only builds them.
   harness, 26 of 26, and logged no error; without `BUILD_DATE` the client still shows the
   build's time.
 
+### Pre-review corrections — 2026-12-11
+
+A reading of the change before its review found these; each is corrected.
+- **The tag check** would have refused every release: `actions/checkout` can leave an
+  annotated tag as a plain one. The step now fetches the tag as it was pushed. In a
+  scratch clone, a tag made plain was a `tag` object again after that fetch.
+- **The published-version check** counted any failure to look the version up as "not
+  published", so during an outage a version could be pushed twice. It now goes on only
+  when the registry answers that there is no such manifest, or refuses to show it:
+  GHCR refused even an anonymous lookup of a package that does not exist (a probe,
+  2026-12-11), and a token that may not read a version cannot overwrite it either. Any
+  other answer stops the release. The step, run with a stand-in `docker`, refused a
+  version that exists, a failed name lookup, a 503 and a rate limit, and went on for
+  "no such manifest", "manifest unknown", "denied" and "unauthorized".
+- **RELEASE:** the label check's command had doubled backslashes, which the shell does
+  not read as line continuations. A known limit now says that a release image built
+  locally with podman needs `--no-cache`. Building rehearsal 2's images (T-041), podman
+  reused a cached label layer, so an image built from one commit carried an earlier
+  commit's revision. The workflow does not need it: each run starts without a cache,
+  and Docker treats a changed build argument as a cache miss.
+- **Results:** actionlint 1.7.12 passes both workflows.
+
 <a id="t-041"></a>
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure

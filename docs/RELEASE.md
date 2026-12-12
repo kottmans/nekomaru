@@ -57,8 +57,8 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    ```sh
    docker pull ghcr.io/kottmans/nekomaru-server@<server digest>
    docker pull ghcr.io/kottmans/nekomaru-client@<client digest>
-   docker inspect --format \\
-     '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \\
+   docker inspect --format \
+     '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
      ghcr.io/kottmans/nekomaru-server@<server digest> ghcr.io/kottmans/nekomaru-client@<client digest>
    ```
 
@@ -74,3 +74,7 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
 - Images are built for `linux/amd64` only.
 - The workflow has been checked with actionlint and its tag check and build steps run
   locally with podman; its registry steps first run with the first release tag (T-040).
+- To build a release image locally with podman, pass `--no-cache`. On 2026-12-11 podman
+  reused a cached label layer, so an image built from one commit carried an earlier
+  commit's revision. The workflow does not need it: each run starts without a cache,
+  and Docker treats a changed build argument as a cache miss.
