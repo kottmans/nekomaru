@@ -33,9 +33,6 @@ not yet checked)
 - [T-038](TASKS.md#t-038), built 2026-12-11, committed locally, not pushed: a search is
   checked before the cache is read, and each thread keeps its own user for post searches.
   Waits for review round 1 with T-037.
-- [T-039](TASKS.md#t-039), built 2026-12-11, committed locally, not pushed: the result
-  cache keeps one table under a lock, and its callers read it in one step. Waits for review
-  round 1 with T-037 and T-038.
 
 ## Completed
 
@@ -120,6 +117,9 @@ not yet checked)
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-039](COMPLETED_TASKS.md#t-039) — the result cache keeps one table under a lock, and
+  its callers read it in one step; approved in round 1 ([record](reviews/T-039.md)).
+  Committed locally, not pushed.
 - [T-037](COMPLETED_TASKS.md#t-037) — the search cache keeps only counts and IDs, and a
   cached search loads its results in the current request's session; approved in round 1
   ([record](reviews/T-037.md)). Committed locally, not pushed.
