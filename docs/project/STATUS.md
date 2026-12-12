@@ -11,7 +11,8 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-11
-**Last verified against repository:** 2026-12-11 (`origin/main` at `3be34159`; CI passing)
+**Last verified against repository:** 2026-12-11 (`origin/main` at `0aa1ecbb`; its CI run
+not yet checked)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -116,14 +117,14 @@ links refused with a pointer to the extension.
 - [T-038](COMPLETED_TASKS.md#t-038) — votes stay private in post searches: a search is
   checked before the cache is read, each thread keeps its own user, a personal vote
   search matches only the account's own votes by its ID, and personal searches are never
-  cached; approved in round 2 ([record](reviews/T-038.md)). Committed locally, not
-  pushed.
+  cached; approved in round 2 ([record](reviews/T-038.md)). Pushed with the maintainer's
+  approval (`0aa1ecbb`).
 - [T-039](COMPLETED_TASKS.md#t-039) — the result cache keeps one table under a lock, and
   its callers read it in one step; approved in round 1 ([record](reviews/T-039.md)).
-  Committed locally, not pushed.
+  Pushed with the maintainer's approval (`0aa1ecbb`).
 - [T-037](COMPLETED_TASKS.md#t-037) — the search cache keeps only counts and IDs, and a
   cached search loads its results in the current request's session; approved in round 1
-  ([record](reviews/T-037.md)). Committed locally, not pushed.
+  ([record](reviews/T-037.md)). Pushed with the maintainer's approval (`0aa1ecbb`).
 - [T-036](COMPLETED_TASKS.md#t-036) — the result cache is cleared between tests, so a
   search cannot get another test's results; approved in round 1. Pushed with the
   maintainer's approval (`3be34159`).
@@ -156,9 +157,7 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Push T-037 to T-039, with the maintainer's approval and decision on publishing
-   T-038's record of an upstream privacy flaw.
-2. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
+1. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
    T-010's index, and the secret rotation. Production's configuration then also sets
@@ -174,7 +173,7 @@ links refused with a pointer to the extension.
   any request other than GET does. Concurrent requests can also search one user's votes
   for another, and a negated search of one's own votes, such as `-special:liked`, shows
   whether others have voted on a post. Limited to the invited users behind the access
-  proxy. Fixed in the fork by T-038 (approved, not pushed); production keeps the risk
+  proxy. Fixed in the fork by T-038 (pushed); production keeps the risk
   until the Phase 5 deployment.
 - **Server-side request forgery** through URL uploads exists in the code production runs
   (upstream #792; `SECURITY.md`): every route that fetches a `…Url` parameter, under its
