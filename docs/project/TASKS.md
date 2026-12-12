@@ -604,6 +604,17 @@ A reading of the change before its review found these; each is corrected.
   reused a cached label layer, so an image built from one commit carried an earlier
   commit's revision. The workflow does not need it: each run starts without a cache,
   and Docker treats a changed build argument as a cache miss.
+- **A second reading** found three more; each is corrected:
+  - The check's bare `not found` matched any 404 page, so a proxy's error page let a
+    release go on. It is dropped.
+  - The check ran minutes before the push, ahead of the suite and the build. It now runs
+    just before the push.
+  - Nothing checked that the tag still named the commit being built: a tag moved while
+    the run waited would have been checked, and its old commit built. The tag step now
+    compares the two.
+  - With the stand-in `docker`, a 404 page now stops the release, and the other answers
+    go as before. In a scratch repository, a tag moved after the run started was refused
+    and one left in place accepted.
 - **Results:** actionlint 1.7.12 passes both workflows.
 
 <a id="t-041"></a>

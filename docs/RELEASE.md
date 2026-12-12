@@ -41,9 +41,10 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    ```
 
 4. **Publish.** The tag starts `.github/workflows/release.yml`. It refuses a tag that is
-   not `vMAJOR.MINOR.PATCH`, not annotated or not on `main`, and a version already in the
-   registry; runs the server suite; builds both images with the version, the commit and
-   the commit's date; and pushes `ghcr.io/kottmans/nekomaru-server:<version>` and
+   not `vMAJOR.MINOR.PATCH`, not annotated, not on `main`, or moved since the run
+   started; runs the server suite; builds both images with the version, the commit and
+   the commit's date; refuses, just before pushing, a version already in the registry;
+   and pushes `ghcr.io/kottmans/nekomaru-server:<version>` and
    `ghcr.io/kottmans/nekomaru-client:<version>`. It never pushes `latest`. Its summary
    lists the two digests.
    - If it fails before pushing, fix the cause and re-run it; nothing was published.

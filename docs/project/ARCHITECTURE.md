@@ -560,8 +560,8 @@ workflow that published images to its Docker Hub account was removed.
 
 Releases ([OPS-002](DECISIONS.md#ops-002), T-040) are semantic versions, released by an
 annotated tag `vMAJOR.MINOR.PATCH` on `main`. `.github/workflows/release.yml` runs only
-for such a tag: it checks the tag, refuses a version already published, runs the server
-suite, builds both release images with the version, commit and commit date, publishes
+for such a tag: it checks the tag, runs the server suite, builds both release images
+with the version, commit and commit date, refuses a version already published, publishes
 them to `ghcr.io/kottmans/nekomaru-server` and `ghcr.io/kottmans/nekomaru-client` under
 the version (never `latest`), and records their digests in the run's summary. It uses the
 repository's own token, for packages only, and no third-party action. Base images are
