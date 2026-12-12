@@ -558,3 +558,85 @@ measurement shows it is not worth it.
   `restart-keeps-history` read the popup as empty right after the restart, an extension
   check unrelated to the server. Neither run left an HTTP 500 or a
   `DetachedInstanceError` in the server log.
+
+<a id="t-038"></a>
+
+## T-038 — Keep votes private in post searches
+
+**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Owner:** Implementer
+**Phase:** 5
+**Depends on:** T-037 (the same function)
+**Relevant context:** found while building T-037 (2026-12-11); inherited from upstream;
+`search/executor.py`, `search/configs/post_search_config.py`, `api/post_api.py`
+**Risk:** High — a privacy boundary: who liked or disliked a post
+
+### Problem
+
+Votes are private. A search for `liked:<name>` or `disliked:<name>` is refused ("Votes
+cannot be seen publicly"); only `special:liked` and `special:disliked` search one's own
+votes. Two inherited faults break that:
+
+- **The cache answers before the checks.** The executor looks a search up in its cache
+  before it builds the query, and the refusal happens while the query is built. The key
+  is the query's hash, which does not tell a typed `liked:alice` from the `liked:alice`
+  that Alice's own `special:liked` becomes. Once Alice has searched `special:liked`,
+  anyone searching `liked:alice` gets her liked posts until the cache is next cleared,
+  which any request other than GET does. Reproduced on 2026-12-11 with a scratch test
+  through `get_posts`: the search was refused before Alice's own, and answered with her
+  liked post after it.
+- **The search configuration's user is shared.** `get_posts` and `get_posts_around` set
+  the requesting user on one post search configuration that all of the server's threads
+  share, and `special:liked` reads it while the query is parsed. Two requests at once can
+  search one user's votes for the other. Found by reading; not reproduced.
+
+The production instance runs this code until the Phase 5 deployment; its users are the
+invited ones behind the access proxy.
+
+### Scope
+
+- Build and check a search's query before the cache is consulted, so that a refused
+  search is refused every time.
+- Give each request its own user for the search, not a shared attribute.
+
+### Acceptance criteria
+
+- `liked:<name>` and `disliked:<name>` for another user are refused whether or not that
+  user's own search is cached; a test shows it, and fails against the current executor.
+- Concurrent requests for `special:liked` each search their own user's votes; a test
+  shows it.
+
+<a id="t-039"></a>
+
+## T-039 — Make the result cache consistent and safe across threads
+
+**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Owner:** Implementer
+**Phase:** 5
+**Depends on:** none
+**Relevant context:** found while building T-037 (2026-12-11); inherited from upstream;
+`func/cache.py`
+**Risk:** Low to medium — list and search requests
+
+### Problem
+
+- `cache.remove()` deletes a key from the cache's table but leaves its item in the
+  eviction list. When that item is evicted later, it deletes the table entry of a newer
+  item under the same key, and that item's own eviction then fails with `KeyError`.
+  The default tag category's name is removed this way when categories change.
+- The cache is used by every thread of the server without a lock. Two requests putting
+  the same key at once can both insert it, with the same failure on eviction, and a purge
+  can interleave with an insertion.
+- Both were found by reading; neither has been reproduced.
+
+### Scope
+
+Keep the table and the eviction order consistent on every operation, under a lock.
+
+### Acceptance criteria
+
+- Removing a key, putting it again and filling the cache past its length raises nothing,
+  and the cache holds at most its length; a test shows it, and fails against the current
+  cache.
+- Puts, gets, removals and purges from several threads at once raise nothing and leave
+  the table and the eviction order consistent; a test runs them.

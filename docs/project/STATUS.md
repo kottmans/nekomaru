@@ -33,6 +33,10 @@ not yet checked)
 - [T-037](TASKS.md#t-037), built 2026-12-11, committed locally, not pushed: the search
   cache keeps only counts and IDs, and a cached search loads its results in the current
   request's session. Waits for review round 1.
+- [T-038](TASKS.md#t-038) and [T-039](TASKS.md#t-039), defined 2026-12-11 from T-037's
+  work: votes reached through the search cache or a shared search configuration, and a
+  result cache that is inconsistent after a removal and unsafe across threads. Ready,
+  before the Phase 5 deployment.
 
 ## Completed
 
@@ -149,8 +153,10 @@ not yet checked)
 
 ## Next
 
-1. Review round 1 of [T-037](TASKS.md#t-037).
-2. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
+1. [T-038](TASKS.md#t-038): keep votes private in post searches, and
+   [T-039](TASKS.md#t-039): a consistent, thread-safe result cache.
+2. Review round 1 of [T-037](TASKS.md#t-037), with T-038 and T-039.
+3. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
    T-010's index, and the secret rotation. Production's configuration then also sets
@@ -159,6 +165,13 @@ not yet checked)
 
 ## Current risks
 
+- **Private votes reachable through the search cache** in the code production runs
+  (inherited from upstream; [T-038](TASKS.md#t-038)): once a user has searched
+  `special:liked` or `special:disliked`, anyone searching `liked:<that user>` or
+  `disliked:<that user>` gets that user's results until the cache is next cleared, which
+  any request other than GET does. Concurrent requests can also search one user's votes
+  for another. Limited to the invited users behind the access proxy; production keeps the
+  risk until the Phase 5 deployment.
 - **Server-side request forgery** through URL uploads exists in the code production runs
   (upstream #792; `SECURITY.md`): every route that fetches a `…Url` parameter, under its
   own privilege. Temporary uploads and custom post thumbnails keep fetched bytes
