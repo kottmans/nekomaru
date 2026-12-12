@@ -14,13 +14,22 @@ they have been changed, a random version token kept in its row
   ones stay.
 
 Each deletion waits with the transaction that made the change, with the
-post and the version it concerns. A released savepoint hands its deletions to
-the transaction it was begun in. A savepoint that ends otherwise, closed or
-rolled back, deletes the new files of its own changes and of the savepoints
-begun inside it, which get no end of their own then, and expires the posts
-they changed, so that they are read again as the database has them. A change
-made in it and not flushed yet is forgotten as well, before anything can
-flush it.
+post and the version it concerns. A savepoint's end counts only as the
+database answered it:
+
+- released, its deletions wait with the transaction it was begun in;
+- rolled back to, the new files of its own changes go, and those of the
+  savepoints begun inside it, which get no end of their own then;
+- with no answer (a release or rollback that failed, or whose answer was
+  lost, after which the session sends neither again) the database may have
+  released it, rolled it back, or still hold it, to commit with its
+  transaction. Its new files then wait with the transaction it was begun in,
+  to go only if that does not commit; the files it replaced are kept.
+
+Whatever the answer, a savepoint the session did not see released expires the
+posts it changed, so that they are read again as the database has them, and a
+change made in it and not flushed yet is forgotten, before anything can flush
+it.
 
 The outermost transaction decides the rest. Only a commit the database
 answered is certain, and only a session bound to the engine commits its own
@@ -29,7 +38,10 @@ other end (a rollback, a commit whose answer was lost, or a session joined to
 a transaction its caller owns, whose commit commits nothing yet) the database
 says what became of the transaction, by the ID noted when the first change
 was made: committed, the replaced and deleted files go; rolled back, the new
-ones go; still in progress, or not known, both versions are kept.
+ones go; still in progress, or not known, both versions are kept. An end that
+is not a commit also forgets the changes not flushed yet and expires the
+posts: closing a transaction, unlike a rollback, leaves them as the session
+had them.
 
 At worst, after a crash, a deletion that failed or an outcome that could not
 be known, a file no row names is left behind. No file a committed row names
@@ -61,6 +73,16 @@ _PENDING = "nekomaru_post_file_pending"
 # The database transaction each outermost transaction's changes belong to, by
 # its ID, in Session.info.
 _TRANSACTIONS = "nekomaru_post_file_transactions"
+# What the database answered when a savepoint ended, "released" or "rolled
+# back", by the savepoint's name, in the info of the connection it was on;
+# a savepoint begun again under the same name starts with no answer.
+_ANSWERS = "nekomaru_savepoint_answers"
+# The name of the savepoint the connection began last, in its info, until the
+# session that began it names it.
+_BEGUN = "nekomaru_savepoint_begun"
+# Each savepoint of the session by its SessionTransaction, in Session.info:
+# its connection's info and its name.
+_SAVEPOINTS = "nekomaru_post_file_savepoints"
 # Set by a commit, for the transaction that ends next: SessionTransaction's
 # commit closes the transaction right after its after_commit event. The ending
 # transaction is then known for certain, even when a listener begins another
@@ -276,11 +298,12 @@ def _take_all(session: Any, key: str) -> List[Any]:
     return [entry for other in list(waiting) for entry in waiting.pop(other)]
 
 
-def _undo(session: Any, changes: List[Change], pending: List[Pending]) -> None:
-    """Changes that did not happen: their new files go, the changes not
-    flushed yet are forgotten, and the posts are read again as the database
-    has them (closing a savepoint does not)."""
-    _delete(changes, "rollback")
+def _forget(
+    session: Any, changes: List[Change], pending: List[Pending]
+) -> None:
+    """The changes not flushed yet are forgotten, and the posts changed are
+    read again as the database has them (closing a transaction or savepoint
+    does not)."""
     changed = [change[2] for change in changes]
     for post, forget in pending:
         forget()
@@ -288,6 +311,24 @@ def _undo(session: Any, changes: List[Change], pending: List[Pending]) -> None:
     for post in changed:
         if sa.inspect(post).persistent:
             session.expire(post)
+
+
+def _undo(session: Any, changes: List[Change], pending: List[Pending]) -> None:
+    """Changes that did not happen: their new files go, and the session
+    forgets them."""
+    _delete(changes, "rollback")
+    _forget(session, changes, pending)
+
+
+def _hand_on(
+    session: Any, savepoint: Any, key: str, entries: List[Any]
+) -> None:
+    """What waited with `savepoint` now waits with the savepoint or
+    transaction it was begun in."""
+    if entries:
+        enclosing = _enclosing_boundary(savepoint)
+        waiting = session.info.setdefault(key, {})
+        waiting.setdefault(enclosing, []).extend(entries)
 
 
 def _owns_transaction(session: Any) -> bool:
@@ -338,6 +379,46 @@ def _transaction_status(session: Any, transaction_id: str) -> Optional[str]:
         )
 
 
+@sa.event.listens_for(sa.engine.Engine, "after_execute")
+def _note_savepoint_answer(
+    connection: Any,
+    statement: Any,
+    multiparams: Any,
+    params: Any,
+    execution_options: Any,
+    result: Any,
+) -> None:
+    """Note the database's answer to a savepoint's statement. Only one it
+    answered comes here: a statement that failed, or whose answer was lost,
+    leaves none."""
+    if isinstance(statement, sa.sql.expression.SavepointClause):
+        connection.info.setdefault(_ANSWERS, {}).pop(statement.ident, None)
+        connection.info[_BEGUN] = statement.ident
+    elif isinstance(statement, sa.sql.expression.ReleaseSavepointClause):
+        connection.info.setdefault(_ANSWERS, {})[statement.ident] = "released"
+    elif isinstance(statement, sa.sql.expression.RollbackToSavepointClause):
+        answers = connection.info.setdefault(_ANSWERS, {})
+        answers[statement.ident] = "rolled back"
+
+
+@sa.event.listens_for(sa.orm.Session, "after_begin")
+def _name_savepoint(session: Any, transaction: Any, connection: Any) -> None:
+    # Right after the savepoint's SAVEPOINT, on the connection it is on.
+    begun = connection.info.pop(_BEGUN, None)
+    if transaction.nested and begun is not None:
+        savepoints = session.info.setdefault(_SAVEPOINTS, {})
+        savepoints[transaction] = (connection.info, begun)
+
+
+def _savepoint_answer(session: Any, savepoint: Any) -> Optional[str]:
+    """What the database answered when the savepoint ended, if anything."""
+    savepoints = session.info.get(_SAVEPOINTS, {})
+    info, name = savepoints.pop(savepoint, (None, None))
+    if info is None:
+        return None
+    return info.get(_ANSWERS, {}).pop(name, None)
+
+
 @sa.event.listens_for(sa.orm.Session, "after_commit")
 def _note_commit(session: Any) -> None:
     # Also for a savepoint's release.
@@ -354,32 +435,55 @@ def _end_file_changes(session: Any, transaction: Any) -> None:
 
 
 def _end_savepoint(session: Any, savepoint: Any, released: bool) -> None:
+    answer = _savepoint_answer(session, savepoint)
     if released:
         # Releasing a savepoint commits nothing yet: what waited with it
         # waits with the transaction it was begun in.
-        enclosing = _enclosing_boundary(savepoint)
         for key in (_CHANGES, _PENDING):
-            entries = _take(session, key, savepoint, False)
-            if entries:
-                session.info[key].setdefault(enclosing, []).extend(entries)
+            _hand_on(
+                session, savepoint, key, _take(session, key, savepoint, False)
+            )
         return
-    _undo(
-        session,
-        _take(session, _CHANGES, savepoint, True),
-        _take(session, _PENDING, savepoint, True),
-    )
+    changes = _take(session, _CHANGES, savepoint, True)
+    _forget(session, changes, _take(session, _PENDING, savepoint, True))
+    if answer == "rolled back":
+        _delete(changes, "rollback")
+    elif answer == "released":
+        # The session took the savepoint for rolled back, but the database
+        # had released it.
+        _hand_on(session, savepoint, _CHANGES, changes)
+    elif changes:
+        # Its changes can still commit with the transaction it was begun in.
+        _hand_on(
+            session,
+            savepoint,
+            _CHANGES,
+            [change for change in changes if change[0] == "rollback"],
+        )
+        logger.warning(
+            "The database did not answer the end of a savepoint that changed "
+            "posts' files; both versions are kept, the new one until its "
+            "transaction is known not to commit"
+        )
 
 
 def _end_transaction(session: Any, root: Any, committed: bool) -> None:
     # The outermost transaction, and what savepoints left behind in it.
     transaction_id = session.info.get(_TRANSACTIONS, {}).pop(root, None)
-    for _post, forget in _take_all(session, _PENDING):
-        # A commit flushed every change; a rollback forgets those left.
-        forget()
+    savepoints = session.info.get(_SAVEPOINTS, {})
+    for left_behind in _descendants(savepoints, root):
+        del savepoints[left_behind]
+    pending = _take_all(session, _PENDING)
     changes = _take(session, _CHANGES, root, False)
     left = _take_all(session, _CHANGES)
     if left:
         _undo(session, left, [])
+    if committed:
+        # The commit flushed every change: nothing is left to forget.
+        for _post, forget in pending:
+            forget()
+    else:
+        _forget(session, changes, pending)
     if not changes:
         return
     if committed and _owns_transaction(session):

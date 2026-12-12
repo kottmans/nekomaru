@@ -117,12 +117,20 @@ created only if the name is free; an unchanged content or custom thumbnail is li
 the new name. No committed row names them and the token cannot be guessed, so nothing
 serves them before the row commits. The replaced version's files are deleted when the
 change commits, and the new ones when it does not, with the same savepoint rules as
-deletions. A savepoint that ends without being released undoes its changes, and those of
-savepoints begun inside it that get no end of their own, at once, and expires the posts
-it changed, so that the same post object is read again as the database has it before it
-changes again. A change not flushed yet is registered with the savepoint or transaction
-it is made in from the moment it takes its token; such an end, or a transaction's
-rollback, forgets it. Only a commit the database answered is certain: the replaced and
+deletions. A savepoint's end counts as the database answered it, noted from the
+savepoint statements it answered (SQLAlchemy's `after_execute` event). Released, its
+changes wait with the transaction it was begun in. Rolled back to, its changes, and those
+of savepoints begun inside it that get no end of their own, are undone at once. After a
+release or rollback that failed or went unanswered, SQLAlchemy sends neither again, and
+the database may have released the savepoint, rolled it back or still hold it: its new
+files then wait with the enclosing transaction and go only if that does not commit, and
+the files it replaced are kept. Every end the session did not see as a release expires
+the posts it changed, so that the same post object is read again as the database has it
+before it changes again. A change not flushed yet is registered with the savepoint or
+transaction it is made in from the moment it takes its token. Such an end forgets it, as
+does any end of the outermost transaction other than a commit, which also expires the
+posts: closing a transaction, unlike a rollback, leaves them as the session had them.
+Only a commit the database answered is certain: the replaced and
 deleted files go at once only when a session bound to the engine, as the server's
 request sessions are, sees its own commit. In any other end (a rollback, a commit whose
 answer was lost, or the commit of a session joined to a transaction its caller owns,

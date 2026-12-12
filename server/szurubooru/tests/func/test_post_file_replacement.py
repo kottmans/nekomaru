@@ -10,6 +10,7 @@ schema of their own: when the session cannot tell how its transaction
 ended, the database's record of it decides.
 """
 
+import contextlib
 import io
 import logging
 import os
@@ -457,7 +458,9 @@ def test_a_joined_session_waits_for_its_callers_transaction(
     assert "in progress" in caplog.text
 
 
-@pytest.mark.parametrize("end", ["close", "rollback", "transaction"])
+@pytest.mark.parametrize(
+    "end", ["close", "rollback", "transaction", "closed transaction"]
+)
 def test_a_change_abandoned_before_its_flush_gives_nothing_to_a_later_edit(
     data_dir, post_factory, read_asset, end
 ):
@@ -467,6 +470,9 @@ def test_a_change_abandoned_before_its_flush_gives_nothing_to_a_later_edit(
     if end == "transaction":
         posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
         db.session.rollback()
+    elif end == "closed transaction":
+        posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
+        db.session().get_transaction().close()
     else:
         savepoint = db.session.begin_nested()
         posts.update_post_thumbnail(post, read_asset("jpeg.jpg"))
@@ -483,6 +489,157 @@ def test_a_change_abandoned_before_its_flush_gives_nothing_to_a_later_edit(
         posts._thumbnail_of(_png("red"))
     )
     assert _unnamed(data_dir) == []
+
+
+@pytest.mark.parametrize("later", ["nothing", "an edit"])
+@pytest.mark.parametrize("flushed", [False, True])
+def test_a_closed_transaction_leaves_the_post_as_the_database_has_it(
+    data_dir, post_factory, read_asset, flushed, later
+):
+    # T-034-F003, round 5: closing the outermost transaction, unlike a
+    # rollback, leaves the session's objects as they were, with a version
+    # the database never kept.
+    post = _post_with_files(post_factory, read_asset)
+    original = read_asset("png.png")
+    before = _stored(data_dir)
+    posts.update_post_thumbnail(post, _png("red"))
+    if flushed:
+        db.session.flush()
+    db.session().get_transaction().close()
+    if later == "an edit":
+        posts.update_post_thumbnail(post, _png("blue"))
+    db.session.commit()
+
+    stored = posts.get_post_by_id(post.post_id)
+    named = _named(stored)
+    assert named[posts.get_post_content_path(stored)] == original
+    if later == "nothing":
+        assert stored.file_token is None
+        assert _stored(data_dir) == before
+    else:
+        assert named[posts.get_post_thumbnail_backup_path(stored)] == (
+            _png("blue")
+        )
+        assert named[posts.get_post_thumbnail_path(stored)] == (
+            posts._thumbnail_of(_png("blue"))
+        )
+        assert _unnamed(data_dir) == []
+
+
+@contextlib.contextmanager
+def _savepoint_end_failing(statement, failure):
+    """Make each "RELEASE" or "ROLLBACK TO" savepoint statement fail: before
+    the database gets it ("unsent"), once the database answered it but before
+    the driver returns ("lost"), or once the driver returned but before the
+    session hears of it ("unheard")."""
+    dialect = db.session.get_bind().dialect
+    sql = statement + " SAVEPOINT"
+    if failure == "unheard":
+        name = {
+            "RELEASE": "do_release_savepoint",
+            "ROLLBACK TO": "do_rollback_to_savepoint",
+        }[statement]
+        real = getattr(dialect, name)
+
+        def answered_then_failed(connection, savepoint):
+            real(connection, savepoint)
+            raise sa.exc.OperationalError(sql, {}, Exception("unheard"))
+
+        with patch.object(dialect, name, side_effect=answered_then_failed):
+            yield
+        return
+    error = dialect.loaded_dbapi.OperationalError
+
+    def failing(real):
+        def execute(cursor, text, *args):
+            if not text.startswith(sql):
+                return real(cursor, text, *args)
+            if failure == "unsent":
+                raise error("never sent")
+            real(cursor, text, *args)
+            raise error("answer lost")
+
+        return execute
+
+    with patch.object(
+        dialect, "do_execute", side_effect=failing(dialect.do_execute)
+    ), patch.object(
+        dialect,
+        "do_execute_no_params",
+        side_effect=failing(dialect.do_execute_no_params),
+    ):
+        yield
+
+
+@pytest.mark.parametrize("ending", ["commit", "rollback"])
+@pytest.mark.parametrize("failure", ["unsent", "lost", "unheard"])
+@pytest.mark.parametrize("statement", ["RELEASE", "ROLLBACK TO"])
+def test_a_savepoint_end_the_session_did_not_hear_keeps_the_named_files(
+    data_dir, post_factory, read_asset, caplog, statement, failure, ending
+):
+    # T-034-F002, round 5: after a failed release or rollback the session
+    # sends neither again, while the database may have released the
+    # savepoint, rolled it back, or still hold it. Its transaction can then
+    # still commit the change.
+    post = _post_with_files(post_factory, read_asset)
+    post_id = post.post_id
+    original = read_asset("png.png")
+    old = dict(_named(post))
+    savepoint = db.session.begin_nested()
+    posts.update_post_content(post, _png("red"))
+    db.session.flush()
+    with _savepoint_end_failing(statement, failure), caplog.at_level(
+        logging.WARNING, logger="szurubooru.func.post_files"
+    ):
+        with pytest.raises(sa.exc.OperationalError):
+            if statement == "RELEASE":
+                savepoint.commit()
+            else:
+                savepoint.rollback()
+        if statement == "RELEASE":
+            savepoint.rollback()
+        getattr(db.session, ending)()
+    db.session.remove()
+
+    stored = posts.get_post_by_id(post_id)
+    changed = ending == "commit" and (
+        statement == "RELEASE" or failure == "unsent"
+    )
+    assert (stored.file_token is not None) == changed
+    content = _png("red") if changed else original
+    named = _named(stored)
+    assert named[posts.get_post_content_path(stored)] == content
+    assert named[posts.get_post_thumbnail_path(stored)] == (
+        posts._thumbnail_of(content)
+    )
+    if ending == "rollback" or failure == "unheard":
+        assert _unnamed(data_dir) == []
+    else:
+        assert "did not answer" in caplog.text
+        assert all(files.get(path) == data for path, data in old.items())
+
+
+def test_an_earlier_savepoints_answer_is_not_taken_for_a_later_ones(
+    data_dir, post_factory, read_asset
+):
+    # A connection's info outlives each Connection on it, while savepoint
+    # names start again with each Connection.
+    post = _post_with_files(post_factory, read_asset)
+    original = read_asset("png.png")
+    db.session.connection().info[post_files._ANSWERS] = {
+        "sa_savepoint_%d" % number: "released" for number in range(1, 9)
+    }
+    savepoint = db.session.begin_nested()
+    posts.update_post_content(post, _png("red"))
+    db.session.flush()
+    with _savepoint_end_failing("ROLLBACK TO", "lost"):
+        with pytest.raises(sa.exc.OperationalError):
+            savepoint.rollback()
+    db.session.commit()
+
+    stored = posts.get_post_by_id(post.post_id)
+    assert stored.file_token is None
+    assert _named(stored)[posts.get_post_content_path(stored)] == original
 
 
 def test_a_failed_sync_removes_the_file_it_created(

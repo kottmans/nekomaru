@@ -641,6 +641,15 @@ commit is under way. Only an engine-bound session's own commit is taken as certa
 server therefore needs PostgreSQL 13 or later; production moves to 19 before the new
 images start ([T-034](TASKS.md#t-034), [T-012](TASKS.md#t-012)).
 
+### Amendment — 2026-12-11 (review round 5)
+
+A savepoint's end, too, counts only as the database answered it. When its release or
+rollback failed or went unanswered, the savepoint's new files go only if the outermost
+transaction does not commit, and the files it replaced are kept. Any end of the
+outermost transaction other than a commit expires the posts it changed, as a rollback
+does, so that no version the database never kept is written later
+([T-034](TASKS.md#t-034)).
+
 <a id="sec-001"></a>
 
 ## SEC-001 — Every download goes through one guarded fetch; yt-dlp through a filtering proxy

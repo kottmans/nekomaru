@@ -269,7 +269,7 @@ The task stays open for its acceptance criterion on a copy of the production dat
 
 ## T-034 — Write a post's replaced files only once the change commits
 
-**Status:** In Review (built 2026-12-11; corrected after review rounds 1 to 3)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 to 5)
 **Owner:** Implementer
 **Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
 **Depends on:** T-010
@@ -575,6 +575,55 @@ Now:
   was left on PostgreSQL 19. black, isort and flake8 pass on the changed files. The
   development instance, rebuilt, passed smoke 15 of 15 and the live edit check, and no
   media file the checks created was left behind.
+
+### Review round 5 corrections — 2026-12-11
+
+[Review round 5](reviews/T-034.md#round-5) found two remaining faults, both Critical:
+- **[T-034-F002](reviews/T-034.md#t-034-f002):** a savepoint whose release the database
+  carried out, but whose answer the session never received, was taken for rolled back.
+  SQLAlchemy sends nothing after a failed release, so the edit stayed in the transaction,
+  while its new files were deleted at once, and the commit then named missing files.
+- **[T-034-F003](reviews/T-034.md#t-034-f003):** closing the outermost transaction, unlike
+  a rollback, leaves the session's objects as they were. Its end forgot a post's pending
+  files but left the new token on the post, and the session's next commit stored it.
+
+Now:
+- **A savepoint's end counts only as the database answered it.** A listener on
+  SQLAlchemy's `after_execute`, which runs only once the database answered, notes each
+  `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT` by name in the connection's info, and
+  each `SAVEPOINT` clears the name's earlier answer. `after_begin` ties each savepoint of
+  the session to its name. Released, the changes wait with the enclosing transaction;
+  rolled back to, the new files go at once, as before.
+- **No answer keeps both versions.** After a release or rollback that failed or went
+  unanswered, the database may have released the savepoint, rolled it back or still hold
+  it. The savepoint's new files then wait with the enclosing transaction and go only if
+  it does not commit; the files it replaced are kept, and the case is logged.
+- **The session reads the posts again.** Every savepoint end not seen as a release, and
+  every end of the outermost transaction other than a commit, forgets the pending changes
+  and expires the posts changed, so that a later flush cannot store a version the
+  database never kept.
+- **Tests** (18 more, counting parameters): a release or a rollback to a savepoint that
+  fails before the database gets it, after the database answered but before the driver
+  returns, or after the driver returned, with the outermost transaction committing or
+  rolling back; an earlier savepoint's answer under the same name; a post's thumbnail
+  edit before or after its flush, the outermost transaction closed, then a commit with or
+  without another edit; and closing the outermost transaction before a later edit.
+  The round-4 code fails 10 of them; 8 commit a row naming content that does not
+  exist: a release never sent, answered but lost, or answered but unheard; a rollback
+  never sent; and a closed transaction followed by a commit or by another edit. The
+  other 2 fail on the new warning and on the new answers' name.
+- **Mutation check:** taking an unanswered end for a rollback fails 4; ignoring an
+  answered release 1; keeping the replaced files of an unanswered savepoint 5; dropping
+  its new files 4; not expiring the posts when the outermost transaction closes 4;
+  keeping a name's earlier answer when a savepoint is begun under it again 1. Expiring
+  only the posts with pending changes, not those with queued files as well, fails none:
+  every edit that queued files stays pending until its transaction ends, and a deleted
+  post is not expired. The wider expiry is a second layer.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1846 passed, 10 skipped, 1 xfailed, with the same warnings as before; no test database
+  was left on PostgreSQL 19. black, isort and flake8 pass on the changed files. The
+  development instance, rebuilt, passed smoke 15 of 15 and the live edit check; no media
+  file the checks created was left behind, and the server logged no warning.
 
 ---
 
