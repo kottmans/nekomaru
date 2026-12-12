@@ -495,69 +495,7 @@ T-036 is complete: [its record](COMPLETED_TASKS.md#t-036).
 
 <a id="t-037"></a>
 
-## T-037 — Stop serving search results bound to an earlier request's session
-
-**Status:** In Review (built 2026-12-11); to be done before the Phase 5 deployment
-**Owner:** Implementer
-**Phase:** 5
-**Depends on:** none
-**Relevant context:** found while building T-036 (2026-12-11); inherited from upstream;
-`search/executor.py`, `middleware/cache_purger.py`
-**Risk:** Medium — list and search requests
-
-### Problem
-
-The search executor caches each search's count and result objects, keyed by the search
-configuration, the query, the offset and the limit, but not the fields asked for. The
-cache is cleared before every request other than GET. So a second identical search, in
-another request, gets the objects the first one loaded, whose session has been closed
-since. When it serializes something the first did not load, such as a tag's category, the
-request fails with HTTP 500 (`DetachedInstanceError`). The development instance logged
-it twice on 2026-12-11, for `GET /posts/`, during a run of the extension's Firefox
-harness. The objects are also shared between the server's threads.
-
-### Scope
-
-Keep in the cache only what a session does not own, such as the count and the matching
-IDs in order, and load the objects in the current request's session. Or drop the cache if
-measurement shows it is not worth it.
-
-### Acceptance criteria
-
-- The same search run twice, in two sessions, the first with few fields and the second
-  with all, answers both; a test shows it, and fails against the current executor.
-- No result object outlives the request whose session loaded it.
-
-### Implementation record — 2026-12-11
-
-- **The cache keeps no entity** (`search/executor.py`): for each search, its count and
-  the IDs of its results, in order. A search answered from the cache loads its results by
-  those IDs in the current request's session, through the configuration's own query, so
-  with the same eager loads, puts them back in the kept order, and leaves out any deleted
-  since. A deletion clears the cache before it commits, so a search in between can cache
-  the post it deletes.
-- **The cache stays.** A repeated search is spared its count query and its filters; the
-  reload is a lookup by primary key. Not measured: the scope's alternative, dropping the
-  cache, needs a measurement first.
-- **Tests** (`tests/search/test_executor.py`, 2 more): two post list requests, each in a
-  session closed when it ends, the first asking for IDs only, the second for the tags
-  too, whose category the first never loaded: both answer, in the search's order, and the
-  cache holds only the count and the IDs; and a post deleted after its search was cached
-  is left out. The current executor fails both: the second request raises
-  `DetachedInstanceError` on the tag's category, the error behind the HTTP 500, and the
-  deleted post is still served. `test_retrieving_from_cache` now gives its mocked cache a
-  count and IDs.
-- **Mutation check:** reloading without the kept order fails 1; serving a result deleted
-  since fails 1.
-- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
-  1853 passed, 10 skipped, 1 xfailed; the new tests add 3 deprecation warnings, from the
-  cache's `utcnow()`, and a concurrency test varies by one. No test database was left on
-  PostgreSQL 19. black, isort and flake8 pass on the changed files. The development
-  instance, rebuilt, passed smoke 15 of 15. The extension's Firefox harness, whose run
-  first showed the HTTP 500, passed 25 of 26 and then 26 of 26: the first run's
-  `restart-keeps-history` read the popup as empty right after the restart, an extension
-  check unrelated to the server. Neither run left an HTTP 500 or a
-  `DetachedInstanceError` in the server log.
+T-037 is complete: [its record](COMPLETED_TASKS.md#t-037).
 
 <a id="t-038"></a>
 

@@ -30,9 +30,6 @@ not yet checked)
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- [T-037](TASKS.md#t-037), built 2026-12-11, committed locally, not pushed: the search
-  cache keeps only counts and IDs, and a cached search loads its results in the current
-  request's session. Waits for review round 1.
 - [T-038](TASKS.md#t-038), built 2026-12-11, committed locally, not pushed: a search is
   checked before the cache is read, and each thread keeps its own user for post searches.
   Waits for review round 1 with T-037.
@@ -123,6 +120,9 @@ not yet checked)
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-037](COMPLETED_TASKS.md#t-037) — the search cache keeps only counts and IDs, and a
+  cached search loads its results in the current request's session; approved in round 1
+  ([record](reviews/T-037.md)). Committed locally, not pushed.
 - [T-036](COMPLETED_TASKS.md#t-036) — the result cache is cleared between tests, so a
   search cannot get another test's results; approved in round 1. Pushed with the
   maintainer's approval (`3be34159`).
