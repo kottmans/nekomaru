@@ -588,7 +588,7 @@ version, and nothing publishes the images: CI only builds them.
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** Ready (defined 2026-12-11)
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -627,6 +627,64 @@ rollback must restore the database and the media store as a pair.
   original images on PostgreSQL 11 with its original database and media, as the tools
   confirm.
 - The tools have tests; the rehearsal's results are recorded.
+
+### Implementation record — 2026-12-11
+
+- **`deploy/docker-compose.yml` and `deploy/env.example`:** the new instance's three
+  services, every image by digest from `.env`, PostgreSQL 19's data mounted at
+  `/var/lib/postgresql`, the old instance's database settings and published address
+  kept. Compose refuses to start with any setting missing.
+- **`ops/deployment-check.py`:** `manifest` lists every entry under a directory, top
+  included, with its type, permissions, owner, size and SHA-256, links listed and not
+  followed; `compare-manifests` and `compare-counts` exit 0 only when the two match, and
+  print counts unless asked for the differences, since a manifest names files whose names
+  derive from the secret; `count-query` prints the SQL that counts every table's rows on
+  PostgreSQL 11 and 19 alike.
+- **`docs/DEPLOYMENT.md`:** before the window (what is needed, finding the old instance,
+  the duplicate count, the helpers); eight steps, each change followed by a check and its
+  expected result; the rollback, which checks the old stores before anything old writes
+  again; and the rehearsal record and its limits.
+- **`docs/RELEASE.md`:** the version rules, the steps from tag to recorded digests, the
+  packages' visibility at the first release, and what to do when the workflow fails.
+- **The release's settings:** step 4 adds `name: Nekomaru`, the Zerochan username and a
+  review of `url_import.refused_networks` to the copied `config.yaml`, and step 5 checks
+  the server's report of them and of the video downloader, whose sandbox Docker's
+  default seccomp profile may refuse (SEC-001); allowing it is left to a separate
+  decision. Added after the rehearsal; the report's command ran as written on the
+  development instance.
+- **The Compose project's name:** `env.example` sets `COMPOSE_PROJECT_NAME=nekomaru`, and
+  DEPLOYMENT finds the old instance's project and checks that the two differ, since
+  Compose identifies containers by project and would otherwise take over the old ones.
+  Found reading the procedure after the rehearsal, whose directories had different
+  names; podman-compose honoured the setting from `.env` in a probe.
+- **OPERATIONS:** `dbcheck` accepts PostgreSQL 18's layout, where `PGDATA` lies inside the
+  mount, and prints the major version, which replaces step 4's `cat`; the change is
+  recorded with its rehearsal.
+- AGENTS lists the new documents; ARCHITECTURE §8 describes the deployment's layout.
+- **Rehearsal** ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)): forward through all eight
+  steps, the secret rotation's 17 included, then back, on a throwaway instance set up as
+  production is, with synthetic data across 20 of the 23 tables. Every check passed: 23
+  tables and 162 rows identical after the restore and after the migrations, 31 media
+  entries identical after the copy and after the rollback, the migrations to
+  `9c3f6a1e2d47`, the rotation's renames with 0 conflicts and identical inventories, and
+  reads and writes on the new instance and on the old one after going back.
+- **Faults the rehearsal found,** corrected before the recorded run: the database
+  directory's mode under `umask 077`, which kept PostgreSQL 19 from starting;
+  `dbcheck`, which refused PostgreSQL 19's layout; and the rotation tool's `verify`,
+  which failed on Nekomaru's server ([T-042](#t-042)).
+- **Negative checks:** a copy of the media made without root differed in all 31 entries;
+  `dbcheck` refused a mount inside `PGDATA` and data from another host path, and still
+  accepted PostgreSQL 11's layout.
+- **Tests** (`ops/test_deployment_check.py`, 12): an exact copy is identical; changed
+  bytes, a missing or an extra file, a changed permission and a retargeted link are each
+  different; names are withheld unless asked for; a link is listed, not followed; a
+  missing directory and malformed input are refused; equal and different row counts.
+- **Mutation check:** leaving out the top directory fails 1; comparing only sizes and
+  hashes fails 1; following links fails 2.
+- **Results:** the operations tools' 39 tests pass in the release server image without
+  network; black, isort and flake8 pass at CI's settings; the document links resolve. The
+  server's code is unchanged, so its suites were not run again.
+
 
 <a id="t-042"></a>
 

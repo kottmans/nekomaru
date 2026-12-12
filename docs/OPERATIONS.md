@@ -54,7 +54,11 @@ secret: given a value on stdin, it says only whether the configuration holds tha
   everyone (mode 644), because the container user must be able to read it.
 - Know the names of the server, client and database containers, the exact image the
   server runs (by ID, so a retagged image cannot be picked up by mistake), and the host
-  paths behind the server's mounts and behind the database's data directory:
+  paths behind the server's mounts and behind the database's data mount. Up to
+  PostgreSQL 17 the image's data directory, `PGDATA`, is itself the mount
+  (`/var/lib/postgresql/data`); from 18 the mount is `/var/lib/postgresql` and `PGDATA`
+  lies inside it (`/var/lib/postgresql/<major>/docker`). The host path behind the
+  database data is the source of that mount:
 
   ```sh
   docker inspect --format '{{.Image}}' <server>
@@ -80,10 +84,11 @@ secret: given a value on stdin, it says only whether the configuration holds tha
     the client, the server and the database and nothing else, then print
     `overlap complete`.
   - `dbcheck` confirms that the host directory you copy holds the whole database: the
-    database container's effective `PGDATA` is a mount of exactly that directory, no other
-    mount lies inside `PGDATA` (a separately mounted write-ahead log would), and the
-    directory contains no links (a tablespace or a relocated write-ahead log would). It
-    must print `database layout covered`.
+    database container's effective `PGDATA` is that directory or lies inside it, as the
+    mount closest to `PGDATA` brings it from exactly that directory; no other mount lies
+    inside `PGDATA` (a separately mounted write-ahead log would); and the directory
+    contains no links (a tablespace or a relocated write-ahead log would). It prints the
+    major version from `PGDATA`'s `PG_VERSION`, then must print `database layout covered`.
 
   ```sh
   overlap() (
@@ -113,25 +118,29 @@ secret: given a value on stdin, it says only whether the configuration holds tha
     pgdata=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' <database> \
       | sed -n 's/^PGDATA=//p') || exit 1
     [ -n "$pgdata" ] || { echo "dbcheck: PGDATA not found" >&2; exit 1; }
+    pgdata=${pgdata%/}
     mounts=$(docker inspect \
       --format '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Source}}{{println}}{{end}}' \
       <database>) || exit 1
-    found=no
+    best=; bestsrc=
     while IFS=$'\t' read -r dest src; do
       [ -n "$dest" ] || continue
-      if [ "${dest%/}" = "${pgdata%/}" ]; then
-        [ "$(readlink -m "$src")" = "$host" ] \
-          || { echo "dbcheck: PGDATA comes from another host path" >&2; exit 1; }
-        found=yes
-      else
-        case "${dest%/}/" in "${pgdata%/}/"*)
-          echo "dbcheck: a separate mount lies inside PGDATA" >&2; exit 1 ;;
-        esac
-      fi
+      dest=${dest%/}
+      case "$dest/" in "$pgdata/"?*)
+        echo "dbcheck: a separate mount lies inside PGDATA" >&2; exit 1 ;;
+      esac
+      case "$pgdata/" in "$dest/"*)
+        if [ ${#dest} -gt ${#best} ]; then best=$dest; bestsrc=$src; fi ;;
+      esac
     done <<< "$mounts"
-    [ "$found" = yes ] || { echo "dbcheck: PGDATA is not mounted from the host" >&2; exit 1; }
+    [ -n "$best" ] || { echo "dbcheck: PGDATA is not mounted from the host" >&2; exit 1; }
+    [ "$(readlink -m "$bestsrc")" = "$host" ] \
+      || { echo "dbcheck: PGDATA comes from another host path" >&2; exit 1; }
+    inside=${pgdata#"$best"}
+    version=$(cat "$host$inside/PG_VERSION") || exit 1
     links=$(find "$host" -type l) || exit 1
     [ -z "$links" ] || { echo "dbcheck: the data directory contains links" >&2; exit 1; }
+    echo "PG_VERSION $version"
     echo "database layout covered"
   )
   ```
@@ -214,14 +223,13 @@ Stop at any step whose check fails, and follow the rollback section.
    of the media store from the host path behind `/data`, and a copy of `config.yaml`.
    Because the database is stopped, its data directory is a consistent physical backup;
    it restores with the same PostgreSQL version, which the unchanged database image
-   provides. First confirm that the copy will hold the whole database: `PG_VERSION` names
-   the major version, and `dbcheck` must end with `database layout covered`. If it does
+   provides. First confirm that the copy will hold the whole database: `dbcheck` names the
+   major version (`PG_VERSION`) and must end with `database layout covered`. If it does
    not, the procedure does not apply as written. Then copy, check that the copy contains
    no links, and check that the copies are complete, for example by comparing file counts
    and sizes.
 
    ```sh
-   cat '<host path behind the database data>/PG_VERSION'
    dbcheck
    cp -a <host path behind the database data> <backup>/database
    find <backup>/database -type l
@@ -501,6 +509,18 @@ answers after its deadline, and a slow response held past it. Not rehearsed: Doc
 production host, and swapping a recovery point back into the live instance, which uses the
 instance's own backup method.
 
+**PostgreSQL 19 layout (2026-12-11, T-041).** `dbcheck` first required `PGDATA` to be a
+mount of the host path, which holds up to PostgreSQL 17. From 18 the image mounts
+`/var/lib/postgresql` and keeps `PGDATA` at `/var/lib/postgresql/<major>/docker`, so the
+check refused the new instance in the Phase 5 window. It now takes the mount closest to
+`PGDATA`, which must come from the host path, still refuses a mount inside `PGDATA` and
+any link, and prints the major version it read, which replaces step 4's `cat`. In the
+rehearsal of [DEPLOYMENT](DEPLOYMENT.md#rehearsal) the whole rotation ran on a
+PostgreSQL 19 instance: `dbcheck` printed `PG_VERSION 19` and `database layout covered`,
+and on the old PostgreSQL 11 instance `PG_VERSION 11` and the same line. It refused a
+PostgreSQL 19 container with a mount inside `PGDATA`, and one whose data came from
+another host path.
+
 ### Known limits
 
 - The procedure has been rehearsed with podman on the development instance, not with
@@ -510,7 +530,7 @@ instance's own backup method.
   by starting it as a separate database.
 - A host process writing either store is excluded by instruction, not by a check.
 - It applies only to a database server that serves this instance alone, with its whole
-  data directory mounted from one host path (`dbcheck`).
+  data directory under one mounted host path (`dbcheck`).
 - It needs bash and GNU `readlink` on the host.
 - The last corrections, the fail-closed checks and the database layout gate, were
   rehearsed but not independently re-reviewed.

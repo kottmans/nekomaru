@@ -1,0 +1,46 @@
+# Nekomaru in production (docs/DEPLOYMENT.md, T-041).
+#
+# Copy this file and env.example (as .env) into a directory of the new
+# instance's own, beside a copy of the old instance's config.yaml. Every image
+# is named by digest (OPS-002), so the same .env always starts the same code.
+services:
+
+  server:
+    image: ${SERVER_IMAGE:?set SERVER_IMAGE in .env}
+    restart: unless-stopped
+    depends_on:
+      - sql
+    environment:
+      POSTGRES_HOST: sql
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      THREADS: ${THREADS:-4}
+    volumes:
+      - "${MOUNT_DATA:?set MOUNT_DATA in .env}:/data"
+      - "./config.yaml:/opt/app/config.yaml:ro"
+
+  client:
+    image: ${CLIENT_IMAGE:?set CLIENT_IMAGE in .env}
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      BACKEND_HOST: server
+      BASE_URL: ${BASE_URL:-/}
+    volumes:
+      - "${MOUNT_DATA}:/data:ro"
+    ports:
+      - "${PORT:?set PORT in .env}:80"
+
+  sql:
+    image: ${POSTGRES_IMAGE:?set POSTGRES_IMAGE in .env}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      # From PostgreSQL 18 the image keeps its data in
+      # /var/lib/postgresql/<major>/docker, so the whole directory is mounted.
+      - "${MOUNT_SQL:?set MOUNT_SQL in .env}:/var/lib/postgresql"

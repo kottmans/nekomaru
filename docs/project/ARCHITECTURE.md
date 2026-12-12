@@ -570,6 +570,13 @@ and the client's build date and compressed files come from the commit, so a rebu
 release gives the same packages and client files. Production refers to the images by
 digest.
 
+A release reaches production by [DEPLOYMENT](../DEPLOYMENT.md) (T-041): the new instance
+runs from `deploy/docker-compose.yml` in a directory of its own, beside the old one,
+with a database restored from a dump into PostgreSQL 19 and a copy of the media store,
+so the old instance's database and media are never written and a rollback is starting
+it again. `ops/deployment-check.py` proves the copies: a manifest of every file with its
+owner, permissions and SHA-256, and every table's row count, compared before and after.
+
 <a id="arch-testing"></a>
 
 ## 9. Testing architecture

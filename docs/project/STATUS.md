@@ -29,6 +29,16 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
+- Phase 5's preparation, built 2026-12-11, committed locally, not pushed, and waiting
+  for one review:
+  - [T-040](TASKS.md#t-040): release images pinned by digest and version, rebuilt
+    identically, and published by a release workflow only for a release tag
+    ([OPS-002](DECISIONS.md#ops-002));
+  - [T-041](TASKS.md#t-041): [DEPLOYMENT](../DEPLOYMENT.md) and [RELEASE](../RELEASE.md),
+    with a tool that proves the window's copies, rehearsed forward and back on a
+    throwaway instance set up as production is;
+  - [T-042](TASKS.md#t-042): the rotation tool's `verify` and `sample` on Nekomaru's
+    server, found by that rehearsal.
 
 ## Completed
 
@@ -156,11 +166,10 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. [T-041](TASKS.md#t-041), the deployment, backup and rollback procedure, rehearsed on
-   a throwaway instance; and [T-042](TASKS.md#t-042), found while rehearsing it: the
-   rotation tool's `verify` and `sample` fail on Nekomaru's server. Both defined
-   2026-12-11. [T-040](TASKS.md#t-040), versioned and reproducible release images, is
-   built and waits for review with them.
+1. Review round 1 of [T-040](TASKS.md#t-040) (versioned, reproducible release images),
+   [T-041](TASKS.md#t-041) (the deployment, backup and rollback procedure, rehearsed
+   forward and back) and [T-042](TASKS.md#t-042) (the rotation tool's `verify` on
+   Nekomaru's server), built 2026-12-11, together.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with

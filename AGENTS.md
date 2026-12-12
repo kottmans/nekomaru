@@ -2,7 +2,7 @@
 
 **Purpose:** Repository instructions, roles and write boundaries.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 **Update when:** Permissions, ownership or repository-wide workflow changes.
 
 This file is self-contained with the canonical documents it links. The
@@ -47,6 +47,7 @@ heading instead of reading every document. Expand when the task or the evidence 
 | Security policy and known weaknesses | `SECURITY.md` |
 | Setup and commands | `docs/DEVELOPMENT.md` |
 | Procedures for operating an instance | `docs/OPERATIONS.md`; the tools they use in `ops/` |
+| Releasing and deploying | `docs/RELEASE.md`, `docs/DEPLOYMENT.md` and `deploy/` |
 | Browser-visible behavior of new pages | `docs/WEB_SPEC.md` |
 | HTTP API contract | `doc/API.md` (upstream-owned) and the server routes themselves |
 | Database schema | The Alembic migrations in `server/szurubooru/migrations/` |
@@ -75,7 +76,7 @@ Integrator are not defined until there is a release process or parallel work.
 
 | Role | May update | Must not update without explicit instruction |
 |---|---|---|
-| Planner | `AGENTS.md`, `SECURITY.md`, `docs/UPSTREAM.md`, `docs/OPERATIONS.md`, `docs/WEB_SPEC.md`, and in `docs/project/`: REQUIREMENTS, ARCHITECTURE, DECISIONS, IMPLEMENTATION_PLAN, TASKS, COMPLETED_TASKS, STATUS | Source, tests, dependency manifests, build and CI configuration |
+| Planner | `AGENTS.md`, `SECURITY.md`, `docs/UPSTREAM.md`, `docs/OPERATIONS.md`, `docs/DEPLOYMENT.md`, `docs/RELEASE.md`, `docs/WEB_SPEC.md`, and in `docs/project/`: REQUIREMENTS, ARCHITECTURE, DECISIONS, IMPLEMENTATION_PLAN, TASKS, COMPLETED_TASKS, STATUS | Source, tests, dependency manifests, build and CI configuration |
 | Researcher | `docs/UPSTREAM.md` (the issue register); its own task's entry in TASKS, COMPLETED_TASKS and STATUS | Source; REQUIREMENTS, ARCHITECTURE, DECISIONS |
 | Implementer | Source, tests, scripts, migrations, dependency manifests, build, compose and CI configuration, TASKS, COMPLETED_TASKS, STATUS; TESTING and DEVELOPMENT for the checks, commands and prerequisites the change introduces | REQUIREMENTS, ARCHITECTURE, DECISIONS, IMPLEMENTATION_PLAN |
 | Reviewer | The assigned review record and its index link, `docs/project/TESTING.md`, test files, TASKS (approved follow-ups only) | Reviewed source, unless asked to fix findings |
