@@ -458,6 +458,65 @@ def test_a_joined_session_waits_for_its_callers_transaction(
     assert "in progress" in caplog.text
 
 
+@pytest.mark.parametrize("ending", ["rollback", "commit"])
+@pytest.mark.parametrize("mode", ["conditional_savepoint", "create_savepoint"])
+def test_a_joined_root_closed_over_a_savepoint_waits_for_its_caller(
+    data_dir, post_factory, read_asset, caplog, mode, ending
+):
+    # T-034-F002, round 6: the savepoint gets no end of its own, and closing
+    # a joined session's root sends nothing for the caller's transaction,
+    # which can still commit the savepoint's change.
+    post = _post_with_files(post_factory, read_asset)
+    post_id = post.post_id
+    original = read_asset("png.png")
+    db.session.remove()
+    with db.session.get_bind().connect() as connection:
+        outer = connection.begin()
+        joined = sa.orm.Session(
+            bind=connection, autoflush=False, join_transaction_mode=mode
+        )
+        with patch("szurubooru.db.session", joined), caplog.at_level(
+            logging.WARNING, logger="szurubooru.func.post_files"
+        ):
+            edited = posts.get_post_by_id(post_id)
+            joined.begin_nested()
+            posts.update_post_content(edited, _png("red"))
+            joined.flush()
+            joined.get_transaction().close()
+        joined.close()
+        getattr(outer, ending)()
+
+    stored = posts.get_post_by_id(post_id)
+    content = _png("red") if stored.file_token else original
+    named = _named(stored)
+    assert named[posts.get_post_content_path(stored)] == content
+    assert named[posts.get_post_thumbnail_path(stored)] == (
+        posts._thumbnail_of(content)
+    )
+    # Only rollback_only leaves the savepoint to the caller; a savepoint of
+    # the session's own is rolled back with its root.
+    changed = ending == "commit" and mode == "conditional_savepoint"
+    assert bool(stored.file_token) == changed
+    assert "ended with their transaction" in caplog.text
+
+
+def test_a_root_closed_over_a_savepoint_leaves_the_files_as_they_were(
+    data_dir, post_factory, read_asset
+):
+    # Closing a root bound to the engine rolls its transaction back, and the
+    # database's record says so.
+    post = _post_with_files(post_factory, read_asset)
+    before = _stored(data_dir)
+    db.session.begin_nested()
+    posts.update_post_content(post, _png("red"))
+    db.session.flush()
+    db.session().get_transaction().close()
+    db.session.commit()
+
+    assert _stored(data_dir) == before
+    assert posts.get_post_by_id(post.post_id).file_token is None
+
+
 @pytest.mark.parametrize(
     "end", ["close", "rollback", "transaction", "closed transaction"]
 )

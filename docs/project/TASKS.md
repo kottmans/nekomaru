@@ -269,7 +269,7 @@ The task stays open for its acceptance criterion on a copy of the production dat
 
 ## T-034 — Write a post's replaced files only once the change commits
 
-**Status:** In Review (built 2026-12-11; corrected after review rounds 1 to 5)
+**Status:** In Review (built 2026-12-11; corrected after review rounds 1 to 6)
 **Owner:** Implementer
 **Phase:** 1 (found during T-010's review; not a Phase 1 deliverable)
 **Depends on:** T-010
@@ -621,6 +621,40 @@ Now:
   post is not expired. The wider expiry is a second layer.
 - **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
   1846 passed, 10 skipped, 1 xfailed, with the same warnings as before; no test database
+  was left on PostgreSQL 19. black, isort and flake8 pass on the changed files. The
+  development instance, rebuilt, passed smoke 15 of 15 and the live edit check; no media
+  file the checks created was left behind, and the server logged no warning.
+
+### Review round 6 corrections — 2026-12-11
+
+[Review round 6](reviews/T-034.md#round-6) found F003 resolved and
+[T-034-F002](reviews/T-034.md#t-034-f002) still open at the outermost transaction's end.
+A savepoint still open when its root closes gets no end of its own, and the root's end
+deleted its new files at once. Closing the root of a session joined to its caller's
+transaction in `rollback_only` mode sends the database nothing, so the caller's commit
+then stored the savepoint's change, naming files that no longer existed.
+
+Now:
+- **An open savepoint is settled with its transaction.** At the outermost transaction's
+  end, the new files of savepoints that got no end of their own join the transaction's
+  own changes, and go only if the transaction does not commit: for a joined session, only
+  once `pg_xact_status` records it as aborted. The files they replaced are kept, and the
+  case is logged. Their posts are expired as the transaction's own are. The helper that
+  deleted them at once is removed.
+- **Tests** (5 more, counting parameters): a joined session, in both join modes, closes
+  its root over a savepoint holding a flushed content change, and the caller then commits
+  or rolls back; every file the committed row names exists. A session bound to the engine
+  closing its root the same way leaves every file as it was. The
+  round-5 code fails the 4 joined cases: the caller's commit after a `rollback_only` close
+  left the row naming missing content; the other 3 fail only on the new warning.
+- **Mutation check:** deleting an open savepoint's new files at once again fails 1;
+  not deleting them when the transaction rolls back fails 1. Two survive, both
+  equivalent: keeping an open savepoint's entries for the replaced files (open savepoints
+  are left only when the transaction did not commit, since a commit releases them first,
+  and those files go only on a commit), and not expiring its posts (each of its edits is
+  also pending, and every pending post is expired).
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1851 passed, 10 skipped, 1 xfailed, with the same warnings as before; no test database
   was left on PostgreSQL 19. black, isort and flake8 pass on the changed files. The
   development instance, rebuilt, passed smoke 15 of 15 and the live edit check; no media
   file the checks created was left behind, and the server logged no warning.

@@ -19,7 +19,9 @@ database answered it:
 
 - released, its deletions wait with the transaction it was begun in;
 - rolled back to, the new files of its own changes go, and those of the
-  savepoints begun inside it, which get no end of their own then;
+  savepoints begun inside it, which get no end of their own then (one still
+  open when the outermost transaction ends gets none either: it waits with
+  that transaction, as one with no answer);
 - with no answer (a release or rollback that failed, or whose answer was
   lost, after which the session sends neither again) the database may have
   released it, rolled it back, or still hold it, to commit with its
@@ -313,13 +315,6 @@ def _forget(
             session.expire(post)
 
 
-def _undo(session: Any, changes: List[Change], pending: List[Pending]) -> None:
-    """Changes that did not happen: their new files go, and the session
-    forgets them."""
-    _delete(changes, "rollback")
-    _forget(session, changes, pending)
-
-
 def _hand_on(
     session: Any, savepoint: Any, key: str, entries: List[Any]
 ) -> None:
@@ -476,14 +471,23 @@ def _end_transaction(session: Any, root: Any, committed: bool) -> None:
     pending = _take_all(session, _PENDING)
     changes = _take(session, _CHANGES, root, False)
     left = _take_all(session, _CHANGES)
-    if left:
-        _undo(session, left, [])
     if committed:
         # The commit flushed every change: nothing is left to forget.
         for _post, forget in pending:
             forget()
     else:
-        _forget(session, changes, pending)
+        _forget(session, changes + left, pending)
+    if left:
+        # Savepoints that got no end of their own: closing a transaction
+        # joined to its caller's sends the database nothing, and the caller
+        # can still commit what they changed. As for a savepoint whose end
+        # the database did not answer, their new files go only if the
+        # transaction does not commit, and the files they replaced are kept.
+        changes.extend(change for change in left if change[0] == "rollback")
+        logger.warning(
+            "Savepoints that changed posts' files ended with their "
+            "transaction; the files they replaced are kept"
+        )
     if not changes:
         return
     if committed and _owns_transaction(session):

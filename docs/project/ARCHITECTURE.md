@@ -124,7 +124,10 @@ of savepoints begun inside it that get no end of their own, are undone at once. 
 release or rollback that failed or went unanswered, SQLAlchemy sends neither again, and
 the database may have released the savepoint, rolled it back or still hold it: its new
 files then wait with the enclosing transaction and go only if that does not commit, and
-the files it replaced are kept. Every end the session did not see as a release expires
+the files it replaced are kept. A savepoint still open when the outermost transaction
+ends gets no end of its own and is settled the same way: closing a session's transaction
+joined to its caller's sends the database nothing, and the caller can still commit the
+savepoint's change. Every end the session did not see as a release expires
 the posts it changed, so that the same post object is read again as the database has it
 before it changes again. A change not flushed yet is registered with the savepoint or
 transaction it is made in from the moment it takes its token. Such an end forgets it, as

@@ -650,6 +650,14 @@ outermost transaction other than a commit expires the posts it changed, as a rol
 does, so that no version the database never kept is written later
 ([T-034](TASKS.md#t-034)).
 
+### Amendment — 2026-12-11 (review round 6)
+
+A savepoint still open when the outermost transaction ends is settled with that
+transaction, as one whose end the database did not answer: its new files go only once
+the database records the transaction as rolled back, and the files it replaced are kept.
+Closing a session joined to its caller's transaction sends the database nothing, so the
+caller can still commit the savepoint's change ([T-034](TASKS.md#t-034)).
+
 <a id="sec-001"></a>
 
 ## SEC-001 — Every download goes through one guarded fetch; yt-dlp through a filtering proxy
