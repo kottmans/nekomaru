@@ -34,6 +34,7 @@ Current navigation, maintained by the Planner.
 | [ARC-003](#arc-003) | A post's changed files get names of their own, with a random version token | Accepted | — |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
+| [OPS-002](#ops-002) | Released images: semantic versions, GitHub's registry, pinned by digest | Accepted | — |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
 
 <a id="provenance-2026-12-09"></a>
@@ -1039,6 +1040,49 @@ directly. The recommendation named the cost for the homepage work (NEKO-001): ea
 client change needs a rebuild of under a minute. If that proves too slow, a client-only
 fast-reload option is to be proposed as a separate decision rather than by reopening
 this one. Status: Accepted.
+
+<a id="ops-002"></a>
+
+## OPS-002 — Released images: semantic versions, GitHub's registry, pinned by digest
+
+**Status:** Accepted · **Date:** 2026-12-11 · **Source:** Planner, under the maintainer's
+delegation of pending decisions (defining T-040, the maintainer having asked for the
+Phase 5 preparation to be done overnight)
+
+### Context
+
+NFR-004 requires versioned, reproducible images, with production not depending only on a
+mutable `latest` tag; REQUIREMENTS lists the registry and version scheme as open until
+Phase 5. Production runs upstream's `szurubooru/server` and `szurubooru/client` images.
+CI builds both images and publishes nothing.
+
+### Decision
+
+- **Version:** semantic versions, `MAJOR.MINOR.PATCH`, for the server and the client
+  together. The first Nekomaru release deployed to production is `1.0.0`. A release is
+  the annotated tag `vMAJOR.MINOR.PATCH` on `main`. A schema migration makes at least a
+  minor release; one that cannot be rolled back without restoring the backup is named in
+  the release notes.
+- **Registry:** GitHub's container registry, `ghcr.io/kottmans/nekomaru-server` and
+  `ghcr.io/kottmans/nekomaru-client`. Only the release workflow publishes, from a
+  release tag, with the repository's own token; no `latest` tag is pushed. Whether the
+  packages are public or private is the maintainer's choice at the first publication;
+  DEPLOYMENT covers both.
+- **Pinning:** base images by digest; Python packages by exact version; the client's
+  packages by its lockfile. Alpine's own packages come from the pinned Alpine release,
+  not one by one: its mirrors keep only current builds, so a per-package pin would break
+  rebuilds. Production refers to each image by digest, recorded in the release notes.
+
+### Rationale
+
+Semantic versions say what an operator needs to know, whether a release migrates the
+database. GitHub's registry sits beside the repository and needs no further account or
+third-party action. A digest is the only reference no later push can change.
+
+### Consequences
+
+- Publishing is outward-facing; it happens only when the maintainer pushes a release tag.
+- Pinned packages are updated deliberately, at a release, with the suites run again.
 
 <a id="prd-001"></a>
 

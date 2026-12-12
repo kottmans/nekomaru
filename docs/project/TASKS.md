@@ -504,3 +504,82 @@ T-038 is complete: [its record](COMPLETED_TASKS.md#t-038).
 <a id="t-039"></a>
 
 T-039 is complete: [its record](COMPLETED_TASKS.md#t-039).
+
+<a id="t-040"></a>
+
+## T-040 — Build versioned, reproducible release images
+
+**Status:** Ready (defined 2026-12-11)
+**Owner:** Implementer
+**Phase:** 5
+**Depends on:** none
+**Relevant context:** NFR-004, REQ-004; [OPS-002](DECISIONS.md#ops-002)
+**Risk:** Medium — the images production will run
+
+### Problem
+
+The Dockerfiles build from moving base tags (`alpine:3.22`, `node:lts`, `nginx:alpine`)
+and unpinned Python packages, among them yt-dlp; the client installs with `npm install`
+rather than from its lockfile; the images' labels name upstream. Nothing records a
+version, and nothing publishes the images: CI only builds them.
+
+### Scope
+
+- Pin base images by digest, Python packages by version, and the client's packages by its
+  lockfile (`npm ci`).
+- Label both images as Nekomaru's, with the version, revision and source, and show the
+  version in the client's build information.
+- A release workflow that, on a release tag, builds both images, publishes them to the
+  registry OPS-002 names and records their digests, with no third-party action.
+
+### Acceptance criteria
+
+- Two builds of the same commit, each from scratch, install the same Python packages and
+  the same client files.
+- The server suite passes on the pinned server image, and the client image builds.
+- The release workflow passes actionlint and its build steps run locally; nothing is
+  published until the maintainer pushes a release tag.
+
+<a id="t-041"></a>
+
+## T-041 — Write and rehearse the deployment, backup and rollback procedure
+
+**Status:** Ready (defined 2026-12-11)
+**Owner:** Implementer; the maintainer performs every production step
+**Phase:** 5
+**Depends on:** T-040 (the images it deploys)
+**Relevant context:** NFR-005, REQ-003; [T-010's deployment plan](#t-010);
+[T-012](#t-012); [OPERATIONS](../OPERATIONS.md) (the secret rotation)
+**Risk:** High — production data
+
+### Problem
+
+NFR-005 requires a tested upgrade and rollback procedure for every release, including a
+database backup. The Phase 5 window moves production from upstream's images on
+PostgreSQL 11 to Nekomaru's on PostgreSQL 19 in five steps (T-010), and T-012 found that a
+rollback must restore the database and the media store as a pair.
+
+### Scope
+
+- `docs/DEPLOYMENT.md`: the window step by step, for the maintainer: read-only commands
+  that find the containers, images and paths; the backup of the database and the media
+  together; the restore into PostgreSQL 19; the new images, pinned by digest; the secret
+  rotation (OPERATIONS); the final checks; and the rollback. Every step that changes
+  something is followed by a check with its expected result.
+- `docs/RELEASE.md`: how a release is cut, published and recorded.
+- Tools in `ops/`, with tests, for the checks that are easy to get wrong by hand: a
+  manifest of the media store compared before and after, and the row counts of every
+  table compared between the old and the new database.
+- A rehearsal of the whole procedure, forward and back, on a throwaway instance that
+  starts as production does: upstream's code at the baseline (`2c4686b8`) on PostgreSQL
+  11, with synthetic data. The rehearsal on a copy of production data waits for the
+  maintainer's recorded decision (T-012, AGENTS §7).
+
+### Acceptance criteria
+
+- Followed as written on the throwaway instance, DEPLOYMENT moves it to Nekomaru on
+  PostgreSQL 19 with every table's rows and every media file accounted for, the
+  migrations applied and the smoke test passing; and the rollback returns it to the
+  original images on PostgreSQL 11 with its original database and media, as the tools
+  confirm.
+- The tools have tests; the rehearsal's results are recorded.
