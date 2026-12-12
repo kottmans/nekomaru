@@ -707,6 +707,63 @@ rollback must restore the database and the media store as a pair.
   network; black, isort and flake8 pass at CI's settings; the document links resolve. The
   server's code is unchanged, so its suites were not run again.
 
+### Pre-review corrections — 2026-12-11
+
+A reading of the change before its review found these; each is corrected, and the whole
+procedure was rehearsed again as corrected.
+- **Paths:** `<new>`, `<backup>` and `<tools>` must be absolute, since commands run from
+  other directories and Docker reads a bare name after `-v` as a volume's name. The
+  media's host path is named once, `<old media path>`.
+- **A media path that is a link:** `cp -a` would have copied the link, and the new
+  instance would have written to the old store. Step 3 now resolves the path first,
+  checks that the copy is a directory with its own device and inode, and makes the
+  manifests from the resolved path, as the rollback now does too.
+- **The published address:** recorded before the window (`ports-old.txt`). Step 7 checks
+  that the new client publishes exactly the same, so the access proxy stays the only way
+  in.
+- **Empty restart policies:** a container started without one reports an empty name.
+  Step 1's record then had the retry count where the policy belongs, and the rollback
+  would have set that as the policy. DEPLOYMENT's step 1 and OPERATIONS's step 1 now
+  record `no` for it, with a note in OPERATIONS.
+- **Step 2** prints `dump complete` only when `pg_dump` succeeds.
+- **Step 4:**
+  - It clears an exported `COMPOSE_PROJECT_NAME`, which would override `.env`'s.
+  - It checks that no `<` is left from the template, and that the project has no
+    container yet, since upstream's file uses the same service names.
+  - Its wait asks over TCP, as the database's user, and says whether the database
+    became ready. The image's first-start setup answers on the socket only, so the old
+    wait could end during that setup.
+  - The restore runs as a single transaction and prints `restore complete`. A failed
+    restore keeps nothing, and the step says how to start it again.
+- **Step 5** starts with `cd <new>`, which the second rehearsal showed to be missing.
+- **Step 6** runs the rotation as root, whose checks read the new database's private
+  directory.
+- **Rolling back** from before step 3 skips the comparisons, which have nothing to
+  compare against.
+- **`ops/deployment-check.py`:**
+  - `manifest` refuses a directory it cannot read. It used to skip that directory, which
+    left its files out of both manifests and so out of the comparison.
+  - `compare-manifests` refuses a file that lists no top directory, such as the empty
+    file a failed `manifest` leaves.
+  - Two more tests (14). The committed tool fails both. The test of an unreadable
+    directory is skipped as root, who reads every directory.
+- **Second rehearsal** ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)): every command block of
+  DEPLOYMENT and the rotation, taken from the pages and run unchanged, forward and back,
+  with the media path a symbolic link and the release's settings added at step 4. Every
+  check passed:
+  - the link resolved, and the copy was a directory with 31 entries identical;
+  - the database became ready, the restore completed, and 162 rows were identical;
+  - the server reported its name, the video downloader and four import sites;
+  - the rotation's checks as in the first run;
+  - `same address`, then reads and writes;
+  - the rollback restored identical stores, the recorded policies, and the old password
+    with all 24 media files.
+  In a control, step 3 as first written copied the link, and the manifest check refused
+  that copy.
+- **Results:** the operations tools' 41 tests pass in the release server image without
+  network, as root (1 skipped) and as an ordinary user; black, isort and flake8 pass at
+  CI's settings; the document links resolve.
+
 
 <a id="t-042"></a>
 

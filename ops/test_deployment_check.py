@@ -132,6 +132,25 @@ class Manifests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("is not a directory", err)
 
+    def test_an_unreadable_directory_is_refused(self):
+        if os.geteuid() == 0:
+            self.skipTest("root reads every directory")
+        locked = os.path.join(self.store, "posts")
+        os.chmod(locked, 0)
+        try:
+            status, _, err = run("manifest", self.store)
+        finally:
+            os.chmod(locked, 0o755)
+        self.assertEqual(status, 1)
+        self.assertIn("PermissionError", err)
+
+    def test_an_empty_manifest_is_refused(self):
+        empty = os.path.join(self.work, "empty")
+        open(empty, "w").close()
+        status, _, err = self.compare(empty, empty)
+        self.assertEqual(status, 1)
+        self.assertIn("lists no top directory", err)
+
     def test_a_malformed_manifest_is_refused(self):
         bad = os.path.join(self.work, "bad")
         with open(bad, "w") as handle:

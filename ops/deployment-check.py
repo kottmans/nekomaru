@@ -93,7 +93,13 @@ def manifest_lines(root):
     # The top directory too: its owner and permissions decide what a server
     # can create in it.
     rels = ["."]
-    for parent, dirs, files in os.walk(root):
+
+    def unreadable(error):
+        # A directory the walk cannot read would leave its files out of the
+        # manifest, and out of the comparison with it.
+        raise error
+
+    for parent, dirs, files in os.walk(root, onerror=unreadable):
         # A link to a directory is listed as a link, not walked.
         names = dirs + files
         dirs[:] = [
@@ -136,6 +142,10 @@ def read_manifest(path):
                     "%s line %d is not a manifest line" % (path, number)
                 )
             entries[fields[5]] = tuple(fields[:5])
+    if "." not in entries:
+        # Every manifest lists its top directory: an empty or cut-short file is
+        # not one, as when the command that wrote it failed.
+        raise Stop("%s lists no top directory; it is not a manifest" % path)
     return entries
 
 

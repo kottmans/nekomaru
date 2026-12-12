@@ -36,7 +36,8 @@ links refused with a pointer to the extension.
     ([OPS-002](DECISIONS.md#ops-002));
   - [T-041](TASKS.md#t-041): [DEPLOYMENT](../DEPLOYMENT.md) and [RELEASE](../RELEASE.md),
     with a tool that proves the window's copies, rehearsed forward and back on a
-    throwaway instance set up as production is;
+    throwaway instance set up as production is, then corrected after a reading and
+    rehearsed again as corrected;
   - [T-042](TASKS.md#t-042): the rotation tool's `verify` and `sample` on Nekomaru's
     server, found by that rehearsal.
 

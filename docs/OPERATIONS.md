@@ -180,7 +180,7 @@ Stop at any step whose check fails, and follow the rollback section.
    ```sh
    docker port <server>
    docker inspect --format \
-     '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
+     '{{.Name}} {{or .HostConfig.RestartPolicy.Name "no"}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
      <client> <server> <database> > <backup>/restart-policies.txt
    docker update --restart=no <client>
    docker update --restart=no <server>
@@ -508,6 +508,10 @@ refusing redirects, a success status other than 200, wrong answers including a J
 answers after its deadline, and a slow response held past it. Not rehearsed: Docker on a
 production host, and swapping a recovery point back into the live instance, which uses the
 instance's own backup method.
+
+**Empty restart policies (2026-12-11, T-041).** A container started without a restart
+policy can report none, and step 17 read the retry count as the policy. Step 1 now records
+`no` for it.
 
 **PostgreSQL 19 layout (2026-12-11, T-041).** `dbcheck` first required `PGDATA` to be a
 mount of the host path, which holds up to PostgreSQL 17. From 18 the image mounts

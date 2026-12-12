@@ -12,7 +12,9 @@ moves from upstream's images on PostgreSQL 11 to a Nekomaru release on PostgreSQ
 angle brackets are placeholders: `<server>`, `<client>` and `<database>` are the old
 instance's containers, `<new>` the new instance's directory, `<backup>` a private folder
 for this window's records, and `<tools>` the folder with this repository's files copied
-to the host.
+to the host. Write these three as absolute paths: commands run from other directories, and
+Docker takes a bare name after `-v` for a volume of that name. `<old media path>` is the
+host path behind the old server's `/data`.
 
 **How it stays reversible.** The new instance is built beside the old one, in a directory
 of its own: a new database directory, restored from a dump of the old database, and a
@@ -61,6 +63,10 @@ docker exec <database> psql -U <user> -d <database name> -Atc \
   'SHOW server_version' -c 'SELECT version_num FROM alembic_version'
 ```
 
+The address the client publishes is the one your access proxy reaches; the new client
+must publish exactly the same, which step 7 checks against `<backup>/ports-old.txt`,
+written below.
+
 The database must be PostgreSQL 11 at migration `5b5c940b4e78`, the baseline
 ([DEC-002](project/DECISIONS.md#dec-002)); otherwise stop and ask. The release's
 migration adds a unique index on post checksums ([T-010](project/TASKS.md#t-010)), which
@@ -102,6 +108,7 @@ deploycheck() {
     --entrypoint python3 <server image> /opt/deployment-check.py "$@"
 }
 deploycheck count-query > <backup>/count.sql
+docker port <client> > <backup>/ports-old.txt
 ```
 
 <a id="steps"></a>
@@ -117,7 +124,7 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 
    ```sh
    docker inspect --format \
-     '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
+     '{{.Name}} {{or .HostConfig.RestartPolicy.Name "no"}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
      <client> <server> <database> > <backup>/old-restart-policies.txt
    docker update --restart=no <client> <server> <database>
    docker stop <client> <server>
@@ -134,29 +141,36 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
      < <backup>/count.sql > <backup>/counts-old.txt
    docker exec <database> psql -U <user> -d <database name> -Atc \
      'SELECT version_num FROM alembic_version' > <backup>/migration-old.txt
-   docker exec <database> pg_dump -U <user> -Fc <database name> > <backup>/database.dump
+   docker exec <database> pg_dump -U <user> -Fc <database name> > <backup>/database.dump \
+     && echo 'dump complete'
    docker exec -i <database> pg_restore --list < <backup>/database.dump | grep -c 'TABLE DATA'
    wc -l < <backup>/counts-old.txt
    docker stop <database>
    docker inspect --format '{{.Name}} {{.State.Running}}' <client> <server> <database>
    ```
 
-   Check: `migration-old.txt` says `5b5c940b4e78`; the dump lists a `TABLE DATA` entry
-   for every table, so the two numbers are equal (23 at the baseline); and all three
-   containers report `false`.
+   Check: the dump printed `dump complete`; `migration-old.txt` says `5b5c940b4e78`; the
+   dump lists a `TABLE DATA` entry for every table, so the two numbers are equal (23 at
+   the baseline); and all three containers report `false`.
 
 3. **Copy the media store** into the new instance's directory, as root so that owners
-   and permissions are kept, and prove the copy exact.
+   and permissions are kept, and prove the copy exact. The path is resolved first: if it
+   is a link, `cp` would copy the link, and the new instance would use the old store.
 
    ```sh
-   cp -a <host path behind the old server's /data> <new>/data
-   manifest <host path behind the old server's /data> > <backup>/media-old.txt
+   old_media=$(readlink -e <old media path>)
+   echo "$old_media"
+   cp -a "$old_media" <new>/data
+   [ ! -L <new>/data ] && echo 'the copy is a directory'
+   stat -c '%d:%i %n' "$old_media" <new>/data
+   manifest "$old_media" > <backup>/media-old.txt
    manifest <new>/data > <backup>/media-new.txt
    deploycheck compare-manifests /backup/media-old.txt /backup/media-new.txt
    ```
 
-   Check: it ends with `entries: identical`. Keep `media-old.txt`: it describes the old
-   store for a rollback.
+   Check: `$old_media` names the real directory; the copy is a directory; the two `stat`
+   lines differ before their names; the comparison ends with `entries: identical`. Keep
+   `media-old.txt`: it describes the old store for a rollback.
 
 4. **Set up the new instance and restore the database into PostgreSQL 19.** Copy the
    compose file, the settings and the old configuration into `<new>`, and fill in
@@ -170,11 +184,19 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    cp <tools>/env.example .env     # then fill it in
    cp -p <old config.yaml> config.yaml
    mkdir -m 755 database
+   unset COMPOSE_PROJECT_NAME
    docker compose config --quiet
+   grep -n '<' .env
+   docker compose ps -aq
    docker compose up -d sql
-   for i in $(seq 1 60); do docker compose exec -T sql pg_isready -q && break; sleep 2; done
+   ready=no
+   for i in $(seq 1 60); do
+     docker compose exec -T sql pg_isready -q -h 127.0.0.1 -U <user> -d <database name> \
+       && { ready=yes; break; }
+     sleep 2
+   done; echo "database ready: $ready"
    docker compose exec -T sql pg_restore -U <user> -d <database name> --exit-on-error \
-     < <backup>/database.dump
+     --single-transaction < <backup>/database.dump && echo 'restore complete'
    docker compose exec -T sql psql -U <user> -d <database name> -c 'ANALYZE'
    docker compose exec -T sql psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
      < <backup>/count.sql > <backup>/counts-restored.txt
@@ -197,16 +219,23 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
      address ([SEC-001](project/DECISIONS.md#sec-001)). Private and loopback addresses
      are refused already.
 
-   Check: `docker compose config --quiet` prints nothing (every setting is filled in);
-   the project name, `COMPOSE_PROJECT_NAME` in `.env`, differs from the old instance's
-   project, since Compose would otherwise take over the old containers; the restore
-   prints no error; the comparison ends with `tables: identical`.
+   Check: `docker compose config --quiet` prints nothing (every setting is filled in), and
+   `grep` finds no `<` left from the template; the project name, `COMPOSE_PROJECT_NAME`
+   in `.env`, differs from the old instance's project, and `docker compose ps -aq`
+   prints nothing before the first `up`: Compose would otherwise take over the old
+   containers, which upstream's file gives the same service names; the database is
+   ready, after its first-start setup (the wait asks over TCP, which that setup does not
+   open); the restore prints `restore complete`; the comparison ends with
+   `tables: identical`. If the restore fails, nothing of it was kept: run
+   `docker compose down`, empty `<new>/database` as root, and start this step again
+   from `up -d sql`.
 
 5. **Start the Nekomaru server, still closed.** It applies the release's migrations as
    it starts. Create the client's container without starting it: the secret rotation
    that follows starts it.
 
    ```sh
+   cd <new>
    docker compose up -d server
    docker cp <tools>/secret-rotation.py "$(docker compose ps -q server)":/tmp/secret-rotation.py
    docker compose exec -T server python3 /tmp/secret-rotation.py wait-ready 300
@@ -243,14 +272,20 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    [OPERATIONS](OPERATIONS.md#rotate-secret) from its step 1, in a backup folder of its
    own. Its `<client>`, `<server>` and `<database>` are the new containers
    (`docker compose ps -a`), its server image is the release's, and its host paths are
-   `<new>/data` and `<new>/database`. Its step 1 finds the client already stopped; its
+   `<new>/data` and `<new>/database`; run it as root, since its checks read the new
+   database's private directory. Its step 1 finds the client already stopped; its
    step 15 starts the client, which reopens the instance; its step 17 gives the new
    containers back their restart policy, `unless-stopped`.
 
 7. **Check through the access proxy.** In a fresh private window, sign in, open the
    post list and several posts, their media and a tag; then the companion extension. In
-   `<new>`, `docker compose ps` lists the three containers running, and
-   `docker compose logs server` shows no error.
+   `<new>`, `docker compose ps` lists the three containers running,
+   `docker compose logs server` shows no error, and the new client publishes exactly the
+   old address, so the access proxy stays the only way in:
+
+   ```sh
+   docker port "$(docker compose ps -q client)" | diff - <backup>/ports-old.txt && echo 'same address'
+   ```
 
 8. **Accept, later.** Keep the old containers, stopped with restart policy `no`, the old
    database and media directories, and `<backup>` until you accept the new instance.
@@ -261,7 +296,8 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 
 ## Rolling back
 
-Before you accept the new instance, from any step:
+Before you accept the new instance, from any step. Before step 3 the old stores were
+neither read nor copied: skip the comparisons of step 2 below.
 
 1. **Stop the new instance**, keeping it for a later look; set its policies to `no`.
 
@@ -276,7 +312,7 @@ Before you accept the new instance, from any step:
    database, started alone.
 
    ```sh
-   manifest <host path behind the old server's /data> > <backup>/media-rollback.txt
+   manifest "$(readlink -e <old media path>)" > <backup>/media-rollback.txt
    deploycheck compare-manifests /backup/media-old.txt /backup/media-rollback.txt
    docker start <database>
    for i in $(seq 1 60); do docker exec <database> pg_isready -q && break; sleep 2; done
@@ -308,12 +344,13 @@ Before you accept the new instance, from any step:
 
 ## Rehearsal record
 
-Rehearsed end to end on 2026-12-11 (T-041), forward and back, on a throwaway instance
-set up as production is: upstream's published images (`szurubooru/server` and
-`szurubooru/client` `latest`, revision `2c4686b8`) on `postgres:11-alpine`, started with
-upstream's `docker-compose.yml` and an `.env`, with synthetic data across 20 of the 23
-tables (12 posts of four image types, a custom thumbnail, notes, relations, comments,
-votes, favourites, a pool, a featured post, an avatar, tag categories and implications).
+Rehearsed end to end twice on 2026-12-11 (T-041), forward and back. The first run used
+a throwaway instance set up as production is: upstream's published images
+(`szurubooru/server` and `szurubooru/client` `latest`, revision `2c4686b8`) on
+`postgres:11-alpine`, started with upstream's `docker-compose.yml` and an `.env`, with
+synthetic data across 20 of the 23 tables (12 posts of four image types, a custom
+thumbnail, notes, relations, comments, votes, favourites, a pool, a featured post, an
+avatar, tag categories and implications).
 The new instance used release images built from T-040's commit as version 1.0.0,
 published to a throwaway local registry and pulled by digest, and
 `postgres:19.0-alpine3.25` by digest. The commands ran as written, with podman standing
@@ -339,13 +376,30 @@ It found three faults, all corrected before the run recorded above:
   layouts.
 - The rotation tool's `verify` failed on Nekomaru's server: [T-042](project/TASKS.md#t-042).
 
-Added after the run: the release's settings in step 4 and the server's report of them
-in step 5. Their command was run as written against the development instance, which
-reported its name, `True` for the video downloader and its four import sites.
-
 Negative checks: a copy of the media store made without root was reported `DIFFERENT`
 in all 31 entries, its owners having changed; `dbcheck` refused a PostgreSQL 19
 container with a mount inside `PGDATA`, and one whose data came from another host path.
+
+**Second run**, the same day, after a review of this page corrected it. Every command
+block of steps 1–7 and of [Rolling back](#rolling-back), and OPERATIONS's rotation, was
+taken from the pages and run unchanged, on a new throwaway instance set up as above
+except that `<old media path>` was a symbolic link to the media store. It added the
+release's settings at step 4, which the first run did not have.
+
+| Step | Result |
+|---|---|
+| 1–2. Close, record, dump | policies recorded: `no` for server and client, whose policy upstream's compose file leaves unset, `unless-stopped` for the database; `dump complete`, 23 `TABLE DATA` entries |
+| 3. Copy the media | the link resolved to the media store; `the copy is a directory`, with its own device and inode; 31 entries `identical` |
+| 4. Restore into 19 | `database ready: yes`, `restore complete`; `tables: identical`, 162 rows |
+| 5. Nekomaru server | migrations to `9c3f6a1e2d47`; counts identical; `verify` found every file; the server reported `Nekomaru`, `True` and `danbooru`, `yandere`, `konachan` and `zerochan` |
+| 6. Secret rotation | as in the first run: `PG_VERSION 19`, 0 conflicts, identical inventories and reports, old links 404 and new ones 200, policies `unless-stopped` |
+| 7. Checks | `same address`; 12 posts, all 24 media files; an upload, a content edit and a deletion |
+| Rolling back | the old media store and database `identical` to before the window, at `5b5c940b4e78`; the recorded policies restored; the old password and all 24 media files served |
+
+It found one more fault: step 5's Compose commands ran in the directory where step 4
+had left the shell, not in `<new>`, and failed. Step 5 now starts with `cd <new>`.
+Controls: step 3 as first written copied the symbolic link, not the media store, and
+the manifest check refused the copy (`lists no top directory`).
 
 ### Known limits
 
