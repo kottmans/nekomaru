@@ -45,3 +45,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-036 | Search cache isolation in tests | [T-036 review](reviews/T-036.md) |
 | T-037 | Search cache session ownership | [T-037 review](reviews/T-037.md) |
 | T-038 | Post-search vote privacy | [T-038 review](reviews/T-038.md) |
+| T-039 | Result cache consistency across threads | [T-039 review](reviews/T-039.md) |
