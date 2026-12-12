@@ -202,7 +202,7 @@ def test_a_repeated_search_loads_its_results_in_its_own_session(
         first = _listing(context_factory, user_factory, "id")
         second = _listing(context_factory, user_factory, "id,tags")
         # Only what no session owns is kept between requests.
-        kept = [item.value for item in cache._CACHE.item_list]
+        kept = cache._CACHE.values()
         assert (2, (newer, older)) in kept
         assert not any(_holds_entity(value) for value in kept)
 

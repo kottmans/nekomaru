@@ -1,63 +1,70 @@
-from datetime import datetime
-from typing import Any, Dict, List
+"""A small cache shared by the server's threads (T-039).
 
+It keeps one table, ordered by when each key was put, so a removal or an
+eviction can never leave a key behind in a separate list. Every operation
+holds the cache's lock, since every thread of the server uses it.
+"""
 
-class LruCacheItem:
-    def __init__(self, key: object, value: Any) -> None:
-        self.key = key
-        self.value = value
-        self.timestamp = datetime.utcnow()
+import threading
+from collections import OrderedDict
+from typing import Any, List, Optional
 
 
 class LruCache:
     def __init__(self, length: int) -> None:
         self.length = length
-        self.hash = {}  # type: Dict[object, LruCacheItem]
-        self.item_list = []  # type: List[LruCacheItem]
+        # Least recently put first.
+        self._items = OrderedDict()  # type: OrderedDict[object, Any]
+        self._lock = threading.Lock()
 
-    def insert_item(self, item: LruCacheItem) -> None:
-        if item.key in self.hash:
-            item_index = next(
-                i for i, v in enumerate(self.item_list) if v.key == item.key
-            )
-            self.item_list[:] = (
-                self.item_list[:item_index] + self.item_list[item_index + 1 :]
-            )
-            self.item_list.insert(0, item)
-        else:
-            if len(self.item_list) > self.length:
-                self.remove_item(self.item_list[-1])
-            self.hash[item.key] = item
-            self.item_list.insert(0, item)
+    def put(self, key: object, value: Any) -> None:
+        with self._lock:
+            self._items.pop(key, None)
+            self._items[key] = value
+            while len(self._items) > self.length:
+                self._items.popitem(last=False)
 
-    def remove_all(self) -> None:
-        self.hash = {}
-        self.item_list = []
+    def get(self, key: object) -> Optional[Any]:
+        with self._lock:
+            return self._items.get(key)
 
-    def remove_item(self, item: LruCacheItem) -> None:
-        del self.hash[item.key]
-        del self.item_list[self.item_list.index(item)]
+    def has(self, key: object) -> bool:
+        with self._lock:
+            return key in self._items
+
+    def remove(self, key: object) -> None:
+        with self._lock:
+            self._items.pop(key, None)
+
+    def purge(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+    def values(self) -> List[Any]:
+        with self._lock:
+            return list(self._items.values())
 
 
 _CACHE = LruCache(length=100)
 
 
 def purge() -> None:
-    _CACHE.remove_all()
+    _CACHE.purge()
 
 
 def has(key: object) -> bool:
-    return key in _CACHE.hash
+    return _CACHE.has(key)
 
 
-def get(key: object) -> Any:
-    return _CACHE.hash[key].value
+def get(key: object) -> Optional[Any]:
+    """The value put under `key`, or None. Check the value, not has(): another
+    thread can purge the cache between the two."""
+    return _CACHE.get(key)
 
 
 def remove(key: object) -> None:
-    if has(key):
-        del _CACHE.hash[key]
+    _CACHE.remove(key)
 
 
 def put(key: object, value: Any) -> None:
-    _CACHE.insert_item(LruCacheItem(key, value))
+    _CACHE.put(key, value)

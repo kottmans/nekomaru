@@ -104,8 +104,9 @@ class Executor:
         count_query = self._prepare_db_query(count_query, search_query, False)
 
         key = (id(self.config), hash(search_query), offset, limit)
-        if cache.has(key):
-            count, ids = cache.get(key)
+        cached = cache.get(key)
+        if cached is not None:
+            count, ids = cached
             return count, self._load(ids, disable_eager_loads)
 
         entities = filter_query.offset(offset).limit(limit).all()

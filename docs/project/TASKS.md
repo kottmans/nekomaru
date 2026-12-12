@@ -632,7 +632,7 @@ invited ones behind the access proxy.
 
 ## T-039 — Make the result cache consistent and safe across threads
 
-**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Status:** In Review (built 2026-12-11); to be done before the Phase 5 deployment
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
@@ -662,3 +662,31 @@ Keep the table and the eviction order consistent on every operation, under a loc
   cache.
 - Puts, gets, removals and purges from several threads at once raise nothing and leave
   the table and the eviction order consistent; a test runs them.
+
+### Implementation record — 2026-12-11
+
+- **One table under a lock** (`func/cache.py`): the cache keeps an ordered table, least
+  recently put first, and nothing else, so a removal or an eviction cannot leave a key
+  behind. Putting a key again moves it to the end with its new value; the old cache kept
+  the first value, a third fault found by the tests. Every operation holds the cache's
+  lock, and the cache holds at most its length (the old one one more).
+- **A read in one step:** `get` gives None for a missing key, and its callers (the
+  search executor, the default tag and pool category names) read once and check the
+  value, instead of `has` then `get`, between which another thread could purge the cache.
+- **Tests** (`tests/func/test_cache.py`, 4): a key removed and put again, then the cache
+  filled three times over, raises nothing and the cache stays within its length; a key put
+  again keeps one entry, with its new value, and becomes the newest; a missing key gives
+  None; and six threads putting, reading, removing and purging at once raise nothing. The
+  old cache fails all 4: the eviction raises `KeyError: 'default'`, a key put again keeps
+  its first value, a missing key raises, and the threads met `KeyError`s.
+- **Mutation check:** putting a key again without moving it fails 1. Removing the lock
+  fails none: each step is a single operation on one table, which CPython's interpreter
+  lock already keeps whole; the lock keeps `put`'s steps together, a second layer.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1861 passed, 10 skipped, 1 xfailed; the warnings fall from 891 to 308, the old cache's
+  `utcnow()` deprecation warning having come with every put. No test database was left on
+  PostgreSQL 19. black, isort and flake8 pass on the changed files. The development
+  instance, rebuilt with T-037 to T-039, passed smoke 15 of 15, the live edit check and
+  the extension's Firefox harness, 26 of 26, and logged no error. On it, the regular
+  account's `liked:<the administrator>` was refused before and after the
+  administrator's own `special:liked`, which answered the post just liked (T-038).
