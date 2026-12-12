@@ -95,7 +95,8 @@ class Executor:
 
         key = (id(self.config), hash(search_query), offset, limit)
         if cache.has(key):
-            return cache.get(key)
+            count, ids = cache.get(key)
+            return count, self._load(ids, disable_eager_loads)
 
         filter_query = self.config.create_filter_query(disable_eager_loads)
         filter_query = filter_query.options(sa.orm.lazyload("*"))
@@ -110,9 +111,29 @@ class Executor:
         ).order_by(None)
         count = db.session.execute(count_statement).scalar()
 
-        ret = (count, entities)
-        cache.put(key, ret)
-        return ret
+        # The cache keeps only what no session owns: the count and the IDs in
+        # order. The entities belong to this request's session, which closes
+        # with the request; a later request loads its own (T-037).
+        ids = tuple(sa.inspect(entity).identity[0] for entity in entities)
+        cache.put(key, (count, ids))
+        return count, entities
+
+    def _load(
+        self, ids: Tuple[int, ...], disable_eager_loads: bool
+    ) -> List[model.Base]:
+        """The entities with these IDs, in this order, loaded in the current
+        session as the search loads them. One deleted since is left out."""
+        if not ids:
+            return []
+        query = self.config.create_filter_query(disable_eager_loads)
+        query = query.options(sa.orm.lazyload("*"))
+        entity_class = query.column_descriptions[0]["entity"]
+        id_column = sa.inspect(entity_class).primary_key[0]
+        loaded = {
+            sa.inspect(entity).identity[0]: entity
+            for entity in query.filter(id_column.in_(ids)).all()
+        }
+        return [loaded[each] for each in ids if each in loaded]
 
     def execute_and_serialize(
         self,
