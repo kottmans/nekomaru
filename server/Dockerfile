@@ -1,4 +1,5 @@
-ARG ALPINE_VERSION=3.22
+# Pinned by digest (OPS-002): a rebuild of the same commit starts from the same base.
+ARG ALPINE_VERSION=3.22.8@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
 
 
 FROM alpine:$ALPINE_VERSION AS prereqs
@@ -26,13 +27,19 @@ RUN apk --no-cache add \
         py3-pynacl \
         py3-tz \
         py3-pyrfc3339
+# Exact versions, with the dependencies Alpine does not provide (OPS-002); yt-dlp is
+# updated deliberately, with a release.
 RUN pip3 install --no-cache-dir --disable-pip-version-check --break-system-packages \
-        "alembic>=0.8.5" \
+        "alembic==1.20.1" \
+        "Mako==1.4.3" \
+        "MarkupSafe==3.0.4" \
+        "typing_extensions==4.16.0" \
         "coloredlogs==5.0" \
-        yt-dlp \
+        "humanfriendly==10.1" \
+        "yt-dlp==2026.12.6" \
         # pillow-heif v1.5.0 breaks linux/arm/v7 support
-        "pillow-heif>=1.0.0,<1.5.0" \
-        "pillow-avif-plugin>=1.4.6"
+        "pillow-heif==1.4.0" \
+        "pillow-avif-plugin==1.6.0"
 RUN apk --no-cache del py3-pip
 
 COPY ./ /opt/app/
@@ -50,9 +57,17 @@ RUN apk --no-cache add \
         py3-waitress \
         postgresql \
  && pip3 install --no-cache-dir --disable-pip-version-check --break-system-packages \
-        pytest-pgsql \
-        pytest-xdist \
-        freezegun \
+        "pytest-pgsql==1.1.2" \
+        "testing.postgresql==1.3.0" \
+        "testing.common.database==2.0.3" \
+        "pg8000==1.31.8" \
+        "scramp==1.5.0" \
+        "asn1crypto==1.5.1" \
+        "python-dateutil==4.0.0" \
+        "tzdata==2026.6" \
+        "pytest-xdist==3.9.0" \
+        "execnet==2.1.2" \
+        "freezegun==1.5.5" \
  && apk --no-cache del py3-pip \
  && addgroup app \
  && adduser -SDH -h /opt/app -g '' -G app app \
@@ -128,15 +143,17 @@ ENV THREADS=${THREADS}
 
 VOLUME ["/data/"]
 
-ARG DOCKER_REPO
+ARG DOCKER_REPO=ghcr.io/kottmans/nekomaru-server
+ARG VERSION=unreleased
 ARG BUILD_DATE
 ARG SOURCE_COMMIT
 LABEL \
     maintainer="" \
     org.opencontainers.image.title="${DOCKER_REPO}" \
-    org.opencontainers.image.url="https://github.com/rr-/szurubooru" \
-    org.opencontainers.image.documentation="https://github.com/rr-/szurubooru/blob/${SOURCE_COMMIT}/doc/INSTALL.md" \
+    org.opencontainers.image.version="${VERSION}" \
+    org.opencontainers.image.url="https://github.com/kottmans/nekomaru" \
+    org.opencontainers.image.documentation="https://github.com/kottmans/nekomaru/blob/${SOURCE_COMMIT}/docs/DEPLOYMENT.md" \
     org.opencontainers.image.created="${BUILD_DATE}" \
-    org.opencontainers.image.source="https://github.com/rr-/szurubooru" \
+    org.opencontainers.image.source="https://github.com/kottmans/nekomaru" \
     org.opencontainers.image.revision="${SOURCE_COMMIT}" \
     org.opencontainers.image.licenses="GPL-3.0"

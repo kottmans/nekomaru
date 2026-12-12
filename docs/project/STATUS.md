@@ -156,9 +156,9 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. [T-040](TASKS.md#t-040), versioned and reproducible release images, and
-   [T-041](TASKS.md#t-041), the deployment, backup and rollback procedure, rehearsed on
-   a throwaway instance; defined 2026-12-11.
+1. [T-041](TASKS.md#t-041), the deployment, backup and rollback procedure, rehearsed on
+   a throwaway instance; defined 2026-12-11. [T-040](TASKS.md#t-040), versioned and
+   reproducible release images, is built and waits for review with it.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with

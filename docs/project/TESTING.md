@@ -56,7 +56,17 @@ podman pod rm -f nk-pg19-test
 # Release images
 podman build --target release -t localhost/nekomaru-server ./server
 podman build -t localhost/nekomaru-client ./client
+
+# Workflows, including the release workflow (OPS-002): actionlint 1.7.12
+podman run --rm --network none -v "$PWD:/repo:ro,Z" -w /repo \
+  docker.io/rhysd/actionlint:1.7.12 -color=false
 ```
+
+**Reproducible images (T-040).** Two builds of the same commit, each with `--no-cache`,
+install the same Python and Alpine packages, and, given the same `BUILD_DATE`, the same
+client files. Compare the server's packages with
+`python3 -c 'import importlib.metadata as m; …'` and `apk info -v`, and the client's
+files with `sha256sum` over `/var/www`, in a container of each image.
 
 The test image's own PostgreSQL is the one Alpine packages (17 in the image's Alpine
 release). CI runs the suite on both, and so do local checks of a migration or of SQL the

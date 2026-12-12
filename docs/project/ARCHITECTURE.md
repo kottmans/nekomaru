@@ -556,8 +556,19 @@ jobs build the server's `testing` image and run the suite without network, build
 server image and run the operations tool's tests in it without network, build the client
 image, and lint Nekomaru's own Python tooling. It has read-only repository access, uses no
 secrets, pins third-party actions to commit hashes and publishes nothing. Upstream's
-workflow that published images to its Docker Hub account was removed. Nekomaru's own
-image names, registry and versioning are decided in Phase 5.
+workflow that published images to its Docker Hub account was removed.
+
+Releases ([OPS-002](DECISIONS.md#ops-002), T-040) are semantic versions, released by an
+annotated tag `vMAJOR.MINOR.PATCH` on `main`. `.github/workflows/release.yml` runs only
+for such a tag: it checks the tag, refuses a version already published, runs the server
+suite, builds both release images with the version, commit and commit date, publishes
+them to `ghcr.io/kottmans/nekomaru-server` and `ghcr.io/kottmans/nekomaru-client` under
+the version (never `latest`), and records their digests in the run's summary. It uses the
+repository's own token, for packages only, and no third-party action. Base images are
+pinned by digest, Python packages by version and the client's packages by its lockfile,
+and the client's build date and compressed files come from the commit, so a rebuild of a
+release gives the same packages and client files. Production refers to the images by
+digest.
 
 <a id="arch-testing"></a>
 

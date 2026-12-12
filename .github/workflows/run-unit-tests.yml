@@ -1,6 +1,6 @@
 # Nekomaru continuous integration: tests and builds only.
-# It publishes nothing, pushes no image and uses no secrets; image publishing is
-# designed in Phase 5. Third-party actions are pinned to full commit hashes.
+# It publishes nothing, pushes no image and uses no secrets; release.yml publishes the
+# images, for a release tag only (OPS-002). Actions are pinned to full commit hashes.
 name: Tests
 
 on:

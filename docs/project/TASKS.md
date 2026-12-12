@@ -509,7 +509,7 @@ T-039 is complete: [its record](COMPLETED_TASKS.md#t-039).
 
 ## T-040 — Build versioned, reproducible release images
 
-**Status:** Ready (defined 2026-12-11)
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
@@ -539,6 +539,50 @@ version, and nothing publishes the images: CI only builds them.
 - The server suite passes on the pinned server image, and the client image builds.
 - The release workflow passes actionlint and its build steps run locally; nothing is
   published until the maintainer pushes a release tag.
+
+### Implementation record — 2026-12-11
+
+- **Pinned** ([OPS-002](DECISIONS.md#ops-002)):
+  - base images by digest: `alpine:3.22.8`, `node:26.15.0` (the client's builder, the
+    `lts` tag's image) and `nginx:1.31.11-alpine3.24`;
+  - Python packages by exact version, with the dependencies Alpine does not provide:
+    alembic 1.20.1, Mako, MarkupSafe, typing_extensions, coloredlogs 5.0, humanfriendly,
+    yt-dlp 2026.12.6, pillow-heif 1.4.0 and pillow-avif-plugin 1.6.0, the versions the
+    images held; the test image's own packages likewise;
+  - the client's packages from its lockfile, with `npm ci`.
+  - The development stages, which nothing builds (OPS-001), are left as they were.
+- **Deterministic client:** `build.js` takes the build date from `BUILD_DATE` when it is
+  set, and gzips with `-n`, which leaves out the file's name and time.
+- **Labels:** both release images name Nekomaru's repository and carry the version,
+  commit and date; the client shows the version as its build information.
+- **Release workflow** (`.github/workflows/release.yml`), for a tag
+  `vMAJOR.MINOR.PATCH` only:
+  - checks that the tag is annotated, well formed and on `main`;
+  - refuses a version already in the registry;
+  - runs the server suite without network;
+  - builds both images with the version, commit and the commit's date;
+  - pushes them to `ghcr.io/kottmans/nekomaru-server` and `-client` under the version,
+    never `latest`, and writes their digests to the run's summary.
+  - Its token may write packages and nothing else; it uses no third-party action, and
+    the CI workflow's comment points to it.
+- **Docs:** ARCHITECTURE §8 describes releases; DEVELOPMENT, how to update a pin; TESTING,
+  the workflow lint and the reproducibility check.
+- **Reproducibility:** two builds of each image, each with `--no-cache` (and a fresh
+  pull of the bases), installed the same 25 Python packages and 216 Alpine packages; the
+  two client images held the same 47 files. Before the client changes, the 12 gzipped
+  files and `app.min.js`, which carried the build time, differed.
+- **Workflow:** actionlint 1.7.12 passes both workflows, and reports a deliberately broken
+  one. In a scratch clone with `docker` run as podman, the tag check accepted an
+  annotated `v0.0.1` on `main` and refused a lightweight `v0.0.3`, a tag not on `main`,
+  `v1.0` and another tag name; the build step built both images, labelled with the
+  version, commit and commit date. The registry login, the published-version check and
+  the push run only on GitHub's runner.
+- **Results:** the server suite on the pinned test image, on PostgreSQL 19.0 and on the
+  image's own PostgreSQL, both 1867 passed, 10 skipped, 1 xfailed, with the same warnings
+  as before; no test database was left on PostgreSQL 19. The development instance,
+  rebuilt from the pinned Dockerfiles, passed smoke 15 of 15 and the extension's Firefox
+  harness, 26 of 26, and logged no error; without `BUILD_DATE` the client still shows the
+  build's time.
 
 <a id="t-041"></a>
 

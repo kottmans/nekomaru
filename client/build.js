@@ -69,7 +69,8 @@ function readTextFile(path) {
 
 function gzipFile(file) {
     file = path.normalize(file);
-    execSync('gzip -6 -k ' + file);
+    // -n leaves the name and time out, so a rebuild gives the same bytes (T-040).
+    execSync('gzip -6 -k -n ' + file);
 }
 
 function baseUrl() {
@@ -235,7 +236,10 @@ function bundleConfig() {
     const config = {
         meta: {
             version: getVersion(),
-            buildDate: new Date().toUTCString()
+            // A release passes its commit's date, so a rebuild gives the same files (T-040).
+            buildDate: (process.env.BUILD_DATE
+                ? new Date(process.env.BUILD_DATE)
+                : new Date()).toUTCString()
         },
         environment: environment
     };

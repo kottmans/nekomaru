@@ -1,0 +1,103 @@
+# Nekomaru release images (OPS-002, T-040).
+# Runs only for a release tag, vMAJOR.MINOR.PATCH, on a commit of main. It tests the
+# server, then publishes both images to GitHub's container registry under the
+# version, never as latest, and records their digests in the run's summary:
+# production refers to the images by those digests (docs/DEPLOYMENT.md).
+# A version already in the registry is never published again. No third-party action
+# is used; the checkout action is pinned to a full commit hash.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Test, build and publish the release images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SERVER_IMAGE: ghcr.io/kottmans/nekomaru-server
+      CLIENT_IMAGE: ghcr.io/kottmans/nekomaru-client
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH"; exit 1
+          fi
+          if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" != tag ]; then
+            echo "::error::$GITHUB_REF_NAME is not an annotated tag"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
+          fi
+          {
+            echo "VERSION=$version"
+            echo "BUILD_DATE=$(git show -s --format=%cI "$GITHUB_SHA")"
+          } >> "$GITHUB_ENV"
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Refuse a version already published
+        run: |
+          for image in "$SERVER_IMAGE" "$CLIENT_IMAGE"; do
+            if docker manifest inspect "$image:$VERSION" > /dev/null 2>&1; then
+              echo "::error::$image:$VERSION is already published"; exit 1
+            fi
+          done
+
+      - name: Run the server suite without network
+        run: |
+          docker build --target testing -t nekomaru-server-test ./server
+          docker run --rm --network none nekomaru-server-test --color=no szurubooru/
+
+      - name: Build the release images
+        run: |
+          docker build --target release \
+            --build-arg VERSION="$VERSION" \
+            --build-arg SOURCE_COMMIT="$GITHUB_SHA" \
+            --build-arg BUILD_DATE="$BUILD_DATE" \
+            -t "$SERVER_IMAGE:$VERSION" ./server
+          docker build \
+            --build-arg VERSION="$VERSION" \
+            --build-arg BUILD_INFO="$VERSION" \
+            --build-arg SOURCE_COMMIT="$GITHUB_SHA" \
+            --build-arg BUILD_DATE="$BUILD_DATE" \
+            -t "$CLIENT_IMAGE:$VERSION" ./client
+
+      - name: Publish and record the digests
+        run: |
+          {
+            echo "## Nekomaru $VERSION"
+            echo
+            echo "Commit \`$GITHUB_SHA\`. Deploy these digests (docs/DEPLOYMENT.md):"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for image in "$SERVER_IMAGE" "$CLIENT_IMAGE"; do
+            docker push "$image:$VERSION"
+            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$VERSION")"
+            echo "- \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Log out of the registry
+        if: always()
+        run: docker logout ghcr.io

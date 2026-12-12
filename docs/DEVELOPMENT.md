@@ -176,6 +176,28 @@ through podman-compose. See [OPS-001](project/DECISIONS.md#ops-001).
 - **A start fails or takes too long.** `up` waits up to 2 minutes for the database and 5
   minutes for the server, stops at once if either container exits, and points to `logs`.
 
+## Pinned versions
+
+The release images are pinned ([OPS-002](project/DECISIONS.md#ops-002)): base images by
+digest in `server/Dockerfile` and `client/Dockerfile`, Python packages by exact version in
+`server/Dockerfile`, and the client's packages by `client/package-lock.json` (`npm ci`).
+To update one, at a release:
+
+- **A base image:** read the digest of the tag's index, and write the tag and the digest
+  together, as the Dockerfile has them.
+
+  ```sh
+  skopeo inspect --raw docker://docker.io/library/alpine:3.22.8 | sha256sum
+  ```
+
+- **A Python package:** change its version, and those of any dependency the new version
+  needs that Alpine does not provide; build the image, and list what it installed with
+  `python3 -c 'import importlib.metadata as m; …'` in a container of it.
+- **Then** run both server suites and the development instance's smoke test (TESTING §2).
+
+yt-dlp is pinned too, so a site change that breaks it is fixed by a release that updates
+it, not by a rebuild.
+
 ## Tests and lint
 
 Commands are in [TESTING §2](project/TESTING.md#commands): the server suite in the
