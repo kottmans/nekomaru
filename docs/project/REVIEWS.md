@@ -2,7 +2,7 @@
 
 **Purpose:** Navigation to canonical independent review records.
 **Owner:** Reviewer
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** A task receives its first formal review or its canonical record moves.
 
 Review policy is in [TESTING §7](TESTING.md#review-policy). Each linked record holds its
@@ -46,3 +46,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-037 | Search cache session ownership | [T-037 review](reviews/T-037.md) |
 | T-038 | Post-search vote privacy | [T-038 review](reviews/T-038.md) · [Round 2](reviews/T-038.md#round-2) |
 | T-039 | Result cache consistency across threads | [T-039 review](reviews/T-039.md) |
+| T-040 | Versioned release image publication | [T-040 review](reviews/T-040.md) |
