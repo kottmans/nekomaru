@@ -563,7 +563,7 @@ measurement shows it is not worth it.
 
 ## T-038 — Keep votes private in post searches
 
-**Status:** Ready (defined 2026-12-11); to be done before the Phase 5 deployment
+**Status:** In Review (built 2026-12-11); to be done before the Phase 5 deployment
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** T-037 (the same function)
@@ -605,6 +605,28 @@ invited ones behind the access proxy.
   user's own search is cached; a test shows it, and fails against the current executor.
 - Concurrent requests for `special:liked` each search their own user's votes; a test
   shows it.
+
+### Implementation record — 2026-12-11
+
+- **The search is checked before the cache is read** (`search/executor.py`): the filter
+  and count queries are built first, and building them refuses a search its filters
+  refuse, such as `liked:<another user>`. Only then is the cache consulted. A search
+  answered from the cache now also builds its queries, which runs no statement.
+- **Each thread keeps its own user** (`search/configs/post_search_config.py`): the post
+  search configuration's `user` is kept per thread (`threading.local`). The server serves
+  one request at a time on each thread, and `get_posts` and `get_posts_around` set the
+  user before they search, so a request reads only its own.
+- **Tests** (4 more; 1 adjusted): Bob's `liked:alice` and `disliked:alice` are refused
+  before and after Alice's own `special:liked` or `special:disliked`, which answers her;
+  the executor refuses an unknown token while the cache holds its key, without reading
+  the cache; and two requests for `special:liked`, made to set their users before either
+  parses its query, each get their own user's liked post. The T-037 code fails all 4;
+  with either half restored, its own tests fail: the cache read first fails 3, the shared
+  user 1. `test_retrieving_from_cache` uses a valid search, since an invalid one is now
+  refused before the cache.
+- **Results:** the server suite on PostgreSQL 19.0 and on the image's own PostgreSQL, both
+  1857 passed, 10 skipped, 1 xfailed, with no new warnings but the new tests'; no test
+  database was left on PostgreSQL 19. black, isort and flake8 pass on the changed files.
 
 <a id="t-039"></a>
 

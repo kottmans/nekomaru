@@ -33,10 +33,12 @@ not yet checked)
 - [T-037](TASKS.md#t-037), built 2026-12-11, committed locally, not pushed: the search
   cache keeps only counts and IDs, and a cached search loads its results in the current
   request's session. Waits for review round 1.
-- [T-038](TASKS.md#t-038) and [T-039](TASKS.md#t-039), defined 2026-12-11 from T-037's
-  work: votes reached through the search cache or a shared search configuration, and a
-  result cache that is inconsistent after a removal and unsafe across threads. Ready,
-  before the Phase 5 deployment.
+- [T-038](TASKS.md#t-038), built 2026-12-11, committed locally, not pushed: a search is
+  checked before the cache is read, and each thread keeps its own user for post searches.
+  Waits for review round 1 with T-037.
+- [T-039](TASKS.md#t-039), defined 2026-12-11 from T-037's work: a result cache that is
+  inconsistent after a removal and unsafe across threads. Ready, before the Phase 5
+  deployment.
 
 ## Completed
 

@@ -3,20 +3,34 @@ from datetime import datetime
 
 import pytest
 
-from szurubooru import api, db, model, search
+from szurubooru import api, db, errors, model, search
 from szurubooru.func import cache
 
 
 def test_retrieving_from_cache():
-    config = unittest.mock.MagicMock()
+    config = search.configs.PostSearchConfig()
     with unittest.mock.patch("szurubooru.func.cache.has"), unittest.mock.patch(
         "szurubooru.func.cache.get"
     ):
         cache.has.side_effect = lambda *args: True
         cache.get.return_value = (0, ())
         executor = search.Executor(config)
-        executor.execute("test:whatever", 1, 10)
+        executor.execute("safety:safe", 1, 10)
         assert cache.get.called
+
+
+def test_a_refused_search_is_refused_before_the_cache_is_read():
+    # T-038: the cache must not answer a search its checks refuse.
+    config = search.configs.PostSearchConfig()
+    with unittest.mock.patch("szurubooru.func.cache.has"), unittest.mock.patch(
+        "szurubooru.func.cache.get"
+    ):
+        cache.has.side_effect = lambda *args: True
+        cache.get.return_value = (0, ())
+        executor = search.Executor(config)
+        with pytest.raises(errors.SearchError):
+            executor.execute("test:whatever", 1, 10)
+        assert not cache.get.called
 
 
 def test_putting_equivalent_queries_into_cache():

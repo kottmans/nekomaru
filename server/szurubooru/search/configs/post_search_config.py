@@ -1,3 +1,4 @@
+import threading
 from typing import Any, Dict, Optional, Tuple
 
 import sqlalchemy as sa
@@ -152,7 +153,19 @@ def _category_filter(
 
 class PostSearchConfig(BaseSearchConfig):
     def __init__(self) -> None:
-        self.user = None  # type: Optional[model.User]
+        self._requests = threading.local()
+
+    @property
+    def user(self) -> Optional[model.User]:
+        """The user whose search this is. A configuration serves every
+        thread of the server, and each thread one request at a time: each
+        thread keeps its own user, so that a request never searches another
+        one's votes (T-038)."""
+        return getattr(self._requests, "user", None)
+
+    @user.setter
+    def user(self, user: Optional[model.User]) -> None:
+        self._requests.user = user
 
     def on_search_query_parsed(self, search_query: SearchQuery) -> SaQuery:
         new_special_tokens = []

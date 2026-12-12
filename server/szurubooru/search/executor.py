@@ -93,19 +93,22 @@ class Executor:
             if token.name == "random":
                 disable_eager_loads = True
 
+        # The queries are built first, and building them checks the search:
+        # one refused, such as another user's votes, is refused even when an
+        # allowed search with the same key is cached (T-038).
+        filter_query = self.config.create_filter_query(disable_eager_loads)
+        filter_query = filter_query.options(sa.orm.lazyload("*"))
+        filter_query = self._prepare_db_query(filter_query, search_query, True)
+        count_query = self.config.create_count_query(disable_eager_loads)
+        count_query = count_query.options(sa.orm.lazyload("*"))
+        count_query = self._prepare_db_query(count_query, search_query, False)
+
         key = (id(self.config), hash(search_query), offset, limit)
         if cache.has(key):
             count, ids = cache.get(key)
             return count, self._load(ids, disable_eager_loads)
 
-        filter_query = self.config.create_filter_query(disable_eager_loads)
-        filter_query = filter_query.options(sa.orm.lazyload("*"))
-        filter_query = self._prepare_db_query(filter_query, search_query, True)
         entities = filter_query.offset(offset).limit(limit).all()
-
-        count_query = self.config.create_count_query(disable_eager_loads)
-        count_query = count_query.options(sa.orm.lazyload("*"))
-        count_query = self._prepare_db_query(count_query, search_query, False)
         count_statement = count_query.statement.with_only_columns(
             sa.func.count(), maintain_column_froms=True
         ).order_by(None)
