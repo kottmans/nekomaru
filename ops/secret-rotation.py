@@ -331,10 +331,18 @@ def cmd_inventory(args):
 def post_rows():
     from szurubooru import db, model
 
-    query = db.session.query(model.Post.post_id, model.Post.mime_type)
-    for post_id, mime_type in query.order_by(model.Post.post_id):
-        # The path functions read only post_id and mime_type.
-        yield types.SimpleNamespace(post_id=post_id, mime_type=mime_type)
+    # The path functions read post_id and mime_type, and since T-034 the
+    # version token too, where the server's model has one (T-042).
+    token = getattr(model.Post, "file_token", None)
+    columns = [model.Post.post_id, model.Post.mime_type]
+    if token is not None:
+        columns.append(token)
+    for row in db.session.query(*columns).order_by(model.Post.post_id):
+        yield types.SimpleNamespace(
+            post_id=row[0],
+            mime_type=row[1],
+            file_token=row[2] if token is not None else None,
+        )
 
 
 def cmd_verify(args):

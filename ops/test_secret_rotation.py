@@ -16,6 +16,7 @@ import shutil
 import tempfile
 import threading
 import time
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -304,6 +305,89 @@ class PlanAndApply(MediaStore):
         code, _, err = self.run_cmd("apply", ["--secret-stdin"], "")
         self.assertEqual(code, 1)
         self.assertIn("one line", err)
+
+
+class StubQuery:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def order_by(self, *_columns):
+        return iter(self.rows)
+
+
+class StubSession:
+    """The database as post_rows reads it: rows as wide as the columns."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.columns = None
+
+    def query(self, *columns):
+        self.columns = columns
+        return StubQuery([row[: len(columns)] for row in self.rows])
+
+
+TOKEN = "0123456789abcdef0123456789abcdef"
+
+
+class PostRows(MediaStore):
+    """verify and sample name each post's files as the server does (T-042)."""
+
+    ROWS = [(1, "image/png", None), (2, "image/jpeg", TOKEN)]
+
+    def setUp(self):
+        super().setUp()
+        from szurubooru import db
+
+        self.db = db
+        self.saved_session = db.session
+        db.session = self.session = StubSession(self.ROWS)
+
+    def tearDown(self):
+        self.db.session = self.saved_session
+        super().tearDown()
+
+    def stored(self):
+        self.config["secret"] = OLD
+        for post_id, mime, token in self.ROWS:
+            post = types.SimpleNamespace(
+                post_id=post_id, mime_type=mime, file_token=token
+            )
+            for path, data in (
+                (self.posts.get_post_content_path(post), b"content"),
+                (self.posts.get_post_thumbnail_path(post), b"thumb"),
+            ):
+                with open(os.path.join(self.root, path), "wb") as handle:
+                    handle.write(data)
+
+    def test_verify_finds_files_named_with_a_version_token(self):
+        self.stored()
+        code, out, err = self.run_cmd("verify", [])
+        self.assertEqual(code, 0, err)
+        self.assertIn("posts: 2", out)
+        self.assertIn("content files missing: 0", out)
+        self.assertIn("generated thumbnails missing: 0", out)
+
+    def test_sample_names_a_post_by_its_version_token(self):
+        self.stored()
+        code, out, err = self.run_cmd("sample", ["2"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("_%s." % TOKEN, out)
+
+    def test_a_model_without_tokens_reads_two_columns(self):
+        # Upstream's baseline server, which a rotation may also run on.
+        import szurubooru
+
+        saved_model = szurubooru.model
+        szurubooru.model = types.SimpleNamespace(
+            Post=types.SimpleNamespace(post_id="id", mime_type="mime")
+        )
+        try:
+            rows = list(tool.post_rows())
+        finally:
+            szurubooru.model = saved_model
+        self.assertEqual(len(self.session.columns), 2)
+        self.assertEqual([row.file_token for row in rows], [None, None])
 
 
 class Diagnostics(unittest.TestCase):

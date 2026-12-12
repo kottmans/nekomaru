@@ -632,7 +632,7 @@ rollback must restore the database and the media store as a pair.
 
 ## T-042 — Name posts' files with their version token in the rotation tool
 
-**Status:** Ready (defined 2026-12-11)
+**Status:** In Review (built 2026-12-11)
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
@@ -658,3 +658,18 @@ Read the version token with the ID and MIME type, where the server's model has o
 - `verify` and `sample` name posts' files as the server does, with and without a token,
   and still run against a model without tokens; tests show it, and fail against the
   current tool.
+
+### Implementation record — 2026-12-11
+
+- `post_rows` reads `file_token` with the post's ID and MIME type when the server's
+  model has the column, and gives its stand-ins a `file_token` of `None` otherwise, so
+  `verify` and `sample` name each post's files as the server does
+  (`ops/secret-rotation.py`).
+- **Tests** (`ops/test_secret_rotation.py`, 3 more, with a stand-in database session):
+  `verify` finds the files of a post without a token and of one with a token, named by
+  the server's own path functions; `sample` prints a name with the token; and against a
+  model without the column the tool asks for two columns and gives no token. The
+  current tool fails all 3, the first two with the `AttributeError` the rehearsal met.
+- **Results:** the operations tool's 39 tests pass in the release server image without
+  network; black, isort and flake8 pass at CI's settings. The rehearsal of T-041 runs
+  `verify` again on the release image and on upstream's baseline image.
