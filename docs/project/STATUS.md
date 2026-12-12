@@ -11,8 +11,7 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-11
-**Last verified against repository:** 2026-12-11 (`origin/main` at `3be34159`; its CI run
-not yet checked)
+**Last verified against repository:** 2026-12-11 (`origin/main` at `3be34159`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
