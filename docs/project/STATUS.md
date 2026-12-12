@@ -29,11 +29,9 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- Built on 2026-12-11, committed locally, not pushed. The batch's reviews approved T-036
-  (round 1), the importer's T-016 (round 2) and T-035 (round 3).
-  [T-034](TASKS.md#t-034), a post's changed files under names of their own
-  ([ARC-003](DECISIONS.md#arc-003)), corrected after round 6, waits for round 7. The
-  importer's T-015 was approved in round 5.
+- The batch built on 2026-12-11 is approved and committed locally, not pushed: T-036
+  (round 1), T-035 (round 3) and T-034 (round 7) here, the importer's T-016 (round 2)
+  and T-015 (round 5). It waits for the maintainer's approval to push.
 - [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
   request's session. Ready, before the Phase 5 deployment.
 
@@ -112,6 +110,12 @@ links refused with a pointer to the extension.
 - [T-035](COMPLETED_TASKS.md#t-035) — the video downloader's proxy reads CONNECT targets
   with the guarded parser, refuses malformed plain requests, and sends only the checked
   host and the declared body; approved in round 3. Committed locally, not pushed.
+- [T-034](COMPLETED_TASKS.md#t-034) — a post's changed files get names of their own,
+  with a random version token, so no media file is replaced in place; the replaced
+  files go only once the database confirms the change committed, and the new ones only
+  once it confirms it did not ([ARC-003](DECISIONS.md#arc-003)). Needs PostgreSQL 13 or
+  later, which the Phase 5 window provides before the new images start. Approved in
+  round 7 ([record](reviews/T-034.md)). Committed locally, not pushed.
 - [T-036](COMPLETED_TASKS.md#t-036) — the result cache is cleared between tests, so a
   search cannot get another test's results; approved in round 1. Committed locally, not
   pushed.
@@ -144,7 +148,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 7 of [T-034](TASKS.md#t-034).
+1. Push the approved batch (T-034, T-035, T-036; the importer's T-015 and T-016), with
+   the maintainer's approval.
 2. [T-037](TASKS.md#t-037), defined 2026-12-11: search results bound to an earlier
    request's session can fail a list request with HTTP 500. Before the Phase 5 deployment.
 3. Phase 5: versioned images, the backup and rollback procedure, the rehearsal on a copy
