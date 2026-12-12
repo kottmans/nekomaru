@@ -47,3 +47,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-038 | Post-search vote privacy | [T-038 review](reviews/T-038.md) · [Round 2](reviews/T-038.md#round-2) |
 | T-039 | Result cache consistency across threads | [T-039 review](reviews/T-039.md) |
 | T-040 | Versioned release image publication | [T-040 review](reviews/T-040.md) |
+| T-041 | Deployment, backup and rollback | [T-041 review](reviews/T-041.md) |
