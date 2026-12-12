@@ -771,6 +771,25 @@ procedure was rehearsed again as corrected.
     with all 24 media files.
   In a control, step 3 as first written copied the link, and the manifest check refused
   that copy.
+- **A second reading** found two more; each is corrected:
+  - **Exported variables.** Compose prefers a variable exported in the shell to `.env`'s,
+    and upstream's `.env` uses the same names, so an exported `MOUNT_DATA` or `MOUNT_SQL`
+    would have given the new instance the old stores. Every block that runs Compose now
+    starts in `<new>` and clears the variables `.env` sets, so it also works in a new
+    shell. Steps 4 and 5 create the containers first and show their mounts before any
+    starts, and the head of the steps says why.
+  - **Step 3's checks.** The check passed a copy that was never made, since `[ ! -L ]` is
+    true of a missing path, and a repeated step 3 copied into the earlier copy. The copy
+    is now made only where none exists, the check asks for a directory, and the page
+    says to remove `<new>/data` before repeating the step.
+  - The rehearsal record now gives the step-5 fault's real cause: each block ran in a
+    shell of its own.
+  - **Tests, with podman-compose, the lines taken from the page:** with `MOUNT_DATA`,
+    `MOUNT_SQL` and the project's name exported, containers created without the `unset`
+    mounted the old stores, and the `inspect` line showed it; with it, every mount was
+    under `<new>`. Step 3 copied through a link, declined to copy a second time, and,
+    given a mistyped path, printed no `the copy is a directory` while the comparison
+    refused. These lines were not rehearsed in a third full run.
 - **Results:** the operations tools' 41 tests pass in the release server image without
   network, as root (1 skipped) and as an ordinary user; black, isort and flake8 pass at
   CI's settings; the document links resolve.

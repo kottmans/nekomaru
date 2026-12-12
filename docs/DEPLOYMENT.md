@@ -117,6 +117,12 @@ docker port <client> > <backup>/ports-old.txt
 
 Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 
+Run the window as root, in one shell if you can. In a new shell, define the helpers of
+[Before the window](#before) again. Every block that runs Compose starts with `cd <new>`
+and an `unset` of the variables `.env` sets, so it also works in a new shell. Compose
+prefers a variable exported in the shell to `.env`'s, and upstream's `.env` uses the
+same names, so an exported `MOUNT_DATA` would give the new instance the old media store.
+
 1. **Close the old instance.** Record the three containers' restart policies, retry
    limits included, then set each to `no`, so that a reboot cannot start them. Stop the
    client, then the server; the database keeps running for the dump. If your access
@@ -160,8 +166,8 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    ```sh
    old_media=$(readlink -e <old media path>)
    echo "$old_media"
-   cp -a "$old_media" <new>/data
-   [ ! -L <new>/data ] && echo 'the copy is a directory'
+   if [ -e <new>/data ]; then echo 'a copy exists already'; else cp -a "$old_media" <new>/data; fi
+   [ -d <new>/data ] && [ ! -L <new>/data ] && echo 'the copy is a directory'
    stat -c '%d:%i %n' "$old_media" <new>/data
    manifest "$old_media" > <backup>/media-old.txt
    manifest <new>/data > <backup>/media-new.txt
@@ -170,7 +176,9 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 
    Check: `$old_media` names the real directory; the copy is a directory; the two `stat`
    lines differ before their names; the comparison ends with `entries: identical`. Keep
-   `media-old.txt`: it describes the old store for a rollback.
+   `media-old.txt`: it describes the old store for a rollback. To repeat this step, first
+   remove `<new>/data` as root: `cp` would copy into it, and Docker creates a missing
+   directory it is asked to mount, so a failed `manifest` can leave one.
 
 4. **Set up the new instance and restore the database into PostgreSQL 19.** Copy the
    compose file, the settings and the old configuration into `<new>`, and fill in
@@ -184,10 +192,12 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    cp <tools>/env.example .env     # then fill it in
    cp -p <old config.yaml> config.yaml
    mkdir -m 755 database
-   unset COMPOSE_PROJECT_NAME
+   unset COMPOSE_FILE $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
    docker compose config --quiet
    grep -n '<' .env
    docker compose ps -aq
+   docker compose up --no-start sql
+   docker inspect --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' $(docker compose ps -aq)
    docker compose up -d sql
    ready=no
    for i in $(seq 1 60); do
@@ -223,7 +233,8 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    `grep` finds no `<` left from the template; the project name, `COMPOSE_PROJECT_NAME`
    in `.env`, differs from the old instance's project, and `docker compose ps -aq`
    prints nothing before the first `up`: Compose would otherwise take over the old
-   containers, which upstream's file gives the same service names; the database is
+   containers, which upstream's file gives the same service names; the database's
+   container mounts `<new>/database` and nothing else; the database is
    ready, after its first-start setup (the wait asks over TCP, which that setup does not
    open); the restore prints `restore complete`; the comparison ends with
    `tables: identical`. If the restore fails, nothing of it was kept: run
@@ -236,6 +247,9 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 
    ```sh
    cd <new>
+   unset COMPOSE_FILE $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
+   docker compose up --no-start server client
+   docker inspect --format '{{.Name}}{{range .Mounts}} {{.Source}}{{end}}' $(docker compose ps -aq)
    docker compose up -d server
    docker cp <tools>/secret-rotation.py "$(docker compose ps -q server)":/tmp/secret-rotation.py
    docker compose exec -T server python3 /tmp/secret-rotation.py wait-ready 300
@@ -249,11 +263,12 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    c = json.load(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:6666/info', \
    headers={'Accept': 'application/json'})))['config']; \
    print(c['name'], c['videoDownloader'], c['importSites'])"
-   docker compose up --no-start client
    docker compose ps -a
    ```
 
-   Check: the wait ends ready; the migration is the release's last (`9c3f6a1e2d47` for
+   Check: before the server starts, its container mounts `<new>/data` and
+   `<new>/config.yaml`, the client's `<new>/data`, and the database's still
+   `<new>/database`; the wait ends ready; the migration is the release's last (`9c3f6a1e2d47` for
    1.0.0); the counts are still identical (its migrations add an index and a column,
    not rows); `verify` reports `content files missing: 0` and
    `generated thumbnails missing: 0`; the server reports the name you set, and lists
@@ -271,7 +286,7 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 6. **Rotate the server secret** on the new instance: follow
    [OPERATIONS](OPERATIONS.md#rotate-secret) from its step 1, in a backup folder of its
    own. Its `<client>`, `<server>` and `<database>` are the new containers
-   (`docker compose ps -a`), its server image is the release's, and its host paths are
+   (`docker compose ps -a`, run as in step 5), its server image is the release's, and its host paths are
    `<new>/data` and `<new>/database`; run it as root, since its checks read the new
    database's private directory. Its step 1 finds the client already stopped; its
    step 15 starts the client, which reopens the instance; its step 17 gives the new
@@ -284,6 +299,8 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
    old address, so the access proxy stays the only way in:
 
    ```sh
+   cd <new>
+   unset COMPOSE_FILE $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
    docker port "$(docker compose ps -q client)" | diff - <backup>/ports-old.txt && echo 'same address'
    ```
 
@@ -303,6 +320,7 @@ neither read nor copied: skip the comparisons of step 2 below.
 
    ```sh
    cd <new>
+   unset COMPOSE_FILE $(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
    docker compose stop
    docker update --restart=no $(docker compose ps -aq)
    ```
@@ -396,15 +414,31 @@ release's settings at step 4, which the first run did not have.
 | 7. Checks | `same address`; 12 posts, all 24 media files; an upload, a content edit and a deletion |
 | Rolling back | the old media store and database `identical` to before the window, at `5b5c940b4e78`; the recorded policies restored; the old password and all 24 media files served |
 
-It found one more fault: step 5's Compose commands ran in the directory where step 4
-had left the shell, not in `<new>`, and failed. Step 5 now starts with `cd <new>`.
+It ran each block in a shell of its own, and found one more fault: step 5's Compose
+commands relied on step 4's `cd <new>`, found no compose file and failed. Step 5 now
+starts with `cd <new>`.
 Controls: step 3 as first written copied the symbolic link, not the media store, and
 the manifest check refused the copy (`lists no top directory`).
+
+**After the second run,** another reading found two more faults:
+- A variable exported in the shell, such as upstream's `MOUNT_DATA`, overrides `.env`'s.
+  Each block that runs Compose now clears those variables, and steps 4 and 5 show the
+  containers' mounts before anything starts.
+- Step 3's check passed a copy that was never made. It now looks for a directory, and
+  step 3 no longer copies into an earlier copy.
+
+The changed lines were run with podman-compose, not in a third full run. With
+`MOUNT_DATA`, `MOUNT_SQL` and the project's name exported, containers created without
+the `unset` mounted the old media store and database, as the `inspect` line showed.
+With it, every mount was under `<new>`. Step 3 copied through a link and declined to
+copy a second time. Given a mistyped path, it printed no `the copy is a directory`, and
+the comparison refused.
 
 ### Known limits
 
 - Rehearsed with podman and podman-compose, not Docker and Docker Compose, and without
-  the access proxy or the companion extension.
+  the access proxy or the companion extension. That Docker Compose prefers an exported
+  variable to `.env`'s comes from its documentation; podman-compose did the same.
 - Synthetic data, not a copy of production's: that rehearsal needs the maintainer's
   recorded decision (T-012, AGENTS §7).
 - The images came from a local registry, not from the release workflow and GitHub's
