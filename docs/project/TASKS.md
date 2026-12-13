@@ -1015,4 +1015,6 @@ limit it noted.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
 
+<a id="t-043"></a>
+
 T-043 is complete: [its record](COMPLETED_TASKS.md#t-043).
