@@ -57,7 +57,7 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    ```sh
    tagrules() (
      set -o pipefail
-     ids=$(gh api repos/kottmans/nekomaru/rulesets --jq '.[] | select(.target == "tag") | .id') \
+     ids=$(gh api --paginate repos/kottmans/nekomaru/rulesets --jq '.[] | select(.target == "tag") | .id') \
        || { echo "tagrules: the rulesets could not be read" >&2; exit 1; }
      found=
      for id in $ids; do
@@ -66,7 +66,7 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
          | select((.conditions.ref_name.include // []) | any(. == "~ALL" or . == "refs/tags/v*"))
          | select((.conditions.ref_name.exclude // []) | length == 0)
          | select((.rules // []) | map(.type) | any(. == "update") and any(. == "deletion"))
-         | select(has("bypass_actors") and (.bypass_actors | length == 0))
+         | select((.bypass_actors | type) == "array" and (.bypass_actors | length) == 0)
          | "ruleset \(.id), \(.name): active, covers v* tags, restricts updates and deletions, bypass list empty"') \
          || { echo "tagrules: ruleset $id could not be read" >&2; exit 1; }
        [ -n "$line" ] && { echo "$line"; found=yes; }
@@ -79,7 +79,7 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    Check: `tagrules` names the ruleset by its ID and ends `bypass list empty`; only then
    are the tag made and pushed. It refuses, and nothing is tagged, if the rulesets cannot
    be read, if no active ruleset covers `v*` tags with both restrictions, or if the
-   bypass list is not shown: GitHub shows it only to administrators, so run it with your
+   bypass list is not shown as a list, empty: GitHub shows it only to administrators, so run it with your
    own credentials.
 
 4. **Publish.** The tag starts `.github/workflows/release.yml`. It refuses a tag that is

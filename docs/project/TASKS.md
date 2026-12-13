@@ -887,7 +887,7 @@ T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
 
 ## T-043 — Make the administrator's ruleset check before tagging strict and blocking
 
-**Status:** In Review (built 2026-12-13)
+**Status:** In Review (built 2026-12-13; review round 1 corrected the same day)
 **Owner:** Implementer; the maintainer runs the check before each release tag
 **Phase:** 5
 **Depends on:** T-040
@@ -931,3 +931,16 @@ RELEASE step 3 only: the check, and running the tag commands only after it passe
   failed ruleset read. This repository's block differs from the other's only in names.
 - **Not verified:** the answer for the real ruleset, which needs the maintainer's
   administrator credentials.
+
+### Review round 1 corrections — 2026-12-13
+
+[Round 1](reviews/T-043.md) requested one change and noted one non-blocking point; both
+are done.
+- **T-043-F001:** `has("bypass_actors")` with `length == 0` also accepted `null`, an
+  empty object and an empty string. The filter now requires `(.bypass_actors | type) ==
+  "array"` with length 0.
+- **T-043-F002:** the listing now reads every page (`gh api --paginate`).
+- **Checks:** the block was run again with the `gh` stand-in, now also accepting flags
+  before the endpoint, and `git` stubbed. An empty array tagged. `null`, `{}`, `""`, an
+  absent list, one actor and a failed listing each refused without tagging. Both
+  repositories' blocks behaved the same.
