@@ -314,13 +314,13 @@ stopwindow() (
   echo "the window's containers are stopped"
 )
 # Both closed services exist once and report stopped, each read on its own: a read that
-# fails is not a stop.
+# fails is not a stop, whatever it printed.
 closedstopped() {
-  local s id
+  local s id running
   for s in sql-closed server-closed; do
     id=$(newid "$s") && [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" -eq 1 ] \
       || { echo "closedstopped: not one $s container" >&2; return 1; }
-    [ "$(docker inspect --format '{{.State.Running}}' "$id")" = false ] \
+    running=$(docker inspect --format '{{.State.Running}}' "$id") && [ "$running" = false ] \
       || { echo "closedstopped: $s is not stopped" >&2; return 1; }
   done
   echo "closed services stopped"
@@ -328,8 +328,11 @@ closedstopped() {
 # Step 9's handover, stopping at the first check that fails: the five containers gated
 # and the closed ones stopped, then the production database started and ready, then the
 # server started, ready and verified. Run again after a failure, it starts nothing that
-# has not passed its checks.
+# has not passed its checks. Each run first withdraws an earlier run's record; only a
+# run that ends verified records, in <backup>/handover.txt, the containers it handed
+# over.
 handover() (
+  ourdir <backup> && rm -f <backup>/handover.txt || exit 1
   newgate sql-closed,server-closed,sql,server,client && closedstopped || exit 1
   docker start "$(newid sql)" > /dev/null || exit 1
   for i in $(seq 1 60); do
@@ -343,8 +346,17 @@ handover() (
     && docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py \
     && docker exec "$(newid server)" python3 /tmp/secret-rotation.py wait-ready 300 \
     && docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify \
+    && ourdir <backup> && cp <backup>/new-containers.txt <backup>/handover.tmp \
+    && mv <backup>/handover.tmp <backup>/handover.txt \
     && echo "handover complete"
 )
+# The last handover ended verified, for the containers this window has recorded.
+handedover() {
+  ourdir <backup> && [ -f <backup>/handover.txt ] \
+    && cmp -s <backup>/handover.txt <backup>/new-containers.txt \
+    || { echo "handedover: no completed handover of this window's containers" >&2; return 1; }
+  echo "handover completed"
+}
 # The old database's data directory holds the whole database, as copying it needs: its
 # PGDATA is exactly the mount from <old database path>, with no mount inside it and no
 # link in it (a tablespace or a relocated write-ahead log would be one).
@@ -845,17 +857,19 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
 
    Check: it ends with `handover complete`, after `containers: as expected` and `closed
    services stopped` twice, `database ready`, the server ready, and `verify` reporting
-   what the rotation's step 13 reported. Only one database runs on the data. Then start
-   the client, which reopens through the access proxy:
+   what the rotation's step 13 reported. Only one database runs on the data. If it
+   stopped earlier, find out why, then run it again or roll back; the client cannot
+   start until a run of it has ended so. Then start the client, which reopens through
+   the access proxy:
 
    ```sh
-   newgate sql-closed,server-closed,sql,server,client && closedstopped \
+   handedover && newgate sql-closed,server-closed,sql,server,client && closedstopped \
      && docker start "$(newid client)" > /dev/null \
      && docker port "$(newid client)" | diff - <backup>/ports-old.txt && echo 'same address'
    ```
 
-   Check: `containers: as expected`, the client publishing the old address from
-   `ports-old.txt` and nothing else; `same address`. Then, in a fresh private window
+   Check: `handover completed`; `containers: as expected`, the client publishing the old
+   address from `ports-old.txt` and nothing else; `same address`. Then, in a fresh private window
    through the access proxy, sign in as the administrator with the new password, open the
    post list and several posts, their media and a tag; then the companion extension.
    Then the rotation's step 16.
@@ -1279,6 +1293,10 @@ Negative checks, after step 9's first block, each run of `handover` as written:
 | a database that never answers | after two minutes, `handover: the database did not answer`; the database running, the server and client not started |
 | the closed server removed, in a window of its own | `closedstopped: not one server-closed container`; nothing started; the rollback then ended as above |
 | a second name in `<new>/data`, as an interrupted rotation leaves | `ourdirs` refused it and `ourdir <backup>` passed, so the rollback is not held up; with the name removed, `ourdirs` passed |
+
+T-044 later made the stop check require each inspection to succeed, and the client's
+start require a recorded completed handover. Those two checks were tested on the
+published blocks with a stand-in for Docker, not in a further rehearsal.
 
 ### Known limits
 

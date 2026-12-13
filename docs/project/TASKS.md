@@ -521,7 +521,7 @@ T-043 is complete: [its record](COMPLETED_TASKS.md#t-043).
 
 ## T-044 — Require explicit handover success before reopening the client
 
-**Status:** Ready
+**Status:** In Review (built 2026-12-13)
 **Owner:** Implementer
 **Phase:** 5 follow-up
 **Priority:** Non-blocking for Phase 5
@@ -537,3 +537,41 @@ T-043 is complete: [its record](COMPLETED_TASKS.md#t-043).
   window and its recorded containers. A failed or interrupted readiness
   or media verification prevents the client start when its block is
   run separately. A completed handover still permits the client to open.
+
+### Built — 2026-12-13
+
+All in [DEPLOYMENT](../DEPLOYMENT.md#steps)'s shell, step 9; the tool is unchanged.
+
+- **The stop check:** `closedstopped` keeps each closed container's inspection in a
+  variable and requires the command to succeed as well as answer `false`. A read that
+  fails is not a stop, whatever it printed.
+- **The handover's record:** each run of `handover` first withdraws an earlier run's
+  record. Only a run that ends with `verify` passing writes
+  `<backup>/handover.txt`, a copy of `new-containers.txt` written whole
+  (`.tmp` and `mv`), after `ourdir <backup>`.
+- **The client's start:** step 9's client block begins with `handedover`. It requires
+  `<backup>` as Prepare made it, and the record, identical to the containers the window
+  has recorded. A handover that failed or was interrupted at any point, including one
+  run again after an earlier completion, leaves no record, so the client does not start.
+- **Checks:** 34 controls, run again just before the commit, ran the helper block and
+  step 9's client block as published, extracted from DEPLOYMENT, with a stand-in for
+  `docker`. `newgate`, which T-044 does not change, was a stub that passes. Everything
+  else ran for real: `ourdir`, `find`, `stat`, `cmp`, `cp`, `mv` and `rm` on real
+  directories. All 34 passed. The controls covered:
+  - the stop check: a read that prints `false` and fails, for either closed service;
+    a running, a missing and a duplicate closed container; a handover after a failed
+    read starting nothing;
+  - the client after a handover that stopped at the database's readiness, the server's
+    start, the tool's copy, the API's readiness or `verify`, or that was killed during
+    `verify`: no record, the client not started;
+  - a completed handover: the database, then the server started, the record naming
+    the recorded containers, and the client opening on the same address;
+  - a completed handover followed by a run that failed at the stop check, the
+    database's readiness, the API's readiness or `verify`; a record for other
+    containers; a record that is a link; no record at all: each refused.
+- **Mutations:** each of four changes made controls fail (5, 6, 14 and 1 of 34): the
+  earlier stop check, no withdrawal at the start, the record written before `verify`,
+  and `handedover` without the comparison.
+- **Not verified:** no podman rehearsal of the changed step: Docker and the
+  containers were a stand-in. The record and its check are plain files in `<backup>`,
+  and the commands around them are unchanged from the eighth run.

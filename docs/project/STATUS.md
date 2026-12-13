@@ -29,10 +29,10 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- [T-044](TASKS.md#t-044), ready: step 9's stop check is to require each inspection to
-  succeed, and the client to start only after a handover that completed for the
-  window's recorded containers. T-041's final review left it as a non-blocking
-  follow-up.
+- [T-044](TASKS.md#t-044), built 2026-12-13, committed locally, not pushed: step 9's stop
+  check requires each inspection to succeed, and the client starts only after a
+  handover that completed, recorded for the window's containers. T-041's final review
+  left it as a non-blocking follow-up. Waits for its review.
 
 ## Completed
 
@@ -181,7 +181,7 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. [T-044](TASKS.md#t-044) and its review; then the maintainer's approval to push.
+1. The review of [T-044](TASKS.md#t-044); then the maintainer's approval to push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
