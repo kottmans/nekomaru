@@ -588,8 +588,9 @@ source. Each container is checked before it starts (its project, image, mounts, 
 and published address). Until the maintainer accepts, the new database and API run as
 the closed window's services, with no network at all: the database has none and the API
 shares only its loopback. The checks before acceptance go through a copy of the client,
-also without network. At reopening the production containers, with the client on the
-address read from the old client's saved ports, take over the same data. Before the backup, and again before a rollback reopens, the
+also without network. At acceptance the production containers, with the client on the
+address read from the old client's saved ports, take over the same data, each started
+only after the checks before it pass. Before the backup, and again before a rollback reopens, the
 procedure checks that nothing but the old instance can reach its stores; a rollback acts
 only on the containers and records the window made. `ops/deployment-check.py` proves the copies: a manifest of every file with its
 owner, permissions and SHA-256, closed by an end record, and every table's row count with

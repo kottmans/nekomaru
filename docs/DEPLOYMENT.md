@@ -34,10 +34,11 @@ has none, and the API shares only the database's loopback, so nothing outside th
 can reach them, whatever Docker's routing allows. The checks before reopening go through
 a throwaway copy of the client, also without network. At step 9 these stop, and the
 production containers, on their own network and with the client on the old address,
-take over the same data. Until you reopen at step 9, going back is stopping the new containers and starting the old ones
-([Rolling back](#rolling-back)), and loses nothing. Reopening is the decision to accept:
-from then on users write to the new instance, and going back would discard what they
-wrote.
+take over the same data. Until step 9 starts the production database, going back is stopping the new containers and starting the old ones
+([Rolling back](#rolling-back)), and loses nothing. Starting the production database
+is the decision to accept: from then on the new instance may be reachable, before the
+client starts on a host whose Docker lets other machines reach bridge networks, and
+going back would discard what was written to it.
 
 <a id="before"></a>
 
@@ -153,14 +154,18 @@ nomounts() {
 # device and inode it recorded, nothing mounted in them, and nothing inside them that a
 # write could follow elsewhere: no symbolic link, and no file with a second name, which
 # could be a file of an old store. Every block that writes to them runs only after this.
-ourdirs() {
-  local found
-  [ -d <new> ] && [ ! -L <new> ] && [ -d <backup> ] && [ ! -L <backup> ] \
-    && [ "$(stat -c %d:%i <new> <backup> | tr '\n' ' ')" = "$(cat <backup>/dirs.txt 2>/dev/null)" ] \
-    && nomounts <new> && nomounts <backup> \
-    && found=$(find <new> <backup> \( -type l -o -type f -links +1 \) -print -quit 2>&1) \
+ourdirs() { ourdir <new> && ourdir <backup>; }
+# One of the two: the rollback checks only <backup>, the one it writes to, so that a pair
+# of names an interrupted rotation leaves in <new>/data cannot stop it.
+ourdir() {
+  local field found
+  case "$1" in <new>) field=1 ;; <backup>) field=2 ;; *) return 1 ;; esac
+  [ -d "$1" ] && [ ! -L "$1" ] && [ ! -L <backup>/dirs.txt ] \
+    && [ "$(stat -c %d:%i "$1")" = "$(cut -d ' ' -f "$field" <backup>/dirs.txt 2>/dev/null)" ] \
+    && nomounts "$1" \
+    && found=$(find "$1" \( -type l -o -type f -links +1 \) -print -quit 2>&1) \
     && [ -z "$found" ] \
-    || { echo "ourdirs: <new> or <backup> is not as Prepare made it ${found:+($found)}" >&2; return 1; }
+    || { echo "ourdirs: $1 is not as Prepare made it ${found:+($found)}" >&2; return 1; }
 }
 # Prepare, as one step that stops at the first failure: nothing is written until the
 # DOCKER_ variables are unset and apart has passed.
@@ -292,7 +297,7 @@ newgate() {
 # others; ends with "the window's containers are stopped" only when each one could be
 # read and is stopped, or no longer exists.
 stopwindow() (
-  samedaemon && ourdirs || exit 1
+  samedaemon && ourdir <backup> || exit 1
   ids=$(cat <backup>/new-containers.txt <backup>/copy-container.txt \
     <backup>/check-container.txt 2>/dev/null)
   for id in $ids; do
@@ -307,6 +312,38 @@ stopwindow() (
     echo "stopped: $(docker inspect --format '{{.Name}}' "$id")"
   done
   echo "the window's containers are stopped"
+)
+# Both closed services exist once and report stopped, each read on its own: a read that
+# fails is not a stop.
+closedstopped() {
+  local s id
+  for s in sql-closed server-closed; do
+    id=$(newid "$s") && [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" -eq 1 ] \
+      || { echo "closedstopped: not one $s container" >&2; return 1; }
+    [ "$(docker inspect --format '{{.State.Running}}' "$id")" = false ] \
+      || { echo "closedstopped: $s is not stopped" >&2; return 1; }
+  done
+  echo "closed services stopped"
+}
+# Step 9's handover, stopping at the first check that fails: the five containers gated
+# and the closed ones stopped, then the production database started and ready, then the
+# server started, ready and verified. Run again after a failure, it starts nothing that
+# has not passed its checks.
+handover() (
+  newgate sql-closed,server-closed,sql,server,client && closedstopped || exit 1
+  docker start "$(newid sql)" > /dev/null || exit 1
+  for i in $(seq 1 60); do
+    docker exec "$(newid sql)" pg_isready -q -h 127.0.0.1 -U <user> -d <database name> \
+      && { echo "database ready"; break; }
+    [ "$i" -lt 60 ] || { echo "handover: the database did not answer" >&2; exit 1; }
+    sleep 2
+  done
+  newgate sql-closed,server-closed,sql,server,client && closedstopped || exit 1
+  docker start "$(newid server)" > /dev/null \
+    && docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py \
+    && docker exec "$(newid server)" python3 /tmp/secret-rotation.py wait-ready 300 \
+    && docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify \
+    && echo "handover complete"
 )
 # The old database's data directory holds the whole database, as copying it needs: its
 # PGDATA is exactly the mount from <old database path>, with no mount inside it and no
@@ -738,6 +775,12 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
 
    Its step 17 gives the two containers back the policy it recorded, `no`.
 
+   If a rotation is interrupted while it moves a file, the file has two names in
+   `<new>/data` until its `apply` is run again, which finishes the move; until then
+   `ourdirs` refuses, naming one of them. Finish it as the rotation's rollback section
+   says (*Finish*), and `ourdirs` passes again. A rollback of the whole window is not
+   held up by such a pair: it checks only `<backup>`.
+
 8. **Check the new instance, still closed**, through a throwaway copy of the client with
    no network at all: it serves the media and the pages from `<new>/data` like the real
    client, and only this shell reaches it, with `docker exec`. Create it, check that it
@@ -770,16 +813,16 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
 
    Check: `check client running, without network`; `page: 200`; every new link answers
    `200` and every old one `404`, as the rotation's step 15 expects; the server's log
-   shows no error. Then decide: accept and reopen (step 9), or
-   [roll back](#rolling-back), which still loses nothing. Signing in through a browser
+   shows no error. Then decide: accept (step 9), or [roll back](#rolling-back), which
+   still loses nothing. Signing in through a browser
    waits for step 9: before then nothing of the new instance can be reached from
    outside.
 
 9. **Accept and reopen.** First check that nothing wrote to the old media store during the
    window, and stop the closed window's server and database. Then create the production
-   containers over the same data, check them, and start them: the database, the server,
-   and last the client, on the old client's address. Starting the client reopens the
-   instance.
+   containers over the same data and check them. Starting the production database is
+   the acceptance: from then on the new instance may be reachable, even before its
+   client starts, on a host whose Docker lets other machines reach bridge networks.
 
    ```sh
    if ourdirs; then
@@ -787,38 +830,28 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    deploycheck compare-manifests /backup/media-old.txt /backup/media-old-at-reopening.txt
    fi
    docker stop "$(newid server-closed)" > /dev/null && docker stop "$(newid sql-closed)" > /dev/null
-   docker inspect --format '{{.Name}} {{.State.Running}}' "$(newid server-closed)" "$(newid sql-closed)"
+   closedstopped
    newplan \
      && { newcompose up --no-start --no-deps --no-recreate sql server client; newrecord; }
    ```
 
    Check: `entries: identical`: the old store is as step 3 recorded it, so the copy holds
-   everything; both closed containers report `false`; `newplan` ends as before. Then:
+   everything; `closed services stopped`; `newplan` ends as before. Then accept, with
+   `handover`, which stops at the first check that fails and starts nothing unchecked:
 
    ```sh
-   newgate sql-closed,server-closed,sql,server,client \
-     && [ "$(docker inspect --format '{{.State.Running}}' "$(newid server-closed)" "$(newid sql-closed)" | sort -u)" = false ] \
-     && docker start "$(newid sql)" > /dev/null && echo 'database started'
-   ready=no
-   for i in $(seq 1 60); do
-     docker exec "$(newid sql)" pg_isready -q -h 127.0.0.1 -U <user> -d <database name> \
-       && { ready=yes; break; }
-     sleep 2
-   done; echo "database ready: $ready"
-   docker start "$(newid server)" > /dev/null \
-     && docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py \
-     && docker exec "$(newid server)" python3 /tmp/secret-rotation.py wait-ready 300
-   docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify
+   handover
    ```
 
-   Check: `newgate` ends with `containers: as expected`; the closed containers stay
-   stopped, so only one database runs on the data; `database started` and `database ready:
-   yes`; the server is ready; `verify` reports what the rotation's step 13 reported. Then
-   start the client:
+   Check: it ends with `handover complete`, after `containers: as expected` and `closed
+   services stopped` twice, `database ready`, the server ready, and `verify` reporting
+   what the rotation's step 13 reported. Only one database runs on the data. Then start
+   the client, which reopens through the access proxy:
 
    ```sh
-   newgate sql-closed,server-closed,sql,server,client && docker start "$(newid client)"
-   docker port "$(newid client)" | diff - <backup>/ports-old.txt && echo 'same address'
+   newgate sql-closed,server-closed,sql,server,client && closedstopped \
+     && docker start "$(newid client)" > /dev/null \
+     && docker port "$(newid client)" | diff - <backup>/ports-old.txt && echo 'same address'
    ```
 
    Check: `containers: as expected`, the client publishing the old address from
@@ -835,11 +868,12 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
 
 ## Rolling back
 
-Before step 9 reopens, from wherever the window stopped, an interrupted step included.
-Each step below looks at what the window had recorded, so the same steps apply from
-every point; a record exists only when it was written whole. Do them in order, and stop
-at a check that fails. After step 9 the same steps apply, but going back then discards
-everything users wrote since reopening: decide that first.
+Before step 9's `handover` starts the production database, from wherever the window
+stopped, an interrupted step included. Each step below looks at what the window had
+recorded, so the same steps apply from every point; a record exists only when it was
+written whole. Do them in order, and stop at a check that fails. Once the production
+database has started, the same steps apply, but going back then discards everything
+written to the new instance since: decide that first.
 
 1. **Stop the window's own containers**, and keep them for a later look: those recorded
    in `new-containers.txt`, `copy-container.txt` and `check-container.txt`, and no others. Before step 2 there
@@ -872,7 +906,7 @@ everything users wrote since reopening: decide that first.
    ```sh
    if [ ! -e <backup>/counts-old.txt ]; then
      echo 'step 2 recorded no counts: nothing to compare'
-   elif ourdirs && docker exec -i <database> psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
+   elif ourdir <backup> && docker exec -i <database> psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
        < <backup>/count.sql > <backup>/counts-rollback.tmp \
      && mv <backup>/counts-rollback.tmp <backup>/counts-rollback.txt; then
      deploycheck compare-counts /backup/counts-old.txt /backup/counts-rollback.txt
@@ -895,7 +929,7 @@ everything users wrote since reopening: decide that first.
    ```sh
    if [ ! -e <backup>/media-old.txt ]; then
      echo 'step 3 recorded nothing: nothing to compare'
-   elif ourdirs && manifest "$(readlink -e <old media path>)" > <backup>/media-rollback.tmp \
+   elif ourdir <backup> && manifest "$(readlink -e <old media path>)" > <backup>/media-rollback.tmp \
      && mv <backup>/media-rollback.tmp <backup>/media-rollback.txt; then
      deploycheck compare-manifests /backup/media-old.txt /backup/media-rollback.txt
    else
@@ -1223,6 +1257,28 @@ were run again with a cleanup that removes the dependent container first.
 Negative checks: `ourdirs` refused `<new>/.env` replaced by a link to an old store file,
 and step 4's checks block then wrote nothing there; it refused a second name, made
 inside `<new>`, of an old store file, and a link to the old store placed in `<backup>`.
+
+**Eighth run, 2026-12-13, after review round 6**, which made step 9's handover one
+function that starts each production service only after the gate and the closed
+services' stop check pass, and split `ourdirs` into a check of each directory. Release
+images were built from scratch from `9bbc917f`; every block ran as written, with the
+seventh run's stand-ins.
+
+| Step | Result |
+|---|---|
+| Prepare, 1–8 | as in the seventh run |
+| 9 | the old store `identical`; the closed services stopped and found stopped; the production containers created and gated; `handover`: the gate and the stop check passed, `database ready`, the gate and the stop check again, `API ready`, `verify`, `handover complete`; `same address`; 12 posts, 24 media files and an upload |
+| Rolling back | the five recorded containers stopped, the copy's and the check client's gone; both stores `identical`; the old instance as before, without the upload |
+
+Negative checks, after step 9's first block, each run of `handover` as written:
+
+| Case | Result |
+|---|---|
+| the closed services started again | `closedstopped: sql-closed is not stopped`; nothing started |
+| a container missing from the record | the gate refused; nothing started |
+| a database that never answers | after two minutes, `handover: the database did not answer`; the database running, the server and client not started |
+| the closed server removed, in a window of its own | `closedstopped: not one server-closed container`; nothing started; the rollback then ended as above |
+| a second name in `<new>/data`, as an interrupted rotation leaves | `ourdirs` refused it and `ourdir <backup>` passed, so the rollback is not held up; with the name removed, `ourdirs` passed |
 
 ### Known limits
 

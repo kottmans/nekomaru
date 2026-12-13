@@ -41,8 +41,10 @@ links refused with a pointer to the extension.
   instance publishes a port before reopening. Review round 5 left both Criticals open,
   corrected the same day: no link or second name may lie inside the window's
   directories, and, by the maintainer's choice, the new database and API run without
-  network until reopening. Rehearsed a seventh time. Waits for review round 6, for its
-  Critical findings.
+  network until reopening. Review round 6 resolved the first and left the handover
+  open, corrected the same day: the production containers start only through one
+  checked sequence, and accepting is starting the production database. Rehearsed an
+  eighth time. Waits for review round 7, for its Critical finding.
 
 ## Completed
 

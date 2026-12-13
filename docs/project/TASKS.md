@@ -511,7 +511,7 @@ T-040 is complete: [its record](COMPLETED_TASKS.md#t-040).
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** In Review (built 2026-12-11; review rounds 1 to 5 corrected 2026-12-12 and 13)
+**Status:** In Review (built 2026-12-11; review rounds 1 to 6 corrected 2026-12-12 and 13)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -977,6 +977,41 @@ rehearsed a seventh time ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
 - **Not verified:** Docker Engine and Compose v2 themselves (the daemon ID was a
   stand-in); `oldclosed`'s whole-host scan as root; production data; the access proxy
   and browser.
+
+### Review round 6 corrections — 2026-12-13
+
+[Round 6](reviews/T-041.md#round-6) resolved T-041-F001 and kept the isolated design; it
+left F002 open at step 9's handover. Both points are corrected, with the availability
+limit it noted.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the handover.**
+  - `closedstopped` reads each closed container on its own and requires exactly one of
+    each, reporting `false`. A read that fails is not a stop; `sort -u` over several
+    answers is gone.
+  - `handover`, one function that stops at its first failure, gates the five
+    containers and checks the closed ones stopped, then starts the production
+    database. It requires it to answer within two minutes, then checks the gate and the
+    stop again, then starts the server, waits for it and runs `verify`. The client's
+    start is chained on the gate and the stop check too. Run again after a failure, it
+    starts nothing unchecked.
+  - The acceptance boundary is the production database's start, since on a host whose
+    Docker lets other machines reach bridge networks the database or the API could be
+    reached before the client starts. Step 9, "How it stays reversible" and the
+    rollback's opening say so.
+- **The availability limit F001 noted:** an interrupted rotation can leave a file with
+  two names in `<new>/data`, which `ourdirs` refuses. `ourdirs` is now two checks of one
+  directory each (`ourdir`). The rollback, which writes only to `<backup>`, checks only
+  `<backup>`, so such a pair no longer holds it up. Step 7 says how to finish the
+  rotation's move, after which `ourdirs` passes again.
+- **Rehearsal, eighth run** (2026-12-13), with release images built from scratch from
+  `9bbc917f`:
+  - every block as written, forward through reopening and back;
+  - `handover` refused, starting nothing, with the closed services running, a
+    container missing from the record, and the closed server removed;
+  - with a database that never answers, it stopped before the server's start;
+  - with an interrupted rotation's second name in `<new>/data`, `ourdirs` refused and
+    `ourdir <backup>` passed;
+  - the rollback after the closed server's removal ended as the full one did.
+- **Results:** the tool is unchanged; the document links resolve.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
 
