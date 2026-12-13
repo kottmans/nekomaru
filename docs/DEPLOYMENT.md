@@ -29,10 +29,12 @@ copy of the media store, checked file by file. Nothing the old instance uses is 
 The old database stays stopped from step 2 until you accept or roll back: its dump comes
 from a copy, inside a container without network, so nothing can write to it meanwhile.
 The old media store is recorded before it is copied, and checked again after the copy and
-before reopening. The new client is created on the old client's address but not started
-until you reopen, so nothing of the new instance can be reached from outside before
-then: the checks before reopening go through a throwaway copy of the client without any
-network. Until you reopen at step 9, going back is stopping the new containers and starting the old ones
+before reopening. Until you reopen, the new database and API run with no network at all: the database
+has none, and the API shares only the database's loopback, so nothing outside the host
+can reach them, whatever Docker's routing allows. The checks before reopening go through
+a throwaway copy of the client, also without network. At step 9 these stop, and the
+production containers, on their own network and with the client on the old address,
+take over the same data. Until you reopen at step 9, going back is stopping the new containers and starting the old ones
 ([Rolling back](#rolling-back)), and loses nothing. Reopening is the decision to accept:
 from then on users write to the new instance, and going back would discard what they
 wrote.
@@ -148,13 +150,17 @@ nomounts() {
   [ -z "$found" ] || { echo "nomounts: a file system is mounted at $found" >&2; return 1; }
 }
 # <new> and <backup> are still the directories Prepare made: real directories, with the
-# device and inode it recorded, and nothing mounted in them. Every block that writes to
-# them runs only after this passes.
+# device and inode it recorded, nothing mounted in them, and nothing inside them that a
+# write could follow elsewhere: no symbolic link, and no file with a second name, which
+# could be a file of an old store. Every block that writes to them runs only after this.
 ourdirs() {
+  local found
   [ -d <new> ] && [ ! -L <new> ] && [ -d <backup> ] && [ ! -L <backup> ] \
     && [ "$(stat -c %d:%i <new> <backup> | tr '\n' ' ')" = "$(cat <backup>/dirs.txt 2>/dev/null)" ] \
     && nomounts <new> && nomounts <backup> \
-    || { echo "ourdirs: <new> or <backup> is not the directory Prepare made" >&2; return 1; }
+    && found=$(find <new> <backup> \( -type l -o -type f -links +1 \) -print -quit 2>&1) \
+    && [ -z "$found" ] \
+    || { echo "ourdirs: <new> or <backup> is not as Prepare made it ${found:+($found)}" >&2; return 1; }
 }
 # Prepare, as one step that stops at the first failure: nothing is written until the
 # DOCKER_ variables are unset and apart has passed.
@@ -231,16 +237,17 @@ newrecord() {
   docker ps -aq --no-trunc --filter label=com.docker.compose.project=nekomaru \
     > <backup>/new-containers.tmp && mv <backup>/new-containers.tmp <backup>/new-containers.txt
 }
-# The gate before Compose creates anything. The configuration Compose resolved holds
-# the three services, images by digest, binds of exactly the new instance's own paths
-# that are never created when missing, and only the client publishing, on the old
-# client's address, read from its saved ports. The paths exist, have no links, and are
+# The gate before Compose creates anything. The configuration Compose resolved, the
+# closed window's services included, holds the five services, images by digest, binds of
+# exactly the new instance's own paths that are never created when missing, the closed
+# services without network, and only the client publishing, on the old client's
+# address, read from its saved ports. The paths exist, have no links, and are
 # neither in, nor holding, nor the same directory as an old store.
 newplan() {
   local media data p store
   ourdirs || return 1
   media=$(readlink -e <old media path>) && data=$(readlink -e <old database path>) || return 1
-  newcompose config | deploycheck compose-config --root <new> \
+  newcompose --profile closed config | deploycheck compose-config --root <new> \
     --old-ports /backup/ports-old.txt --publish old || return 1
   for p in <new> <new>/data <new>/config.yaml <new>/database; do
     [ "$(readlink -e "$p")" = "$p" ] \
@@ -259,7 +266,8 @@ newplan() {
 # the project is recorded as this window's, <new> and <backup> are Prepare's, every
 # mount's source exists without links, and the project holds exactly the services
 # named, each running the release's image, mounting only its own files under <new> and
-# no old store, with only the client publishing, on the old client's address.
+# no old store, sql-closed without network and server-closed sharing only its loopback,
+# with only the client publishing, on the old client's address.
 newgate() {
   local ids sources src id
   samedaemon && ourdirs || return 1
@@ -427,10 +435,10 @@ fi
 
 Check: `one Docker daemon`; `Compose refuses a missing bind source and creates nothing`,
 or stop: this Compose would create a mistyped source; the last command prints the one
-address the old client publishes, which your access proxy reaches. It refuses any other binding, such as one
-on every interface or on several: this procedure supports only that, so stop. The new
-client is created on that address at step 6 and started only at step 9, when you reopen;
-every gate reads it from `ports-old.txt`, never from what you type.
+address the old client publishes, which your access proxy reaches. It refuses any other
+binding, such as one on every interface or on several: this procedure supports only
+that, so stop. The new client is created on that address and started at step 9, when
+you reopen; every gate reads it from `ports-old.txt`, never from what you type.
 
 <a id="steps"></a>
 
@@ -608,21 +616,22 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    empty`; `newplan` lists the three services as expected and ends with `plan: host paths
    as expected`.
 
-5. **Create the new database, check it, start it, and restore the dump into it.**
+5. **Create the new database, check it, start it, and restore the dump into it.** It is
+   the closed window's database, `sql-closed`, with no network.
 
    ```sh
    ids=$(docker ps -aq --filter label=com.docker.compose.project=nekomaru) && [ -z "$ids" ] \
      && newplan \
-     && { newcompose up --no-start --no-deps --no-recreate sql; newrecord; }
+     && { newcompose --profile closed up --no-start --no-deps --no-recreate sql-closed; newrecord; }
    ```
 
    ```sh
-   newgate sql && docker start "$(newid sql)"
+   newgate sql-closed && docker start "$(newid sql-closed)"
    ```
 
    Check: the project is still empty, so everything recorded is this window's; `newplan`
-   ends as at step 4; `newgate` lists `sql` as expected and ends with `containers: as
-   expected`: the container runs the release's PostgreSQL image and
+   ends as at step 4; `newgate` lists `sql-closed` as expected and ends with `containers:
+   as expected`: the container runs the release's PostgreSQL image, has no network, and
    mounts `<new>/database` and nothing else. Only then does it start. If creation fails,
    for a missing directory for instance, nothing was created on the host: the binds never
    create their source. Then restore:
@@ -631,14 +640,14 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    if ourdirs; then
    ready=no
    for i in $(seq 1 60); do
-     docker exec "$(newid sql)" pg_isready -q -h 127.0.0.1 -U <user> -d <database name> \
+     docker exec "$(newid sql-closed)" pg_isready -q -h 127.0.0.1 -U <user> -d <database name> \
        && { ready=yes; break; }
      sleep 2
    done; echo "database ready: $ready"
-   docker exec -i "$(newid sql)" pg_restore -U <user> -d <database name> --exit-on-error \
+   docker exec -i "$(newid sql-closed)" pg_restore -U <user> -d <database name> --exit-on-error \
      --single-transaction < <backup>/database.dump && echo 'restore complete'
-   docker exec "$(newid sql)" psql -U <user> -d <database name> -c 'ANALYZE'
-   docker exec -i "$(newid sql)" psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
+   docker exec "$(newid sql-closed)" psql -U <user> -d <database name> -c 'ANALYZE'
+   docker exec -i "$(newid sql-closed)" psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
      < <backup>/count.sql > <backup>/counts-restored.tmp \
      && mv <backup>/counts-restored.tmp <backup>/counts-restored.txt
    deploycheck compare-counts /backup/counts-old.txt /backup/counts-restored.txt
@@ -648,40 +657,40 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    Check: the database is ready, after its first-start setup (the wait asks over TCP,
    which that setup does not open); the restore prints `restore complete`; the
    comparison says `row counts and contents` and ends with `tables: identical`. If the
-   restore fails, nothing of it was kept: run `docker rm -f "$(newid sql)"`, then
+   restore fails, nothing of it was kept: run `docker rm -f "$(newid sql-closed)"`, then
    `removecopy <new>/database && mkdir -m 755 <new>/database`, and start this step again.
 
-6. **Create the server and the client, and start the server, still closed.** The server
-   applies the release's migrations as it starts. The client is created on the old
-   client's address but stays unstarted until step 9: nothing publishes a port before
-   then.
+6. **Create the server and start it, still closed.** It is the closed window's server,
+   `server-closed`, which shares only the database's loopback and reaches the database
+   there. It applies the release's migrations as it starts. The client is created only
+   at step 9.
 
    ```sh
    newplan \
-     && { newcompose up --no-start --no-deps --no-recreate server client; newrecord; }
+     && { newcompose --profile closed up --no-start --no-deps --no-recreate server-closed; newrecord; }
    ```
 
    ```sh
-   newgate sql,server,client && docker start "$(newid server)"
+   newgate sql-closed,server-closed && docker start "$(newid server-closed)"
    ```
 
-   Check: `newplan` ends as at step 4; `newgate` lists the three as expected and ends with
+   Check: `newplan` ends as at step 4; `newgate` lists the two as expected and ends with
    `containers: as expected`: the server mounts `<new>/data`, and `<new>/config.yaml`
-   read-only; the client mounts `<new>/data` read-only and is set to publish the old
-   client's address and nothing else; and each runs the release's image. Only then does the server start.
+   read-only, shares the database's network and nothing else, publishes nothing, and
+   runs the release's image. Only then does it start.
 
    ```sh
    if ourdirs; then
-   docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py
-   docker exec "$(newid server)" python3 /tmp/secret-rotation.py wait-ready 300
-   docker exec "$(newid sql)" psql -U <user> -d <database name> -Atc \
+   docker cp <tools>/secret-rotation.py "$(newid server-closed)":/tmp/secret-rotation.py
+   docker exec "$(newid server-closed)" python3 /tmp/secret-rotation.py wait-ready 300
+   docker exec "$(newid sql-closed)" psql -U <user> -d <database name> -Atc \
      'SELECT version_num FROM alembic_version'
-   docker exec -i "$(newid sql)" psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
+   docker exec -i "$(newid sql-closed)" psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
      < <backup>/count.sql > <backup>/counts-migrated.tmp \
      && mv <backup>/counts-migrated.tmp <backup>/counts-migrated.txt
    deploycheck compare-counts --counts-only /backup/counts-old.txt /backup/counts-migrated.txt
-   docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify
-   docker exec "$(newid server)" python3 -c "import json, urllib.request; \
+   docker exec "$(newid server-closed)" python3 /tmp/secret-rotation.py verify
+   docker exec "$(newid server-closed)" python3 -c "import json, urllib.request; \
    c = json.load(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:6666/info', \
    headers={'Accept': 'application/json'})))['config']; \
    print(c['name'], c['videoDownloader'], c['importSites'])"
@@ -694,7 +703,8 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    migrations add an index and a column, which changes rows' contents but not their
    number); `verify` reports `content files missing: 0` and `generated thumbnails
    missing: 0`; the server reports the name you set, and lists `zerochan` among its
-   import sites when its username is set; and the client is created, not running.
+   import sites when its username is set; and the two closed containers run, with no
+   client.
 
    The second value says whether the video downloader runs. It runs in a sandbox that
    needs the container to be allowed to create user namespaces, which Docker's default
@@ -706,17 +716,27 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
 
 7. **Rotate the server secret** on the new instance: follow
    [OPERATIONS](OPERATIONS.md#rotate-secret) from its step 1, with `<backup>/rotation` as
-   its backup folder. Its `<client>`, `<server>` and `<database>` are the new
-   containers, as `docker ps -a --filter label=com.docker.compose.project=nekomaru`
-   names them; its server image is the release's; its host paths are `<new>/data` and
-   `<new>/database`. Run it as root, since its checks read the new database's private
-   directory. Within this window three of its steps change:
-   - its step 1 finds the client stopped: it has never run;
-   - its step 15 does not start the client, which stays unstarted until step 9, and its
-     checks of the links are made at step 8;
+   its backup folder. Its `<server>` and `<database>` are `server-closed` and
+   `sql-closed`, as `docker ps -a --filter label=com.docker.compose.project=nekomaru`
+   names them; there is no `<client>` yet, so leave it out of its commands. Its server
+   image is the release's; its host paths are `<new>/data` and `<new>/database`. Run it
+   as root, since its checks read the new database's private directory.
+
+   First check that its folder is still free, inside the recorded `<backup>`; then, before
+   each of its steps, check the directories again, and go on only when the check prints
+   `directories as made`:
+
+   ```sh
+   ourdirs && [ ! -e <backup>/rotation ] && echo 'rotation folder free'
+   ourdirs && echo 'directories as made'
+   ```
+
+   Within this window three of its steps change:
+   - its step 1 has no client to stop;
+   - its step 15 starts nothing, and its checks of the links are made at step 8;
    - its step 16, restoring the other users' passwords, waits until step 9 has reopened.
 
-   Its step 17 gives the new containers back their restart policy, `unless-stopped`.
+   Its step 17 gives the two containers back the policy it recorded, `no`.
 
 8. **Check the new instance, still closed**, through a throwaway copy of the client with
    no network at all: it serves the media and the pages from `<new>/data` like the real
@@ -744,7 +764,7 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    echo "page: $(status '')"
    while read -r path; do status "$path"; done < <backup>/rotation/urls-new.txt | sort | uniq -c
    while read -r path; do status "$path"; done < <backup>/rotation/urls-old.txt | sort | uniq -c
-   docker logs --tail 50 "$(newid server)"
+   docker logs --tail 50 "$(newid server-closed)"
    docker rm -f nekomaru-check
    ```
 
@@ -756,31 +776,60 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    outside.
 
 9. **Accept and reopen.** First check that nothing wrote to the old media store during the
-   window. Then check the client, created at step 6 on the old client's address, and
-   start it. Starting it reopens the instance.
+   window, and stop the closed window's server and database. Then create the production
+   containers over the same data, check them, and start them: the database, the server,
+   and last the client, on the old client's address. Starting the client reopens the
+   instance.
 
    ```sh
    if ourdirs; then
    manifest "$(readlink -e <old media path>)" > <backup>/media-old-at-reopening.txt
    deploycheck compare-manifests /backup/media-old.txt /backup/media-old-at-reopening.txt
    fi
+   docker stop "$(newid server-closed)" > /dev/null && docker stop "$(newid sql-closed)" > /dev/null
+   docker inspect --format '{{.Name}} {{.State.Running}}' "$(newid server-closed)" "$(newid sql-closed)"
+   newplan \
+     && { newcompose up --no-start --no-deps --no-recreate sql server client; newrecord; }
    ```
 
+   Check: `entries: identical`: the old store is as step 3 recorded it, so the copy holds
+   everything; both closed containers report `false`; `newplan` ends as before. Then:
+
    ```sh
-   newgate sql,server,client && docker start "$(newid client)"
+   newgate sql-closed,server-closed,sql,server,client \
+     && [ "$(docker inspect --format '{{.State.Running}}' "$(newid server-closed)" "$(newid sql-closed)" | sort -u)" = false ] \
+     && docker start "$(newid sql)" > /dev/null && echo 'database started'
+   ready=no
+   for i in $(seq 1 60); do
+     docker exec "$(newid sql)" pg_isready -q -h 127.0.0.1 -U <user> -d <database name> \
+       && { ready=yes; break; }
+     sleep 2
+   done; echo "database ready: $ready"
+   docker start "$(newid server)" > /dev/null \
+     && docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py \
+     && docker exec "$(newid server)" python3 /tmp/secret-rotation.py wait-ready 300
+   docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify
+   ```
+
+   Check: `newgate` ends with `containers: as expected`; the closed containers stay
+   stopped, so only one database runs on the data; `database started` and `database ready:
+   yes`; the server is ready; `verify` reports what the rotation's step 13 reported. Then
+   start the client:
+
+   ```sh
+   newgate sql-closed,server-closed,sql,server,client && docker start "$(newid client)"
    docker port "$(newid client)" | diff - <backup>/ports-old.txt && echo 'same address'
    ```
 
-   Check: the comparison ends with `entries: identical`: the old store is as step 3
-   recorded it, so the copy holds everything; `newgate` ends with `containers: as
-   expected`, the client publishing the old address from `ports-old.txt` and nothing
-   else; `same address`. Then, in a fresh private window through the access proxy, sign
-   in as the administrator with the new password, open the post list and several posts,
-   their media and a tag; then the companion extension. Then the rotation's step 16.
+   Check: `containers: as expected`, the client publishing the old address from
+   `ports-old.txt` and nothing else; `same address`. Then, in a fresh private window
+   through the access proxy, sign in as the administrator with the new password, open the
+   post list and several posts, their media and a tag; then the companion extension.
+   Then the rotation's step 16.
 
 10. **Afterwards.** Keep the old containers, stopped with restart policy `no`, the old
     database and media directories, and `<backup>` for a retention period of your
-    choosing, then remove them.
+    choosing, then remove them, with the closed window's two stopped containers.
 
 <a id="rolling-back"></a>
 
@@ -1148,6 +1197,33 @@ Negative checks:
   block wrote nothing, `ourdirs` refusing.
 - The check client created with a network: its gate refused, and it stayed unstarted.
 
+**Seventh run, 2026-12-13, after review round 5**, which ran the database and API without
+network until reopening, as the closed window's services, and made `ourdirs` refuse any
+symbolic link or second name of a file inside the window's directories. Release images
+were built from scratch from `8dc8a530`; every block ran as written, with the sixth run's
+stand-ins, `ourdirs`'s search run as root in podman's user namespace, and the rotation's
+commands without `<client>`, as step 7 says.
+
+| Step | Result |
+|---|---|
+| Prepare, 1–4 | as in the sixth run; all five services planned as expected |
+| 5–6 | `sql-closed` and `server-closed`, created and gated with upstream's settings exported: each had only a loopback interface, and nothing published a port; restore, migrations to `9c3f6a1e2d47`, `verify` and `/info` as before |
+| 7 | the rotation on the closed services, `ourdirs` passing before each of its steps |
+| 8 | through the check client: the page `200`, all 6 new links `200`, all 6 old links `404` |
+| 9 | the old store `identical`; the closed services stopped; the production containers created, gated, and started over the same data, the database first; `verify` as at step 13; `same address`; 12 posts, 24 media files and an upload |
+| Rolling back | the five recorded containers stopped, the copy's and the check client's gone; both stores `identical`; the old instance as before, without the upload |
+
+Rollbacks with the closed services running, and part-way through step 9, the closed
+services stopped and the production ones created but not started, ended the same way,
+`stopwindow` stopping every recorded container. The first attempt at these two ran after
+the rehearsal driver's cleanup had failed, podman refusing to remove `sql-closed` while
+`server-closed` shared its namespace; the old instance was set back by hand and both
+were run again with a cleanup that removes the dependent container first.
+
+Negative checks: `ourdirs` refused `<new>/.env` replaced by a link to an old store file,
+and step 4's checks block then wrote nothing there; it refused a second name, made
+inside `<new>`, of an old store file, and a link to the old store placed in `<backup>`.
+
 ### Known limits
 
 - Rehearsed with podman and podman-compose, not Docker and Docker Compose, and without
@@ -1159,14 +1235,15 @@ Negative checks:
   short ports); Compose v2's comes from its documentation and was tested on an example.
 - Docker's daemon ID was a stand-in, and `oldclosed` ran as a user who
   is not root, on that user's processes: its whole-host scan as root was not run.
-- Nothing of the new instance publishes a port before reopening, and the check client
-  has no network. Reopening publishes exactly the old client's binding, so the instance
-  is reachable exactly as before the window. Whether only the access proxy reaches that
-  address, and whether the host lets other machines route to Docker's bridge networks,
-  where the server and database sit as the old ones do, are the host's network,
-  firewall and Docker settings, which this procedure does not change. On Docker Engine
-  before 28.0.0, a port published on `127.0.0.1`, the old client's included, can be
-  reached from the same network segment; upgrading Docker is a separate change.
+- Before reopening, the new database and API have no network and the check client
+  none either, so nothing outside the host reaches the new instance. Reopening publishes
+  exactly the old client's binding, and the production containers sit on a bridge
+  network as the old ones do, so the instance is then reachable exactly as before the
+  window. Whether only the access proxy reaches that address, and whether the host lets
+  other machines route to Docker's bridge networks, are the host's network, firewall and
+  Docker settings, which this procedure does not change. On Docker Engine before 28.0.0,
+  a port published on `127.0.0.1`, the old client's included, can be reached from the
+  same network segment; upgrading Docker is a separate change.
 - Synthetic data, not a copy of production's: that rehearsal needs the maintainer's
   recorded decision (T-012, AGENTS §7).
 - The images came from a local registry, not from the release workflow and GitHub's

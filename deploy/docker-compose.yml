@@ -7,6 +7,11 @@
 # shell, and only to create containers: each is checked before it starts.
 # Every bind uses the long syntax with create_host_path false, so a missing
 # source stops the creation instead of being created on the host.
+#
+# sql-closed and server-closed, in the profile "closed", run the same images on
+# the same data with no network at all, until the maintainer accepts the new
+# instance: the database has none, and the server shares only its loopback.
+# At reopening they are stopped and sql, server and client take over.
 services:
 
   server:
@@ -64,5 +69,45 @@ services:
       - type: bind
         source: ${MOUNT_SQL:?set MOUNT_SQL in .env}
         target: /var/lib/postgresql
+        bind:
+          create_host_path: false
+
+  sql-closed:
+    profiles: [closed]
+    image: ${POSTGRES_IMAGE:?set POSTGRES_IMAGE in .env}
+    restart: "no"
+    network_mode: none
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - type: bind
+        source: ${MOUNT_SQL:?set MOUNT_SQL in .env}
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: false
+
+  server-closed:
+    profiles: [closed]
+    image: ${SERVER_IMAGE:?set SERVER_IMAGE in .env}
+    restart: "no"
+    network_mode: "service:sql-closed"
+    environment:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      THREADS: ${THREADS:-4}
+    volumes:
+      - type: bind
+        source: ${MOUNT_DATA:?set MOUNT_DATA in .env}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config.yaml
+        target: /opt/app/config.yaml
+        read_only: true
         bind:
           create_host_path: false

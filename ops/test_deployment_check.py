@@ -337,7 +337,7 @@ IDS = {"server": "a" * 64, "client": "b" * 64, "sql": "c" * 64}
 def container(service, mounts, ports=None):
     return {
         "Name": "/nekomaru-%s-1" % service,
-        "Image": "sha256:" + IDS[service],
+        "Image": "sha256:" + IDS[service.replace("-closed", "")],
         "Config": {
             "Labels": {
                 "com.docker.compose.project": "nekomaru",
@@ -570,7 +570,7 @@ class Containers(unittest.TestCase):
 
     def test_host_network_privilege_and_borrowed_mounts_are_refused(self):
         for key, value, reason in (
-            ("NetworkMode", "host", "uses the host's network"),
+            ("NetworkMode", "host", "uses the network host"),
             ("Privileged", True, "is privileged"),
             ("VolumesFrom", ["old_server_1"], "borrows another container's"),
         ):
@@ -588,6 +588,48 @@ class Containers(unittest.TestCase):
         self.refused(
             instance(), "service client not expected", services="sql,server"
         )
+
+    def test_the_closed_services_have_no_network(self):
+        closed = [
+            container(
+                "sql-closed",
+                [(ROOT + "/database", "/var/lib/postgresql", True)],
+            ),
+            container(
+                "server-closed",
+                [
+                    (ROOT + "/data", "/data", True),
+                    (ROOT + "/config.yaml", "/opt/app/config.yaml", False),
+                ],
+            ),
+        ]
+        closed[0]["Id"] = "d" * 64
+        closed[0]["HostConfig"]["NetworkMode"] = "none"
+        closed[1]["HostConfig"]["NetworkMode"] = "container:" + "d" * 64
+        closed[0]["Image"] = "sha256:" + IDS["sql"]
+        closed[1]["Image"] = "sha256:" + IDS["server"]
+        services = "sql-closed,server-closed"
+        status, out, err = self.check(closed, services=services)
+        self.assertEqual(status, 0, out + err)
+        bridged = copy.deepcopy(closed)
+        bridged[0]["HostConfig"]["NetworkMode"] = "nekomaru_default"
+        self.refused(
+            bridged,
+            "uses the network nekomaru_default, not none",
+            services=services,
+        )
+        elsewhere = copy.deepcopy(closed)
+        elsewhere[1]["HostConfig"]["NetworkMode"] = "container:" + "e" * 64
+        self.refused(elsewhere, "not container:" + "d" * 64, services=services)
+        published = copy.deepcopy(closed)
+        published[1]["HostConfig"]["PortBindings"] = {
+            "6666/tcp": [{"HostIp": "127.0.0.1", "HostPort": "6666"}]
+        }
+        self.refused(published, "publishes 6666/tcp", services=services)
+        # The production services may not borrow a network either.
+        borrowed = instance()
+        borrowed[1]["HostConfig"]["NetworkMode"] = "none"
+        self.refused(borrowed, "nekomaru-server-1: uses the network none")
 
     def test_bad_options_and_input_are_refused(self):
         for options, reason in (
@@ -648,6 +690,33 @@ services:
         source: /srv/nekomaru/database
         target: /var/lib/postgresql
         bind: {}
+  sql-closed:
+    profiles:
+      - closed
+    image: docker.io/library/postgres:19.1-alpine@sha256:%(c)s
+    network_mode: none
+    restart: "no"
+    volumes:
+      - type: bind
+        source: /srv/nekomaru/database
+        target: /var/lib/postgresql
+        bind: {}
+  server-closed:
+    profiles:
+      - closed
+    image: ghcr.io/kottmans/nekomaru-server@sha256:%(a)s
+    network_mode: service:sql-closed
+    restart: "no"
+    volumes:
+      - type: bind
+        source: /srv/nekomaru/data
+        target: /data
+        bind: {}
+      - type: bind
+        source: /srv/nekomaru/config.yaml
+        target: /opt/app/config.yaml
+        read_only: true
+        bind: {}
 """ % {
     "a": "a" * 64,
     "b": "b" * 64,
@@ -688,6 +757,36 @@ services:
         create_host_path: false
       source: ./database
       target: /var/lib/postgresql
+      type: bind
+  sql-closed:
+    image: docker.io/library/postgres:19.1-alpine@sha256:%(c)s
+    network_mode: none
+    profiles:
+    - closed
+    restart: 'no'
+    volumes:
+    - bind:
+        create_host_path: false
+      source: ./database
+      target: /var/lib/postgresql
+      type: bind
+  server-closed:
+    image: ghcr.io/kottmans/nekomaru-server@sha256:%(a)s
+    network_mode: service:sql-closed
+    profiles:
+    - closed
+    restart: 'no'
+    volumes:
+    - bind:
+        create_host_path: false
+      source: ./data
+      target: /data
+      type: bind
+    - bind:
+        create_host_path: false
+      read_only: true
+      source: ./config.yaml
+      target: /opt/app/config.yaml
       type: bind
 """ % {
     "a": "a" * 64,
@@ -781,6 +880,42 @@ class ComposeConfig(unittest.TestCase):
         )
         self.refused(named, "sql: has a volume volume")
 
+    def test_the_closed_services_network_profile_and_restart(self):
+        for old, new, reason in (
+            (
+                "    network_mode: none\n",
+                "",
+                "sql-closed: uses the network of the",
+            ),
+            (
+                "network_mode: service:sql-closed",
+                "network_mode: host",
+                "server-closed: uses the network host",
+            ),
+            (
+                '    network_mode: none\n    restart: "no"\n',
+                "    network_mode: none\n    restart: always\n",
+                "sql-closed: restarts by itself",
+            ),
+        ):
+            self.refused(DOCKER_CONFIG.replace(old, new, 1), reason)
+        unprofiled = DOCKER_CONFIG.replace(
+            "  sql-closed:\n    profiles:\n      - closed\n",
+            "  sql-closed:\n",
+            1,
+        )
+        self.refused(unprofiled, "sql-closed: is not only in the profile")
+        profiled = DOCKER_CONFIG.replace(
+            "  sql:\n", "  sql:\n    profiles:\n      - closed\n", 1
+        )
+        self.refused(profiled, "sql: is in a profile")
+        published = DOCKER_CONFIG.replace(
+            "    network_mode: service:sql-closed\n",
+            "    network_mode: service:sql-closed\n"
+            "    ports:\n      - 127.0.0.1:6666:6666\n",
+        )
+        self.refused(published, "server-closed: publishes 127.0.0.1:6666")
+
     def test_images_services_and_privileges_are_checked(self):
         self.refused(
             DOCKER_CONFIG.replace(
@@ -793,13 +928,17 @@ class ComposeConfig(unittest.TestCase):
             "the project is szurubooru",
         )
         extra = DOCKER_CONFIG + "  helper:\n    image: alpine\n"
-        self.refused(extra, "the services are client, helper, server, sql")
+        self.refused(
+            extra,
+            "the services are client, helper, server, server-closed, sql,"
+            " sql-closed",
+        )
         self.refused(
             DOCKER_CONFIG.replace(
                 "    restart: unless-stopped\n",
                 "    privileged: true\n    network_mode: host\n",
             ),
-            "client: uses the host's network",
+            "client: uses the network host",
         )
         server_port = DOCKER_CONFIG.replace(
             "  server:\n",

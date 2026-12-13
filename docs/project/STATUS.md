@@ -38,8 +38,11 @@ links refused with a pointer to the extension.
   and only recorded containers start or are stopped by a rollback. Review round 4 left
   both Criticals open, corrected the same day: Prepare stops at its first failure and
   every later write checks the window's directories first, and nothing of the new
-  instance publishes a port before reopening. Rehearsed a sixth time. Waits for review
-  round 5, for its Critical findings.
+  instance publishes a port before reopening. Review round 5 left both Criticals open,
+  corrected the same day: no link or second name may lie inside the window's
+  directories, and, by the maintainer's choice, the new database and API run without
+  network until reopening. Rehearsed a seventh time. Waits for review round 6, for its
+  Critical findings.
 
 ## Completed
 

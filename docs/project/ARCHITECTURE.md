@@ -584,11 +584,12 @@ still the ones it made. The old database is stopped for the whole window and dum
 a copy in a container without network. Compose runs on one verified Docker daemon, with only the new
 instance's project, file and settings, and only creates containers, after its resolved
 configuration and the host paths it names are checked; its binds never create a missing
-source. Each container is checked before it starts (its project, image, mounts and
-published address). Nothing of the new instance publishes a port before the maintainer
-accepts: the client, created on the address read from the old client's saved ports,
-starts only at reopening, and the checks before that go through a copy of the client
-without network. Before the backup, and again before a rollback reopens, the
+source. Each container is checked before it starts (its project, image, mounts, network
+and published address). Until the maintainer accepts, the new database and API run as
+the closed window's services, with no network at all: the database has none and the API
+shares only its loopback. The checks before acceptance go through a copy of the client,
+also without network. At reopening the production containers, with the client on the
+address read from the old client's saved ports, take over the same data. Before the backup, and again before a rollback reopens, the
 procedure checks that nothing but the old instance can reach its stores; a rollback acts
 only on the containers and records the window made. `ops/deployment-check.py` proves the copies: a manifest of every file with its
 owner, permissions and SHA-256, closed by an end record, and every table's row count with

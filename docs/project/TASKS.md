@@ -511,7 +511,7 @@ T-040 is complete: [its record](COMPLETED_TASKS.md#t-040).
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** In Review (built 2026-12-11; review rounds 1 to 4 corrected 2026-12-12 and 13)
+**Status:** In Review (built 2026-12-11; review rounds 1 to 5 corrected 2026-12-12 and 13)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -928,6 +928,52 @@ corrected, and the procedure was rehearsed a sixth time
   The rehearsal driver first ran two rollbacks with the wrong block numbers; they were
   repeated.
 - **Results:** the tool is unchanged; the document links resolve.
+- **Not verified:** Docker Engine and Compose v2 themselves (the daemon ID was a
+  stand-in); `oldclosed`'s whole-host scan as root; production data; the access proxy
+  and browser.
+
+### Review round 5 corrections — 2026-12-13
+
+[Round 5](reviews/T-041.md#round-5) found both Critical findings still open; both are
+corrected. For F002 the maintainer chose, of three options offered, to isolate the
+backend rather than check Docker's settings or accept the risk. The procedure was
+rehearsed a seventh time ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), writes through links inside the
+  directories.** `ourdirs` now also refuses any symbolic link, and any regular file with
+  more than one name, anywhere inside `<new>` or `<backup>`. Either could lead a write,
+  or a removal, to an old store's file. Every write still runs only after it passes,
+  step 4's copies included.
+  - Step 7 first requires `<backup>/rotation` not to exist yet, so the rotation makes
+    its folder fresh inside the checked directory. It then runs `ourdirs` before each of
+    the rotation's steps, which go on only when it prints `directories as made`.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the backend reachable before
+  acceptance.**
+  - The compose file adds two services in the profile `closed`: `sql-closed`, with
+    `network_mode: none`, and `server-closed`, sharing only `sql-closed`'s loopback
+    (`network_mode: service:sql-closed`, `POSTGRES_HOST: 127.0.0.1`). They use the same
+    images and binds and never restart by themselves.
+  - Steps 5 to 8 run on them: restore, migrations, the rotation and the checks. So
+    until acceptance nothing outside the host can reach the database or the API,
+    whatever Docker's routing allows.
+  - At step 9, the closed services stop, and the production `sql`, `server` and
+    `client` are created over the same data, gated, and started. The database starts
+    only after both closed containers are checked stopped; then the server, then the
+    client on the old address.
+  - The tool's `compose-config` checks the five services: the closed ones' network
+    modes, profile and restart, and that the production ones have no network mode and
+    no profile. `containers` requires `sql-closed`'s network mode `none`, and
+    `server-closed`'s `container:` followed by `sql-closed`'s ID. It refuses a
+    production service with `none`, `host` or `container:`.
+- **Tests:** 66 ops tests (64 before), as root (1 skipped) and as an ordinary user.
+  black, isort and flake8 pass at CI's settings.
+- **Rehearsal, seventh run** (2026-12-13), with release images built from scratch from
+  `8dc8a530`:
+  - every block as written, forward through reopening and back;
+  - the closed containers had only a loopback interface, and nothing published a port
+    before step 9;
+  - rollbacks with the closed services running and part-way through step 9, repeated
+    after the rehearsal driver's own cleanup first failed;
+  - negative checks for a link and a second name planted inside the directories.
 - **Not verified:** Docker Engine and Compose v2 themselves (the daemon ID was a
   stand-in); `oldclosed`'s whole-host scan as root; production data; the access proxy
   and browser.

@@ -98,6 +98,14 @@ EXPECTED_MOUNTS = {
     },
     "client": {("data", "/data", False)},
 }
+# The closed window's services (profile "closed") run the same images on the
+# same data, with no network: the database has none, and the server shares the
+# database's, which holds only its loopback.
+CLOSED = {"sql-closed": "sql", "server-closed": "server"}
+EXPECTED_MOUNTS.update(
+    {name: EXPECTED_MOUNTS[of] for name, of in CLOSED.items()}
+)
+CONFIG_NETWORK = {"sql-closed": "none", "server-closed": "service:sql-closed"}
 
 
 class Stop(Exception):
@@ -362,7 +370,7 @@ def read_images(path):
                 continue
             if (
                 len(fields) != 2
-                or fields[0] not in EXPECTED_MOUNTS
+                or fields[0] not in ("server", "client", "sql")
                 or fields[0] in images
                 or not re.fullmatch(r"[0-9a-f]{64}", image_id(fields[1]))
             ):
@@ -370,8 +378,9 @@ def read_images(path):
                     "%s line %d is not 'service image-ID'" % (path, number)
                 )
             images[fields[0]] = image_id(fields[1])
-    if set(images) != set(EXPECTED_MOUNTS):
+    if set(images) != {"server", "client", "sql"}:
         raise Stop("%s must name server, client and sql" % path)
+    images.update({name: images[of] for name, of in CLOSED.items()})
     return images
 
 
@@ -472,8 +481,18 @@ def container_problems(container, service, options, images, old):
             for port, binds in sorted(bindings.items())
         )
         problems.append("publishes %s" % (shown or "nothing"))
-    if host.get("NetworkMode") == "host":
-        problems.append("uses the host's network")
+    mode = host.get("NetworkMode") or ""
+    wanted_mode = {
+        "sql-closed": "none",
+        "server-closed": "container:%s" % options.get("sql-closed id"),
+    }.get(service)
+    if wanted_mode is not None:
+        if mode != wanted_mode:
+            problems.append(
+                "uses the network %s, not %s" % (mode, wanted_mode)
+            )
+    elif mode in ("host", "none") or mode.startswith("container:"):
+        problems.append("uses the network %s" % mode)
     if host.get("Privileged"):
         problems.append("is privileged")
     if host.get("VolumesFrom"):
@@ -492,7 +511,9 @@ def cmd_containers(args):
     options["publish"] = resolve_publish(options)
     services = options["--services"].split(",")
     if not set(services) <= set(EXPECTED_MOUNTS):
-        raise Stop("--services lists server, client or sql")
+        raise Stop(
+            "--services lists only %s" % ", ".join(sorted(EXPECTED_MOUNTS))
+        )
     old = sorted({posixpath.normpath(path) for path in options["--old"]})
     if not old or not all(path.startswith("/") for path in old):
         raise Stop("--old names each old store by its absolute path")
@@ -503,6 +524,10 @@ def cmd_containers(args):
         raise Stop("stdin is not `docker inspect` output")
     if not isinstance(containers, list) or not containers:
         raise Stop("stdin lists no container")
+    for container in containers:
+        labels = (container.get("Config") or {}).get("Labels") or {}
+        if labels.get("com.docker.compose.service") == "sql-closed":
+            options["sql-closed id"] = container.get("Id")
     problems, seen = [], {}
     for container in containers:
         labels = (container.get("Config") or {}).get("Labels") or {}
@@ -636,13 +661,20 @@ def cmd_compose_config(args):
         ports = config_ports(settings)
         if ports != wanted:
             found.append("publishes %s" % (", ".join(ports) or "nothing"))
-        for key, value in (
-            ("network_mode", "host"),
-            ("pid", "host"),
-            ("ipc", "host"),
-        ):
-            if settings.get(key) == value:
-                found.append("uses the host's %s" % key.split("_")[0])
+        mode = settings.get("network_mode")
+        if mode != CONFIG_NETWORK.get(service):
+            found.append("uses the network %s" % (mode or "of the project"))
+        profiles = settings.get("profiles") or []
+        if service in CLOSED:
+            if profiles != ["closed"]:
+                found.append("is not only in the profile closed")
+            if str(settings.get("restart", "no")) != "no":
+                found.append("restarts by itself")
+        elif profiles:
+            found.append("is in a profile")
+        for key in ("pid", "ipc"):
+            if settings.get(key) == "host":
+                found.append("uses the host's %s" % key)
         if settings.get("privileged"):
             found.append("is privileged")
         if settings.get("volumes_from"):
