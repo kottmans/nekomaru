@@ -39,7 +39,7 @@ links refused with a pointer to the extension.
   both Criticals open, corrected the same day: Prepare stops at its first failure and
   every later write checks the window's directories first, and nothing of the new
   instance publishes a port before reopening. Rehearsed a sixth time. Waits for review
-  round 5, for its Critical findings, with T-043's correction.
+  round 5, for its Critical findings.
 
 ## Completed
 
@@ -124,6 +124,10 @@ links refused with a pointer to the extension.
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-043](COMPLETED_TASKS.md#t-043) — the administrator's check before tagging names the
+  protecting ruleset by ID and requires an empty bypass list, and the tag is made only
+  after it passes; approved in round 2 ([record](reviews/T-043.md)). Committed locally,
+  not pushed.
 - [T-040](COMPLETED_TASKS.md#t-040) — release images pinned by digest and version, rebuilt
   identically, and published by a release workflow only for a release tag
   ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset nobody may bypass protects
@@ -177,9 +181,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 4 of [T-041](TASKS.md#t-041), for its Critical findings, with
-   [T-043](TASKS.md#t-043) and the importer's T-018; then the maintainer's approval to
-   push.
+1. The next review round of [T-041](TASKS.md#t-041), for its Critical findings; then the
+   maintainer's approval to push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
