@@ -2,7 +2,7 @@
 
 **Purpose:** How a Nekomaru release is cut, published and recorded.
 **Owner:** Planner
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** The version scheme, the release workflow or the registry changes.
 
 A release is a version of the server and the client together, published as two images
@@ -21,6 +21,22 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
 - **MAJOR:** a change an operator must act on beyond the deployment procedure, such as a
   configuration value that must be set, or a migration that cannot be undone without
   restoring the backup.
+
+<a id="first"></a>
+
+## Once, before the first release
+
+1. **Protect the release tags.** In the repository's settings (Rules, Rulesets, New
+   ruleset, New tag ruleset): name `Release tags`, enforcement `Active`, no bypass list,
+   target tags by the pattern `v*`, and the rules *Restrict updates* and *Restrict
+   deletions*. The workflow refuses to publish unless an active tag ruleset covers every
+   `v*` tag, excludes none, and has both rules.
+2. **Keep the workflow the packages' only writer.** Hold no personal access token that
+   may write packages (`write:packages`), and never push to the two packages by hand.
+   After the first publication, check in each package's settings that *Manage Actions
+   access* lists this repository and no other. GitHub's registry has no immutable tags:
+   the workflow detects a version written by anyone else during its run, and production
+   uses the digests a run recorded, which no later push can change.
 
 <a id="steps"></a>
 
@@ -41,15 +57,27 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    ```
 
 4. **Publish.** The tag starts `.github/workflows/release.yml`. It refuses a tag that is
-   not `vMAJOR.MINOR.PATCH`, not annotated, not on `main`, or moved since the run
-   started; runs the server suite; builds both images with the version, the commit and
-   the commit's date; refuses, just before pushing, a version already in the registry;
-   and pushes `ghcr.io/kottmans/nekomaru-server:<version>` and
-   `ghcr.io/kottmans/nekomaru-client:<version>`. It never pushes `latest`. Its summary
-   lists the two digests.
-   - If it fails before pushing, fix the cause and re-run it; nothing was published.
+   not `vMAJOR.MINOR.PATCH` (numbers without leading zeros), not annotated or not on
+   `main`, or that has moved since the run started, and refuses to run unless the
+   ruleset of [Once, before the first release](#first) protects release tags. It runs
+   the server suite and builds both images with the version, the commit and the commit's
+   date. Then, for each image, just before its push, it checks that the tag still names
+   the same commit and that the registry, asked with the run's own token, answers that
+   the version does not exist. A package that does not exist at all is accepted only while
+   the repository has no GitHub release, that is, for its first publication; any other
+   answer, an outage included, stops the run. It pushes
+   `ghcr.io/kottmans/nekomaru-server:<version>` and
+   `ghcr.io/kottmans/nekomaru-client:<version>`, checks after both pushes that each
+   version names exactly what it pushed, and only then lists the two digests in its
+   summary. It never pushes `latest`.
+   - If it fails before pushing anything, re-run it once the cause lies outside the
+     commit, such as an outage or a missing setting. A fault in the commit needs a new
+     commit and the next patch version: the tag cannot be moved.
    - If it fails after pushing one image, publish the next patch version instead: a
      version is never published twice.
+   - If it reports that a version does not name what it pushed, something else wrote to
+     the package during the run. Do not deploy that version; find and remove the other
+     writer, then publish the next patch version.
 5. **Visibility,** at the first release only: GitHub creates the two packages private.
    Leave them private, and give the production host a token that may only read
    packages (`docker login ghcr.io`), or make them public in each package's settings.
@@ -73,8 +101,14 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
 ## Known limits
 
 - Images are built for `linux/amd64` only.
-- The workflow has been checked with actionlint and its tag check and build steps run
-  locally with podman; its registry steps first run with the first release tag (T-040).
+- The workflow has been checked with actionlint, and its tag, ruleset and publication
+  steps run locally: against a scratch registry and repositories, with stand-ins for
+  GitHub's API and for Docker (T-040). On GitHub they first run with the first release
+  tag. What GitHub's registry answers this run's token for a package not yet created is
+  learnt then: a 404 lets the first publication go on; any other answer stops the run
+  before it pushes anything.
+- The ruleset check reads GitHub's documented answer for a ruleset; it has been run on
+  examples of that answer, not on this repository's settings.
 - To build a release image locally with podman, pass `--no-cache`. On 2026-12-11 podman
   reused a cached label layer, so an image built from one commit carried an earlier
   commit's revision. The workflow does not need it: each run starts without a cache,

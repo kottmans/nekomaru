@@ -2,7 +2,7 @@
 
 **Purpose:** The current approved technical design and its boundaries.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** A boundary, component responsibility, data flow, dependency or delivery
 mechanism changes.
 
@@ -560,11 +560,15 @@ workflow that published images to its Docker Hub account was removed.
 
 Releases ([OPS-002](DECISIONS.md#ops-002), T-040) are semantic versions, released by an
 annotated tag `vMAJOR.MINOR.PATCH` on `main`. `.github/workflows/release.yml` runs only
-for such a tag: it checks the tag, runs the server suite, builds both release images
-with the version, commit and commit date, refuses a version already published, publishes
-them to `ghcr.io/kottmans/nekomaru-server` and `ghcr.io/kottmans/nekomaru-client` under
-the version (never `latest`), and records their digests in the run's summary. It uses the
-repository's own token, for packages only, and no third-party action. Base images are
+for such a tag, and only while a repository ruleset forbids moving or deleting release
+tags: it checks the tag, runs the server suite, builds both release images with the
+version, commit and commit date, and publishes them to `ghcr.io/kottmans/nekomaru-server`
+and `ghcr.io/kottmans/nekomaru-client` under the version (never `latest`). Each image is
+pushed only after the tag is found unmoved and the registry, asked with the run's token,
+answers that the version does not exist; after both pushes each version must name what
+the run pushed, and only then are the digests recorded in the run's summary. It is the
+packages' only writer, uses the repository's own token, for packages only, and no
+third-party action. Base images are
 pinned by digest, Python packages by version and the client's packages by its lockfile,
 and the client's build date and compressed files come from the commit, so a rebuild of a
 release gives the same packages and client files. Production refers to the images by

@@ -1,10 +1,14 @@
 # Nekomaru release images (OPS-002, T-040).
-# Runs only for a release tag, vMAJOR.MINOR.PATCH, on a commit of main. It tests the
-# server, then publishes both images to GitHub's container registry under the
-# version, never as latest, and records their digests in the run's summary:
-# production refers to the images by those digests (docs/DEPLOYMENT.md).
-# A version already in the registry is never published again. No third-party action
-# is used; the checkout action is pinned to a full commit hash.
+# Runs only for a release tag, vMAJOR.MINOR.PATCH, annotated, on a commit of main, and only
+# while a repository ruleset forbids moving or deleting release tags. It tests the server,
+# then publishes both images to GitHub's container registry under the version, never as
+# latest, and records their digests in the run's summary: production refers to the images
+# by those digests (docs/DEPLOYMENT.md).
+# Each image is published under the same rule, just before its push: the tag still names
+# the commit checked at the start, and the registry, asked with this run's token, answers
+# that it has no such version. After the pushes each version must name exactly what this
+# run pushed. This workflow is the packages' only writer (docs/RELEASE.md). No third-party
+# action is used; the checkout action is pinned to a full commit hash.
 name: Release
 
 on:
@@ -40,7 +44,8 @@ jobs:
           # The checkout can leave an annotated tag as a plain one: fetch it as pushed.
           git fetch --force --no-tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           version="${GITHUB_REF_NAME#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          # Semantic versions: numbers without leading zeros.
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::$GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH"; exit 1
           fi
           if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" != tag ]; then
@@ -54,8 +59,30 @@ jobs:
           fi
           {
             echo "VERSION=$version"
+            echo "TAG_OBJECT=$(git rev-parse "refs/tags/$GITHUB_REF_NAME")"
             echo "BUILD_DATE=$(git show -s --format=%cI "$GITHUB_SHA")"
           } >> "$GITHUB_ENV"
+
+      - name: Check that release tags cannot be moved or deleted
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # An active tag ruleset must cover every release tag (refs/tags/v*, or all tags,
+          # with no exclusion) and restrict both updating and deleting it (docs/RELEASE.md).
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/rulesets?targets=tag&includes_parents=true" \
+            --paginate --jq '.[] | select(.target == "tag" and .enforcement == "active") | .id')
+          names=
+          for id in $ids; do
+            names+=$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$id" --jq '
+              select((.conditions.ref_name.include // []) | any(. == "~ALL" or . == "refs/tags/v*"))
+              | select((.conditions.ref_name.exclude // []) | length == 0)
+              | select((.rules // []) | map(.type) | any(. == "update") and any(. == "deletion"))
+              | "\(.name); "')
+          done
+          if [ -z "$names" ]; then
+            echo "::error::No active ruleset forbids moving and deleting release tags: see docs/RELEASE.md"; exit 1
+          fi
+          echo "Release tags are protected by: $names"
 
       - name: Log in to the registry
         env:
@@ -82,31 +109,84 @@ jobs:
             -t "$CLIENT_IMAGE:$VERSION" ./client
 
       - name: Publish and record the digests
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Checked just before the push, so that a version published meanwhile is not
-          # pushed over. The version goes on only when the registry answers that it has
-          # no such manifest, or refuses to show it: GHCR refuses a package not yet
-          # created, and a token that may not read a version cannot overwrite it either.
-          # Any other failure, such as an outage, stops the release.
+          accept='application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'
+          fail() { echo "::error::$*"; exit 1; }
+          # The tag still names, as an annotated tag, the commit checked at the start.
+          tag_unmoved() {
+            git fetch --force --no-tags origin "+refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME" \
+              && [ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME")" = "$TAG_OBJECT" ] \
+              && [ "$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")" = "$GITHUB_SHA" ]
+          }
+          # A registry token for repository $1, with the right to push, so that the lookups
+          # below see what a push would replace. The password goes on stdin.
+          registry_token() {
+            printf 'user = "%s:%s"\n' "$GITHUB_ACTOR" "$TOKEN" \
+              | curl -sS --fail-with-body -K - \
+                "https://ghcr.io/token?service=ghcr.io&scope=repository:$1:pull,push" \
+              | jq -r '.token // empty'
+          }
+          # The registry's answer for $VERSION in repository $1, asked with token $2: the
+          # HTTP status, then the manifest's digest (200) or the error code.
+          lookup() {
+            local status detail
+            status=$(curl -sS -o "$RUNNER_TEMP/answer" -D "$RUNNER_TEMP/headers" -w '%{http_code}' \
+              -H "Authorization: Bearer $2" -H "Accept: $accept" \
+              "https://ghcr.io/v2/$1/manifests/$VERSION") || status=000
+            if [ "$status" = 200 ]; then
+              detail=$(tr -d '\r' < "$RUNNER_TEMP/headers" | sed -n 's/^docker-content-digest: *//Ip' | tail -n 1)
+            else
+              detail=$(jq -r '.errors[0].code // empty' "$RUNNER_TEMP/answer" 2>/dev/null || true)
+            fi
+            echo "$status ${detail:--}"
+          }
+          # A package is created by its first publication. While the repository has no
+          # GitHub release, none need exist yet; after one, both must.
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq 'length')
+          declare -A pushed
           for image in "$SERVER_IMAGE" "$CLIENT_IMAGE"; do
-            if answer=$(docker manifest inspect "$image:$VERSION" 2>&1); then
-              echo "::error::$image:$VERSION is already published"; exit 1
-            fi
-            if ! grep -q -i -E "no such manifest|manifest unknown|name unknown|denied|unauthorized" <<< "$answer"; then
-              echo "::error::could not check $image:$VERSION in the registry"; exit 1
-            fi
+            repo=${image#ghcr.io/}
+            tag_unmoved || fail "$GITHUB_REF_NAME has moved or been deleted since it was checked"
+            token=$(registry_token "$repo") || fail "could not get a registry token for $repo"
+            [ -n "$token" ] || fail "could not get a registry token for $repo"
+            echo "::add-mask::$token"
+            read -r status detail <<< "$(lookup "$repo" "$token")"
+            case "$status $detail" in
+              "200 "*) fail "$image:$VERSION is already published" ;;
+              "404 MANIFEST_UNKNOWN") echo "$image:$VERSION is not yet published" ;;
+              "404 NAME_UNKNOWN")
+                [ "$releases" = 0 ] || fail "$image does not exist, though the repository has releases"
+                echo "$image does not exist yet: this is its first publication" ;;
+              *) fail "could not check $image:$VERSION in the registry (HTTP $status, $detail)" ;;
+            esac
+            docker push "$image:$VERSION"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$VERSION")
+            pushed[$repo]=${digest#*@}
+            read -r status detail <<< "$(lookup "$repo" "$token")"
+            [ "$status $detail" = "200 ${pushed[$repo]}" ] \
+              || fail "$image:$VERSION does not name what this run pushed (HTTP $status, $detail)"
+          done
+          # Nothing else wrote either version meanwhile; only then are the digests recorded.
+          digests=
+          for image in "$SERVER_IMAGE" "$CLIENT_IMAGE"; do
+            repo=${image#ghcr.io/}
+            token=$(registry_token "$repo") || fail "could not get a registry token for $repo"
+            echo "::add-mask::$token"
+            read -r status detail <<< "$(lookup "$repo" "$token")"
+            [ "$status $detail" = "200 ${pushed[$repo]}" ] \
+              || fail "$image:$VERSION does not name what this run pushed (HTTP $status, $detail)"
+            digests+="- \`$image@${pushed[$repo]}\`"$'\n'
           done
           {
             echo "## Nekomaru $VERSION"
             echo
             echo "Commit \`$GITHUB_SHA\`. Deploy these digests (docs/DEPLOYMENT.md):"
             echo
+            printf '%s' "$digests"
           } >> "$GITHUB_STEP_SUMMARY"
-          for image in "$SERVER_IMAGE" "$CLIENT_IMAGE"; do
-            docker push "$image:$VERSION"
-            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$image:$VERSION")"
-            echo "- \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
-          done
 
       - name: Log out of the registry
         if: always()

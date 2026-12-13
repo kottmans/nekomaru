@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -509,7 +509,7 @@ T-039 is complete: [its record](COMPLETED_TASKS.md#t-039).
 
 ## T-040 — Build versioned, reproducible release images
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; review round 1 corrected 2026-12-12)
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
@@ -616,6 +616,53 @@ A reading of the change before its review found these; each is corrected.
     go as before. In a scratch repository, a tag moved after the run started was refused
     and one left in place accepted.
 - **Results:** actionlint 1.7.12 passes both workflows.
+
+### Review round 1 corrections — 2026-12-12
+
+[Round 1](reviews/T-040.md#round-1) requested changes; both findings are corrected.
+- **[T-040-F001](reviews/T-040.md#t-040-f001), an inconclusive lookup could permit a
+  push.** The workflow no longer reads `docker manifest inspect`'s text. For each image,
+  just before its push, it asks the registry itself with a token issued to the run's own
+  credentials for pulling and pushing. Only a 200 (published: stop) or a 404 counts.
+  `MANIFEST_UNKNOWN` means the package exists without the version. `NAME_UNKNOWN`, a
+  package that does not exist, is accepted only while the repository has no GitHub
+  release, which marks the first publication. `DENIED`, `UNAUTHORIZED`, an outage, a 404
+  page without a registry error, and no answer all stop the run. After both pushes,
+  each version must name the digest this run pushed. The digests reach the summary only
+  then. GitHub's registry has no immutable tags (a request for them is open:
+  [community discussion 181783](https://github.com/orgs/community/discussions/181783)),
+  so [OPS-002's amendment](DECISIONS.md#ops-002-writers) makes the workflow the
+  packages' only writer. [RELEASE](../RELEASE.md#first) gives the settings that keep it
+  so.
+- **[T-040-F002](reviews/T-040.md#t-040-f002), the push could outlive the tag check.**
+  The workflow refuses to run unless an active tag ruleset covers every `v*` tag,
+  excludes none, and restricts both updates and deletions; RELEASE gives the ruleset to
+  create. The tag check records the tag object. Before each image's push the tag is
+  fetched again and must be the same object and name the run's commit. A moved, deleted
+  or re-made plain tag stops the run.
+- **Found while correcting:** the version pattern accepted leading zeros (`v01.0.0`),
+  which semantic versions exclude. It now refuses them.
+- **Checks:** actionlint 1.7.12 passes both workflows. GHCR's answers were probed
+  anonymously on a public package on 2026-12-12: 200 with `docker-content-digest` equal
+  to the manifest's SHA-256, 404 `MANIFEST_UNKNOWN` for a missing version, and a refused
+  token (`DENIED`) for a package that does not exist. The steps were taken from the
+  workflow file and run in scratch repositories against a scratch registry (`registry:2`),
+  with stand-ins for GitHub's API, GHCR's token service and Docker's push:
+  - The ruleset step accepted a ruleset for `refs/tags/v*` and one for all tags. It
+    refused no ruleset, a failed API call, a ruleset without the update rule or without
+    the deletion rule, `evaluate` and `disabled` enforcement, another pattern, an
+    exclusion, and a branch ruleset.
+  - The tag step accepted `v1.0.0` and `v0.0.0`, and refused `v01.0.0`, `v1.0.07`,
+    `v1.0`, a plain tag and a tag off `main`.
+  - The publication step published a first release, and a next release over existing
+    packages, recording both digests. It accepted `NAME_UNKNOWN` before any GitHub
+    release and refused it after one. It refused a published version, `DENIED`,
+    `UNAUTHORIZED`, a 503, a 404 page, no answer, a refused token, and a failed
+    releases lookup. It also refused a tag moved, deleted or re-made plain before the
+    push. When another writer replaced the server's version after its push, the run
+    failed and recorded no digest.
+- **Not verified:** what GHCR answers the run's own token for a package not yet created.
+  The first release tag finds out; any answer but a 404 stops it before it pushes.
 
 <a id="t-041"></a>
 

@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -34,7 +34,7 @@ Current navigation, maintained by the Planner.
 | [ARC-003](#arc-003) | A post's changed files get names of their own, with a random version token | Accepted | — |
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
-| [OPS-002](#ops-002) | Released images: semantic versions, GitHub's registry, pinned by digest | Accepted | — |
+| [OPS-002](#ops-002) | Released images: semantic versions, GitHub's registry, pinned by digest | Accepted | [Who may write a version](#ops-002-writers) |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
 
 <a id="provenance-2026-12-09"></a>
@@ -1083,6 +1083,23 @@ third-party action. A digest is the only reference no later push can change.
 
 - Publishing is outward-facing; it happens only when the maintainer pushes a release tag.
 - Pinned packages are updated deliberately, at a release, with the suites run again.
+
+<a id="ops-002-writers"></a>
+
+### Amendment — 2026-12-12: who may write a version
+
+From T-040's first review (T-040-F001, F002). GitHub's registry has no immutable tags,
+so a version is protected by who may write it and by checks at the moment of writing:
+- Release tags are protected by a repository ruleset that forbids moving and deleting
+  them; the release workflow refuses to run without it.
+- The release workflow is the packages' only writer: no personal token may write
+  packages, and nothing is pushed by hand.
+- Each image is pushed only when its tag still names the checked commit and the
+  registry, asked with the run's own token, answers that the version does not exist; a
+  package that does not exist is accepted only before the first GitHub release. After
+  the pushes each version must name what the run pushed.
+- The digests in the run's summary are the release; production deploys them, so a later
+  write to a version cannot change what production runs.
 
 <a id="prd-001"></a>
 
