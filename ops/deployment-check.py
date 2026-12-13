@@ -26,16 +26,27 @@ Commands:
     compare-counts A B        exit 0 when A and B give every table the same
                               count and contents; --counts-only compares the
                               counts alone
+    old-binding FILE          the one address the old client publishes, from
+                              its saved `docker port` output; refuses any
+                              other binding (several, or all interfaces)
+    compose-config OPTIONS    reads `docker compose config` of the new instance
+                              on stdin, before anything is created; exit 0
+                              when it holds the expected services, images by
+                              digest, binds (never created when missing) and
+                              published address:
+        --root DIR            the new instance's directory
+        --old-ports FILE      the old client's saved `docker port` output
+        --publish ADDR        `old`, the old client's address, or a check
+                              address 127.0.0.1:PORT, which must differ from it
+        --project NAME        the Compose project (default nekomaru)
     containers OPTIONS        reads `docker inspect` of the new instance's
                               containers on stdin; exit 0 when they are the
                               expected services, images, mounts and ports:
-        --root DIR            the new instance's directory
+        --root, --old-ports, --publish, --project as for compose-config
         --images FILE         lines "service image-ID" for server, client, sql
-        --publish ADDR:PORT   the one address the client may publish
         --services LIST       the services that must exist, comma-separated
         --old PATH            an old instance's store, which no mount may be,
                               contain or lie in; repeatable
-        --project NAME        the Compose project (default nekomaru)
 
 Comparisons print counts only; --show adds what differs. A manifest names the
 media files, whose names derive from the server secret: keep it private, and
@@ -373,6 +384,51 @@ def overlaps(first, second):
     )
 
 
+OLD_BINDING = re.compile(r"\A80/tcp -> (\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})\Z")
+
+
+def read_old_binding(path):
+    """The address the old client publishes: one line of `docker port`, for
+    port 80 on one IPv4 address that is not every interface's."""
+    with open(path, encoding="utf-8") as handle:
+        lines = [line.strip() for line in handle if line.strip()]
+    match = OLD_BINDING.match(lines[0]) if len(lines) == 1 else None
+    if not match or match.group(1) == "0.0.0.0":
+        raise Stop(
+            "%s does not show one binding of port 80 to one IPv4 address: "
+            "this procedure supports only that" % path
+        )
+    return "%s:%s" % match.groups()
+
+
+def cmd_old_binding(args):
+    if len(args) != 1:
+        raise Stop("old-binding takes the saved `docker port` output")
+    print(read_old_binding(args[0]))
+    return 0
+
+
+def resolve_publish(options):
+    """The one address the new client may publish: the old client's, for
+    reopening, or a loopback check address, which must not be the old one."""
+    old = read_old_binding(options["--old-ports"])
+    if options["--publish"] == "old":
+        return old
+    if not re.fullmatch(r"127\.0\.0\.1:\d{1,5}", options["--publish"]):
+        raise Stop("--publish must be `old` or 127.0.0.1:PORT")
+    if options["--publish"] == old:
+        raise Stop(
+            "the check address is the old client's: the proxy reaches it"
+        )
+    return options["--publish"]
+
+
+def check_root(root):
+    if not root.startswith("/") or posixpath.normpath(root) != root:
+        raise Stop("--root must be an absolute, normal path")
+    return root
+
+
 def container_problems(container, service, options, images, old):
     """What differs in one container from what its service must be."""
     problems = []
@@ -407,7 +463,7 @@ def container_problems(container, service, options, images, old):
             bindings.setdefault(port, []).append(
                 "%s:%s" % (address, bind.get("HostPort"))
             )
-    wanted = {"80/tcp": [options["--publish"]]} if service == "client" else {}
+    wanted = {"80/tcp": [options["publish"]]} if service == "client" else {}
     if host.get("PublishAllPorts"):
         problems.append("publishes all its ports")
     if bindings != wanted:
@@ -428,15 +484,12 @@ def container_problems(container, service, options, images, old):
 def cmd_containers(args):
     options = parse_options(
         args,
-        ("--root", "--images", "--publish", "--services"),
+        ("--root", "--images", "--old-ports", "--publish", "--services"),
         ("--old", "--project"),
     )
     project = (options["--project"] or ["nekomaru"])[-1]
-    root = options["--root"]
-    if not root.startswith("/") or posixpath.normpath(root) != root:
-        raise Stop("--root must be an absolute, normal path")
-    if not re.fullmatch(r"[0-9a-fA-F.:\[\]]+:\d{1,5}", options["--publish"]):
-        raise Stop("--publish must be ADDRESS:PORT")
+    check_root(options["--root"])
+    options["publish"] = resolve_publish(options)
     services = options["--services"].split(",")
     if not set(services) <= set(EXPECTED_MOUNTS):
         raise Stop("--services lists server, client or sql")
@@ -490,11 +543,130 @@ def cmd_containers(args):
     return 0
 
 
+def config_mounts(service, config, root):
+    """The binds a service's configuration asks for, as (source, target,
+    writable), and what is wrong with them."""
+    mounts, problems = set(), []
+    for volume in config.get("volumes") or []:
+        if not isinstance(volume, dict):
+            # The short syntax creates a missing source on the host.
+            problems.append("uses the short volume syntax: %s" % volume)
+            continue
+        if volume.get("type") != "bind":
+            problems.append("has a %s volume" % volume.get("type"))
+            continue
+        if (volume.get("bind") or {}).get("create_host_path"):
+            problems.append("would create a missing bind source")
+        source = str(volume.get("source") or "")
+        source = posixpath.normpath(posixpath.join(root, source))
+        mounts.add(
+            (
+                source,
+                posixpath.normpath(str(volume.get("target") or "")),
+                not volume.get("read_only", False),
+            )
+        )
+    expected = {
+        (posixpath.join(root, source), target, writable)
+        for source, target, writable in EXPECTED_MOUNTS[service]
+    }
+    for mount in sorted(mounts - expected):
+        problems.append("binds %s at %s, not expected" % mount[:2])
+    for mount in sorted(expected - mounts):
+        problems.append("does not bind %s at %s as expected" % mount[:2])
+    return problems
+
+
+def config_ports(config):
+    """The addresses a service's configuration publishes, as ADDR:PORT for
+    container port 80/tcp, or a description of anything else."""
+    found = []
+    for port in config.get("ports") or []:
+        if isinstance(port, dict):
+            target, protocol = str(port.get("target")), port.get("protocol")
+            address = "%s:%s" % (
+                port.get("host_ip") or "0.0.0.0",
+                port.get("published"),
+            )
+        else:
+            parts = str(port).split(":")
+            target, protocol = parts[-1], "tcp"
+            if "/" in target:
+                target, protocol = target.split("/", 1)
+            address = ":".join(
+                (["0.0.0.0"] if len(parts) == 2 else []) + parts[:-1]
+            )
+        if target != "80" or (protocol or "tcp") != "tcp":
+            address = "%s (to %s/%s)" % (address, target, protocol)
+        found.append(address)
+    return found
+
+
+def cmd_compose_config(args):
+    options = parse_options(
+        args, ("--root", "--old-ports", "--publish"), ("--project",)
+    )
+    project = (options["--project"] or ["nekomaru"])[-1]
+    root = check_root(options["--root"])
+    publish = resolve_publish(options)
+    import yaml
+
+    try:
+        config = yaml.safe_load(sys.stdin.read())
+    except yaml.YAMLError:
+        raise Stop("stdin is not `docker compose config` output")
+    if not isinstance(config, dict) or not config.get("services"):
+        raise Stop("stdin lists no service")
+    problems = []
+    if config.get("name", project) != project:
+        problems.append(
+            "the project is %s, not %s" % (config["name"], project)
+        )
+    services = config["services"]
+    if set(services) != set(EXPECTED_MOUNTS):
+        problems.append("the services are %s" % ", ".join(sorted(services)))
+    for service in sorted(set(services) & set(EXPECTED_MOUNTS)):
+        settings = services[service] or {}
+        found = config_mounts(service, settings, root)
+        if not re.fullmatch(
+            r"[^@\s]+@sha256:[0-9a-f]{64}", str(settings.get("image"))
+        ):
+            found.append("names its image without a digest")
+        wanted = [publish] if service == "client" else []
+        ports = config_ports(settings)
+        if ports != wanted:
+            found.append("publishes %s" % (", ".join(ports) or "nothing"))
+        for key, value in (
+            ("network_mode", "host"),
+            ("pid", "host"),
+            ("ipc", "host"),
+        ):
+            if settings.get(key) == value:
+                found.append("uses the host's %s" % key.split("_")[0])
+        if settings.get("privileged"):
+            found.append("is privileged")
+        if settings.get("volumes_from"):
+            found.append("borrows another container's volumes")
+        print(
+            "%s: %s" % (service, "NOT as expected" if found else "as expected")
+        )
+        problems.extend("%s: %s" % (service, problem) for problem in found)
+    for problem in problems:
+        print("refused: %s" % problem)
+    if problems:
+        print("configuration: REFUSED")
+        return 1
+    print("configuration: as expected")
+    return 0
+
+
 COMMANDS = {
     "manifest": cmd_manifest,
     "compare-manifests": cmd_compare_manifests,
     "count-query": cmd_count_query,
     "compare-counts": cmd_compare_counts,
+    "old-binding": cmd_old_binding,
+    "compose-config": cmd_compose_config,
     "containers": cmd_containers,
 }
 

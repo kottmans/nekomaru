@@ -10,7 +10,7 @@ Zerochan imports end to end with the maintainer's username; Gelbooru is extensio
 and its resolver is retired by T-033. Phase 4's server work is complete: implied tags on
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Last verified against repository:** 2026-12-11 (`origin/main` at `0aa1ecbb`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
@@ -30,18 +30,21 @@ links refused with a pointer to the extension.
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
 - Phase 5's preparation, built 2026-12-11, committed locally, not pushed. Review round 1
-  (2026-12-12) approved T-042 and requested changes to T-040 and T-041; both were
-  corrected the same day and wait for round 2:
+  (2026-12-12) approved T-042 and requested changes to T-040 and T-041; round 2
+  (2026-12-13) left one finding in T-040 and four in T-041, all corrected the same day.
+  Both wait for round 3, the final pass:
   - [T-040](TASKS.md#t-040): release images pinned by digest and version, rebuilt
     identically, and published by a release workflow only for a release tag
-    ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset protects release tags, and
-    each image only after its tag and the registry are checked at its push;
-  - [T-041](TASKS.md#t-041): [DEPLOYMENT](../DEPLOYMENT.md) and [RELEASE](../RELEASE.md),
-    with a tool that proves the window's copies and checks each new container before it
-    starts. Rewritten after round 1: the new client stays on a check address until the
-    maintainer reopens, other writers to the old stores are excluded, and the rollback
-    works from any point. Rehearsed a third time forward and back, and back from six
-    points part-way through.
+    ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset nobody may bypass protects
+    release tags (the maintainer checks its bypass list before tagging), and each image
+    only after its tag and the registry are checked at its push;
+  - [T-041](TASKS.md#t-041): [DEPLOYMENT](../DEPLOYMENT.md) and [RELEASE](../RELEASE.md).
+    The old database stays stopped for the whole window and is dumped from a copy
+    without network. Compose's plan and host paths are checked before anything is
+    created, on one verified daemon, and each container before it starts. The client
+    waits on a check address until reopening, at the address read from the saved
+    ports. The rollback acts only on what the window recorded. Rehearsed a fourth time,
+    with eight partial-window rollbacks and negative checks for every gate.
 
 ## Completed
 
@@ -173,8 +176,9 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 2 of [T-040](TASKS.md#t-040) and [T-041](TASKS.md#t-041), with the
-   importer's T-017; then the maintainer's approval to push.
+1. Review round 3, the final pass, of [T-040](TASKS.md#t-040) and
+   [T-041](TASKS.md#t-041), with the importer's T-017; then the maintainer's approval to
+   push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with

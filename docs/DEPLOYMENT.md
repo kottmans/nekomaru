@@ -2,7 +2,7 @@
 
 **Purpose:** Deploying a Nekomaru release to production, with its backup and rollback.
 **Owner:** Planner
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A release changes how it is deployed, or the procedure is rehearsed again.
 
 This is the Phase 5 maintenance window ([T-010's plan](project/TASKS.md#t-010)): production
@@ -10,7 +10,8 @@ moves from upstream's images on PostgreSQL 11 to a Nekomaru release on PostgreSQ
 ([T-012](project/TASKS.md#t-012)), and the server secret is rotated
 ([OPERATIONS](OPERATIONS.md#rotate-secret)). The maintainer runs every step. Names in
 angle brackets are placeholders:
-- `<server>`, `<client>` and `<database>` are the old instance's containers;
+- `<server>`, `<client>` and `<database>` are the old instance's containers, and
+  `<old database image>` the old database's image, by ID;
 - `<new>` is the new instance's directory, `<backup>` a private folder for this window's
   records, and `<tools>` the folder with this repository's files copied to the host. Write
   these three as absolute paths without symbolic links: commands run from other
@@ -18,19 +19,20 @@ angle brackets are placeholders:
   checks compare paths as written;
 - `<old media path>` is the host path behind the old server's `/data`, and
   `<old database path>` the host path behind the old database's data mount;
-- `<check port>` is a free port on the host that your access proxy does not reach, and
-  `<old address>` the address and port the old client publishes, such as
-  `127.0.0.1:8080`.
+- `<check port>` is a free port on the host that your access proxy does not reach.
 
 **How it stays reversible.** The new instance is built beside the old one, in a directory
 of its own: a new database directory, restored from a dump of the old database, and a
-copy of the media store, checked file by file. Nothing the old instance uses is changed,
-and step 1 checks that nothing else can write to its stores during the window. The new
-client first publishes only a check address, which the access proxy does not reach, so
-users stay out while you check the new instance. Until you reopen at step 9, going back
-is stopping the new containers and starting the old ones ([Rolling back](#rolling-back)),
-and loses nothing. Reopening is the decision to accept: from then on users write to the
-new instance, and going back would discard what they wrote.
+copy of the media store, checked file by file. Nothing the old instance uses is changed.
+The old database stays stopped from step 2 until you accept or roll back: its dump comes
+from a copy, inside a container without network, so nothing can write to it meanwhile.
+The old media store is recorded before it is copied, and checked again after the copy and
+before reopening. The new client first publishes only a check address, which the access
+proxy does not reach, so users stay out while you check the new instance. Until you
+reopen at step 9, going back is stopping the new containers and starting the old ones
+([Rolling back](#rolling-back)), and loses nothing. Reopening is the decision to accept:
+from then on users write to the new instance, and going back would discard what they
+wrote.
 
 <a id="before"></a>
 
@@ -43,14 +45,14 @@ new instance, and going back would discard what they wrote.
 - `deploy/docker-compose.yml`, `deploy/env.example`, `ops/deployment-check.py` and
   `ops/secret-rotation.py` from this repository, in `<tools>` on the host, readable by
   everyone (mode 644): containers read them as their own users.
-- Docker with Compose v2 (`docker compose version`), bash, and GNU `readlink` and
-  `find`.
+- Docker with Compose v2 (`docker compose version`), bash, and GNU `readlink`, `find` and
+  `stat`.
 - An x86-64 host: releases are built for `linux/amd64` only. `docker info --format
   '{{.Architecture}}'` must print `x86_64`.
-- Room for the database dump, a copy of the media store, and the secret rotation's
-  recovery point, which copies the new database and the media store once more. Compare
-  `du -sh` of the old media store and database directory with `df -h` of their file
-  system.
+- Room for a copy of the old database directory and its dump, a copy of the media store,
+  and the secret rotation's recovery point, which copies the new database and the media
+  store once more. Compare `du -sh` of the old media store and database directory with
+  `df -h` of their file system.
 - If the release's packages are private: `docker login ghcr.io` with a token that may
   only read packages.
 - For the browser check before reopening, an SSH connection to the host that may forward
@@ -102,10 +104,12 @@ systemctl list-timers --all
 ```
 
 **Prepare.** Work in bash, as root, in a protected session: the dump, the manifests and
-the secrets are private. Pull the release's images, check what they are, and record the
-images the new containers must run.
+the secrets are private. No `DOCKER_` variable may be set, so that every command reaches
+the same Docker daemon: the first command must print nothing. Pull the release's images,
+check what they are, and record the images the new containers must run.
 
 ```sh
+env | grep '^DOCKER_'
 umask 077
 mkdir -m 700 <backup>
 mkdir -m 755 <new>
@@ -123,8 +127,9 @@ docker inspect --format \
 } > <backup>/images.txt
 ```
 
-Check: `readlink` prints the three paths exactly as you wrote them; both images name the
-release's version and commit; `images.txt` has an image ID on each of its three lines.
+Check: `env` prints nothing; `readlink` prints the three paths exactly as you wrote them;
+both images name the release's version and commit; `images.txt` has an image ID on each
+of its three lines.
 
 Define the helpers. Each says what it is for:
 
@@ -143,10 +148,19 @@ deploycheck() {
     -v <tools>/deployment-check.py:/opt/deployment-check.py:ro \
     --entrypoint python3 <server image> /opt/deployment-check.py "$@"
 }
-# Compose for the new instance only: its project, compose file and settings, and no
-# variable from this shell, so an exported one, such as upstream's MOUNT_DATA, cannot
-# change what it creates.
+# This shell's Docker and Compose's both reach the daemon recorded before the window.
+samedaemon() {
+  local recorded
+  recorded=$(cat <backup>/daemon.txt) && [ -n "$recorded" ] \
+    && [ "$(docker info --format '{{.ID}}')" = "$recorded" ] \
+    && [ "$(env -i PATH="$PATH" HOME="$HOME" docker info --format '{{.ID}}')" = "$recorded" ] \
+    || { echo "samedaemon: not the Docker daemon recorded before the window" >&2; return 1; }
+}
+# Compose for the new instance only: its project, compose file and settings, on the
+# recorded daemon, and no variable from this shell, so an exported one, such as
+# upstream's MOUNT_DATA, cannot change what it creates.
 newcompose() {
+  samedaemon || return 1
   env -i PATH="$PATH" HOME="$HOME" docker compose --project-name nekomaru \
     --file <new>/docker-compose.yml --env-file <new>/.env "$@"
 }
@@ -155,24 +169,93 @@ newid() {
   docker ps -aq --filter label=com.docker.compose.project=nekomaru \
     --filter "label=com.docker.compose.service=$1"
 }
-# The gate before any new container starts: the project holds exactly the services
-# named, each runs the release's image, mounts only its own files under <new> and no
-# old store (named as written and as resolved), and only the client publishes, on
-# exactly the address given.
+# Records the new project's containers, all created by this window (step 4 found the
+# project empty): a rollback stops these and no others.
+newrecord() {
+  docker ps -aq --no-trunc --filter label=com.docker.compose.project=nekomaru \
+    > <backup>/new-containers.tmp && mv <backup>/new-containers.tmp <backup>/new-containers.txt
+}
+# The gate before Compose creates anything. The configuration Compose resolved holds
+# the three services, images by digest, binds of exactly the new instance's own paths
+# that are never created when missing, and only the client publishing, on the address
+# given: `old`, read from the old client's saved ports, or a check address. The paths
+# exist, have no links, and are neither in, nor holding, nor the same directory as an
+# old store.
+newplan() {
+  local media data p store
+  media=$(readlink -e <old media path>) && data=$(readlink -e <old database path>) || return 1
+  newcompose config | deploycheck compose-config --root <new> \
+    --old-ports /backup/ports-old.txt --publish "$1" || return 1
+  for p in <new> <new>/data <new>/config.yaml <new>/database; do
+    [ "$(readlink -e "$p")" = "$p" ] \
+      || { echo "newplan: $p is not an existing path without links" >&2; return 1; }
+    for store in "$media" "$data"; do
+      case "$p/" in "$store/"*) echo "newplan: $p lies in an old store" >&2; return 1 ;; esac
+      case "$store/" in "$p/"*) echo "newplan: $p holds an old store" >&2; return 1 ;; esac
+    done
+  done
+  [ "$(stat -c %d:%i <new>/data)" != "$(stat -c %d:%i "$media")" ] \
+    && [ "$(stat -c %d:%i <new>/database)" != "$(stat -c %d:%i "$data")" ] \
+    || { echo "newplan: a new directory is an old store" >&2; return 1; }
+  echo "plan: host paths as expected"
+}
+# The gate before any new container starts, on the recorded daemon: every mount's
+# source exists without links, and the project holds exactly the services named, each
+# running the release's image, mounting only its own files under <new> and no old
+# store, with only the client publishing, on the address given as for newplan.
 newgate() {
-  local ids
+  local ids sources src
+  samedaemon || return 1
   ids=$(docker ps -aq --filter label=com.docker.compose.project=nekomaru) || return 1
   [ -n "$ids" ] || { echo "newgate: the project has no container" >&2; return 1; }
+  sources=$(docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' $ids) \
+    || return 1
+  while read -r src; do
+    [ -z "$src" ] || [ "$(readlink -e "$src")" = "$src" ] \
+      || { echo "newgate: $src is not an existing path without links" >&2; return 1; }
+  done <<< "$sources"
   docker inspect $ids | deploycheck containers --root <new> --images /backup/images.txt \
-    --old <old media path> --old "$(readlink -e <old media path>)" \
-    --old <old database path> --old "$(readlink -e <old database path>)" \
-    --publish "$1" --services "$2"
+    --old "$(readlink -e <old media path>)" --old "$(readlink -e <old database path>)" \
+    --old-ports /backup/ports-old.txt --publish "$1" --services "$2"
 }
+# The old database's data directory holds the whole database, as copying it needs: its
+# PGDATA is exactly the mount from <old database path>, with no mount inside it and no
+# link in it (a tablespace or a relocated write-ahead log would be one).
+olddbcheck() (
+  set -o pipefail
+  host=$(readlink -e '<old database path>') || exit 1
+  pgdata=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' <database> \
+    | sed -n 's/^PGDATA=//p') || exit 1
+  [ -n "$pgdata" ] || { echo "olddbcheck: PGDATA not found" >&2; exit 1; }
+  pgdata=${pgdata%/}
+  mounts=$(docker inspect \
+    --format '{{range .Mounts}}{{.Destination}}{{"\t"}}{{.Source}}{{println}}{{end}}' \
+    <database>) || exit 1
+  found=
+  while IFS=$'\t' read -r dest src; do
+    [ -n "$dest" ] || continue
+    dest=${dest%/}
+    case "$dest/" in "$pgdata/"?*)
+      echo "olddbcheck: a separate mount lies inside PGDATA" >&2; exit 1 ;;
+    esac
+    [ "$dest" = "$pgdata" ] && found=$src
+  done <<< "$mounts"
+  [ -n "$found" ] || { echo "olddbcheck: PGDATA is not itself a mount" >&2; exit 1; }
+  [ "$(readlink -m "$found")" = "$host" ] \
+    || { echo "olddbcheck: PGDATA comes from another host path" >&2; exit 1; }
+  version=$(cat "$host/PG_VERSION") || exit 1
+  links=$(find "$host" -type l) || exit 1
+  [ -z "$links" ] || { echo "olddbcheck: the data directory contains links" >&2; exit 1; }
+  echo "PG_VERSION $version"
+  echo "database layout covered"
+)
 # What can reach the old stores: containers that mount them or share the old database's
 # networks, the database's published ports, and host processes with a file open in them.
-# Ends with "old stores closed" only when that is the old instance alone.
+# Run as root, so that the process scan reads every process; a scan that could not is
+# refused. Ends with "old stores closed" only when that is the old instance alone.
 oldclosed() (
   set -o pipefail
+  [ "$(id -u)" = 0 ] || { echo "oldclosed: run it as root, to see every process" >&2; exit 1; }
   media=$(readlink -e '<old media path>') || exit 1
   data=$(readlink -e '<old database path>') || exit 1
   old=$(docker inspect --format '{{.Name}}' <client> <server> <database> | sort) || exit 1
@@ -202,25 +285,38 @@ oldclosed() (
   stores=$(sort -u <<< "$stores" | sed '/^$/d'); shared=$(sort -u <<< "$shared" | sed '/^$/d')
   ports=$(docker port <database>) || exit 1
   mode=$(docker inspect --format '{{.HostConfig.NetworkMode}}' <database>) || exit 1
-  open=$(find /proc/[0-9]*/fd /proc/[0-9]*/cwd -maxdepth 1 \( -lname "$media" \
-    -o -lname "$media/*" -o -lname "$data" -o -lname "$data/*" \) 2>/dev/null \
-    | cut -d/ -f3 | sort -u)
+  scan=$(find /proc/[0-9]*/fd /proc/[0-9]*/cwd -maxdepth 1 \( -lname "$media" \
+    -o -lname "$media/*" -o -lname "$data" -o -lname "$data/*" \) -printf 'open %p\n' 2>&1)
+  open=$(sed -n 's|^open /proc/\([0-9]*\)/.*|\1|p' <<< "$scan" | sort -u)
+  unread=$(grep -v -e '^open ' -e 'No such file or directory' <<< "$scan" | grep -c .)
   echo "containers that mount an old store:" $stores
   echo "containers on the old database's networks:" $shared
   echo "the old database publishes:" ${ports:-nothing} "(network mode $mode)"
   echo "host processes with a file open in an old store:" ${open:-none}
+  [ "$unread" = 0 ] \
+    || { echo "oldclosed: the process scan could not read $unread entries" >&2; exit 1; }
   [ -z "$(comm -23 <(echo "$stores") <(echo "$old"))" ] || exit 1
   [ -z "$(comm -23 <(echo "$shared") <(echo "$old"))" ] || exit 1
   [ -z "$ports" ] && [ "$mode" != host ] && [ -z "$open" ] || exit 1
   echo "old stores closed"
 )
-deploycheck count-query > <backup>/count.sql
-docker port <client> > <backup>/ports-old.txt
-cat <backup>/ports-old.txt
 ```
 
-The address `ports-old.txt` shows is `<old address>`: the one your access proxy reaches.
-The new client publishes it only from step 9, when you reopen.
+Then record the daemon, the count query and the old client's address:
+
+```sh
+docker info --format '{{.ID}}' > <backup>/daemon.txt
+samedaemon && echo 'one Docker daemon'
+deploycheck count-query > <backup>/count.sql
+docker port <client> > <backup>/ports-old.txt
+deploycheck old-binding /backup/ports-old.txt
+```
+
+Check: `one Docker daemon`; the last command prints the one address the old client
+publishes, which your access proxy reaches. It refuses any other binding, such as one
+on every interface or on several: this procedure supports only that, so stop. The new
+client publishes that address only from step 9, when you reopen, and every gate reads it
+from `ports-old.txt`, never from what you type.
 
 <a id="steps"></a>
 
@@ -230,20 +326,23 @@ Stop at any step whose check fails, and follow [Rolling back](#rolling-back).
 
 Run the window as root, in bash. If you open a new shell, define the helpers of
 [Before the window](#before) again: the steps use them. Compose runs only through
-`newcompose`, and only to create containers; `newgate` checks what it created, and
-`docker start` then starts exactly the container checked.
+`newcompose`, on the recorded daemon, and only to create containers, after `newplan`
+has checked what it would create. `newgate` checks what it created, and `docker start`
+then starts exactly the container checked. Every record a rollback reads is written
+whole or not at all: to a `.tmp` file, renamed when complete.
 
 1. **Close the old instance.** Record the three containers' restart policies, retry
    limits included, then set each to `no`, so that a reboot cannot start them. Stop the
-   client, then the server; the database keeps running for the dump. Then check that
-   nothing but the old instance can reach its stores. If your access proxy can admit only
-   you, you may restrict it now.
+   client, then the server; the database stops at step 2. Then check that nothing but the
+   old instance can reach its stores. If your access proxy can admit only you, you may
+   restrict it now.
 
    ```sh
    docker inspect --format \
      '{{.Name}} {{or .HostConfig.RestartPolicy.Name "no"}} {{.HostConfig.RestartPolicy.MaximumRetryCount}}' \
-     <client> <server> <database> > <backup>/old-restart-policies.txt \
-     && [ "$(wc -l < <backup>/old-restart-policies.txt)" -eq 3 ] \
+     <client> <server> <database> > <backup>/old-restart-policies.tmp \
+     && [ "$(wc -l < <backup>/old-restart-policies.tmp)" -eq 3 ] \
+     && mv <backup>/old-restart-policies.tmp <backup>/old-restart-policies.txt \
      && docker update --restart=no <client> <server> <database> \
      && docker stop <client> <server>
    docker inspect --format '{{.Name}} {{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' \
@@ -256,63 +355,83 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
    and ends with `old stores closed`. Anything else is another way to write to the
    stores: close it first, or stop the window here.
 
-2. **Record and dump the old database, then stop it.** The counts give every table's rows
-   and a digest of its contents. Taken before and after the dump, they show that nothing
-   was written while it ran; with step 1's check, and the database stopped right after,
-   the dump holds the database's last state. The digests compare rows as PostgreSQL
-   prints them as text; sequences, indexes and permissions are not compared, and come
-   with a restore that succeeds.
+2. **Stop the old database, copy it, and dump the copy.** The old database stays stopped
+   until you accept or roll back, so nothing can write to it from here on, from a
+   container or from the host. Its data directory, copied while it is stopped, is a
+   consistent copy of the database. The dump and the counts come from that copy, run by
+   the old database's own image in a container without network, which nothing but this
+   shell can reach. The counts give every table's rows and a digest of its contents; the
+   digests compare rows as PostgreSQL prints them as text. Sequences, indexes and
+   permissions are not compared, and come with a restore that succeeds.
 
    ```sh
-   docker exec <database> psql -U <user> -d <database name> -Atc \
-     "SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()"
-   docker exec -i <database> psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
-     < <backup>/count.sql > <backup>/counts-old.txt
-   docker exec <database> psql -U <user> -d <database name> -Atc \
-     'SELECT version_num FROM alembic_version' > <backup>/migration-old.txt
-   docker exec <database> pg_dump -U <user> -Fc <database name> > <backup>/database.dump \
-     && echo 'dump complete'
-   docker exec -i <database> psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
-     < <backup>/count.sql > <backup>/counts-after-dump.txt
-   docker exec -i <database> pg_restore --list < <backup>/database.dump | grep -c 'TABLE DATA'
-   wc -l < <backup>/counts-old.txt
    docker stop <database>
-   deploycheck compare-counts /backup/counts-old.txt /backup/counts-after-dump.txt
-   cat <backup>/migration-old.txt
    docker inspect --format '{{.Name}} {{.State.Running}}' <client> <server> <database>
+   olddbcheck
+   [ ! -e <backup>/database-old ] \
+     && cp -a "$(readlink -e <old database path>)" <backup>/database-old \
+     && [ -d <backup>/database-old ] && [ ! -L <backup>/database-old ] && echo 'database copied'
    ```
 
-   Check: the first query prints `0`, no other session; the dump printed `dump
-   complete`; the dump lists a `TABLE DATA` entry for every table, so the two numbers are
-   equal (23 at the baseline); the comparison says `row counts and contents` and ends
-   with `tables: identical`; the migration is `5b5c940b4e78`; and all three containers
-   report `false`.
+   Check: all three report `false`; `olddbcheck` prints `PG_VERSION 11` and `database
+   layout covered`; `database copied`, a directory of its own (the path is resolved
+   first, as at step 3). To repeat this step, first remove `<backup>/database-old` as
+   root. Then run the copy and dump it:
+
+   ```sh
+   docker run -d --name nekomaru-old-copy --network none --log-driver none \
+     -v <backup>/database-old:/var/lib/postgresql/data <old database image> \
+     > <backup>/copy-container.tmp && mv <backup>/copy-container.tmp <backup>/copy-container.txt
+   ready=no
+   for i in $(seq 1 60); do
+     docker exec nekomaru-old-copy pg_isready -q && { ready=yes; break; }
+     sleep 2
+   done; echo "copy ready: $ready"
+   docker exec -i nekomaru-old-copy psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
+     < <backup>/count.sql > <backup>/counts-old.tmp \
+     && mv <backup>/counts-old.tmp <backup>/counts-old.txt
+   docker exec nekomaru-old-copy psql -U <user> -d <database name> -Atc \
+     'SELECT version_num FROM alembic_version'
+   docker exec nekomaru-old-copy pg_dump -U <user> -Fc <database name> > <backup>/database.tmp \
+     && mv <backup>/database.tmp <backup>/database.dump && echo 'dump complete'
+   docker exec -i nekomaru-old-copy pg_restore --list < <backup>/database.dump | grep -c 'TABLE DATA'
+   wc -l < <backup>/counts-old.txt
+   docker rm -f nekomaru-old-copy
+   ```
+
+   Check: `copy ready: yes`; the migration is `5b5c940b4e78`; the dump printed `dump
+   complete`; it lists a `TABLE DATA` entry for every table, so the two numbers are equal
+   (23 at the baseline). The copy's container is removed; `<backup>/database-old` stays,
+   as a backup of the old database.
 
 3. **Copy the media store** into the new instance's directory, as root so that owners
    and permissions are kept, and prove the copy exact. The path is resolved first: if it
    is a link, `cp` would copy the link, and the new instance would use the old store. The
-   old store's manifest is taken before the copy, so that a rollback can compare with it
-   even if the copy fails.
+   old store is recorded before the copy, so that a rollback can compare with it even if
+   the copy fails, and checked again after it, so that a write during the copy shows.
 
    ```sh
    old_media=$(readlink -e <old media path>)
    echo "$old_media"
-   manifest "$old_media" > <backup>/media-old.txt \
+   manifest "$old_media" > <backup>/media-old.tmp \
+     && mv <backup>/media-old.tmp <backup>/media-old.txt \
      && if [ -e <new>/data ]; then echo 'a copy exists already'; else cp -a "$old_media" <new>/data; fi
    [ -d <new>/data ] && [ ! -L <new>/data ] && echo 'the copy is a directory'
    stat -c '%d:%i %n' "$old_media" <new>/data
    manifest <new>/data > <backup>/media-new.txt
    deploycheck compare-manifests /backup/media-old.txt /backup/media-new.txt
+   manifest "$old_media" > <backup>/media-old-after-copy.txt
+   deploycheck compare-manifests /backup/media-old.txt /backup/media-old-after-copy.txt
    ```
 
    Check: `$old_media` names the real directory; the copy is a directory; the two `stat`
-   lines differ before their names; the comparison ends with `entries: identical`.
-   `manifest` refuses a store that holds anything but regular files and directories, and
-   `compare-manifests` a manifest without its end record, as when the command that wrote
-   it failed. Keep `media-old.txt`: it describes the old store for a rollback. To repeat
-   this step, first remove `<new>/data` as root: `cp` would copy into it, and Docker
-   creates a missing directory it is asked to mount, so a failed `manifest` can leave
-   one.
+   lines differ before their names; both comparisons end with `entries: identical`, the
+   copy's and the old store's after the copy. `manifest` refuses a store that holds
+   anything but regular files and directories, and `compare-manifests` a manifest
+   without its end record, as when the command that wrote it failed. Keep
+   `media-old.txt`: it describes the old store for a rollback. To repeat this step, first
+   remove `<new>/data` as root: `cp` would copy into it, and Docker creates a missing
+   directory it is asked to mount, so a failed `manifest` can leave one.
 
 4. **Set up the new instance's files.** Copy the compose file, the settings and the old
    configuration into `<new>`, and fill in `.env`: the release's digests, PostgreSQL
@@ -323,7 +442,7 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
    cp <tools>/docker-compose.yml <new>/
    cp <tools>/env.example <new>/.env     # then fill it in
    cp -p <old config.yaml> <new>/config.yaml
-   mkdir -m 755 <new>/database
+   mkdir -m 755 <new>/database && echo 'database directory created'
    ```
 
    `database` must be readable by everyone (mode 755) despite the session's `umask`: the
@@ -342,7 +461,7 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
      address ([SEC-001](project/DECISIONS.md#sec-001)). Private and loopback addresses
      are refused already.
 
-   Then check the settings and the project before anything is created:
+   Then check the settings, the project and the plan before anything is created:
 
    ```sh
    newcompose config --quiet && echo 'settings complete'
@@ -351,26 +470,35 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
      <client> <server> <database>
    ids=$(docker ps -aq --filter label=com.docker.compose.project=nekomaru) \
      && [ -z "$ids" ] && echo 'project nekomaru has no container'
+   [ -d <new>/database ] && [ -z "$(ls -A <new>/database)" ] && echo 'database directory empty'
+   newplan 127.0.0.1:<check port>
    ```
 
-   Check: `settings complete`; `grep` finds no `<` left from the template; none of the old
-   containers is in project `nekomaru`; and `project nekomaru has no container`. Compose
-   would otherwise take over containers of that project, which upstream's file gives the
-   same service names.
+   Check: `database directory created`; `settings complete`; `grep` finds no `<` left from
+   the template; none of the old containers is in project `nekomaru`, and `project
+   nekomaru has no container`: Compose would otherwise take over containers of that
+   project, which upstream's file gives the same service names; `database directory
+   empty`; `newplan` lists the three services as expected and ends with `plan: host paths
+   as expected`.
 
 5. **Create the new database, check it, start it, and restore the dump into it.**
 
    ```sh
-   newcompose up --no-start --no-deps --no-recreate sql
+   ids=$(docker ps -aq --filter label=com.docker.compose.project=nekomaru) && [ -z "$ids" ] \
+     && newplan 127.0.0.1:<check port> \
+     && { newcompose up --no-start --no-deps --no-recreate sql; newrecord; }
    ```
 
    ```sh
    newgate 127.0.0.1:<check port> sql && docker start "$(newid sql)"
    ```
 
-   Check: `newgate` lists `sql` as expected and ends with `containers: as expected`: the
-   container runs the release's PostgreSQL image and mounts `<new>/database` and nothing
-   else. Only then does it start. Then restore:
+   Check: the project is still empty, so everything recorded is this window's; `newplan`
+   ends as at step 4; `newgate` lists `sql` as expected and ends with `containers: as
+   expected`: the container runs the release's PostgreSQL image and
+   mounts `<new>/database` and nothing else. Only then does it start. If creation fails,
+   for a missing directory for instance, nothing was created on the host: the binds never
+   create their source. Then restore:
 
    ```sh
    ready=no
@@ -383,7 +511,8 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
      --single-transaction < <backup>/database.dump && echo 'restore complete'
    docker exec "$(newid sql)" psql -U <user> -d <database name> -c 'ANALYZE'
    docker exec -i "$(newid sql)" psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
-     < <backup>/count.sql > <backup>/counts-restored.txt
+     < <backup>/count.sql > <backup>/counts-restored.tmp \
+     && mv <backup>/counts-restored.tmp <backup>/counts-restored.txt
    deploycheck compare-counts /backup/counts-old.txt /backup/counts-restored.txt
    ```
 
@@ -398,17 +527,18 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
    the secret rotation that follows starts it.
 
    ```sh
-   newcompose up --no-start --no-deps --no-recreate server client
+   newplan 127.0.0.1:<check port> \
+     && { newcompose up --no-start --no-deps --no-recreate server client; newrecord; }
    ```
 
    ```sh
    newgate 127.0.0.1:<check port> sql,server,client && docker start "$(newid server)"
    ```
 
-   Check: `newgate` lists the three as expected and ends with `containers: as expected`:
-   the server mounts `<new>/data`, and `<new>/config.yaml` read-only; the client mounts
-   `<new>/data` read-only and publishes only the check address; and each runs the
-   release's image. Only then does the server start.
+   Check: `newplan` ends as at step 4; `newgate` lists the three as expected and ends with
+   `containers: as expected`: the server mounts `<new>/data`, and `<new>/config.yaml`
+   read-only; the client mounts `<new>/data` read-only and publishes only the check
+   address; and each runs the release's image. Only then does the server start.
 
    ```sh
    docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py
@@ -416,7 +546,8 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
    docker exec "$(newid sql)" psql -U <user> -d <database name> -Atc \
      'SELECT version_num FROM alembic_version'
    docker exec -i "$(newid sql)" psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
-     < <backup>/count.sql > <backup>/counts-migrated.txt
+     < <backup>/count.sql > <backup>/counts-migrated.tmp \
+     && mv <backup>/counts-migrated.tmp <backup>/counts-migrated.txt
    deploycheck compare-counts --counts-only /backup/counts-old.txt /backup/counts-migrated.txt
    docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify
    docker exec "$(newid server)" python3 -c "import json, urllib.request; \
@@ -477,28 +608,34 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
    no error; the browser check, if made, passes. Then decide: accept and reopen (step 9),
    or [roll back](#rolling-back), which still loses nothing.
 
-9. **Accept and reopen.** Move the client to the old address: change `PORT` in `.env`,
-   replace the client's container with one created from it, and check it before it
-   starts. Starting it reopens the instance.
+9. **Accept and reopen.** First check that nothing wrote to the old media store during the
+   window. Then move the client to the old address: set `PORT` in `.env` from the old
+   client's saved ports, replace the client's container with one created from it, and
+   check it before it starts. Starting it reopens the instance.
 
    ```sh
-   sed -i 's|^PORT=.*|PORT=<old address>|' <new>/.env
-   grep '^PORT=' <new>/.env
-   newcompose config --quiet && echo 'settings complete'
-   docker rm -f "$(newid client)"
-   newcompose up --no-start --no-deps --no-recreate client
+   manifest "$(readlink -e <old media path>)" > <backup>/media-old-at-reopening.txt
+   deploycheck compare-manifests /backup/media-old.txt /backup/media-old-at-reopening.txt
+   addr=$(deploycheck old-binding /backup/ports-old.txt) \
+     && sed -i "s|^PORT=.*|PORT=$addr|" <new>/.env && grep '^PORT=' <new>/.env
+   newplan old \
+     && docker rm -f "$(newid client)" \
+     && { newcompose up --no-start --no-deps --no-recreate client; newrecord; }
    ```
 
    ```sh
-   newgate <old address> sql,server,client && docker start "$(newid client)"
+   newgate old sql,server,client && docker start "$(newid client)"
    docker port "$(newid client)" | diff - <backup>/ports-old.txt && echo 'same address'
    ```
 
-   Check: `PORT=<old address>`; `settings complete`; `newgate` ends with `containers: as
-   expected`, the client now publishing the old address and nothing else; `same
-   address`: the access proxy stays the only way in. Then, in a fresh private window
-   through the access proxy, sign in, open the post list and several posts, their media
-   and a tag; then the companion extension. Then the rotation's step 16.
+   Check: the comparison ends with `entries: identical`: the old store is as step 3
+   recorded it, so the copy holds everything; `PORT=` names the old client's address;
+   `newplan` ends as before, with the client now planned on the old address; `newgate`
+   ends with `containers: as expected`, the client publishing the old address from
+   `ports-old.txt` and nothing else; `same address`: the access proxy stays the only way
+   in. Then, in a fresh private window through the access proxy, sign in, open the post
+   list and several posts, their media and a tag; then the companion extension. Then the
+   rotation's step 16.
 
 10. **Afterwards.** Keep the old containers, stopped with restart policy `no`, the old
     database and media directories, and `<backup>` for a retention period of your
@@ -509,23 +646,31 @@ Run the window as root, in bash. If you open a new shell, define the helpers of
 ## Rolling back
 
 Before step 9 reopens, from wherever the window stopped, an interrupted step included.
-Each step below looks at what the window had reached, so the same steps apply from every
-point. Do them in order, and stop at a check that fails. After step 9 the same steps
-apply, but going back then discards everything users wrote since reopening: decide that
-first.
+Each step below looks at what the window had recorded, so the same steps apply from
+every point; a record exists only when it was written whole. Do them in order, and stop
+at a check that fails. After step 9 the same steps apply, but going back then discards
+everything users wrote since reopening: decide that first.
 
-1. **Stop the new instance, if any of it exists**, and keep it for a later look. This
-   needs no Compose: before step 5 the project has no container, and nothing is done.
+1. **Stop the window's own containers**, and keep them for a later look: those recorded
+   in `new-containers.txt` and `copy-container.txt`, and no others. Before step 2 there
+   are none, and nothing is done.
 
    ```sh
-   ids=$(docker ps -aq --filter label=com.docker.compose.project=nekomaru) \
-     && echo "new containers:" ${ids:-none} \
-     && if [ -n "$ids" ]; then docker update --restart=no $ids && docker stop $ids; fi
-   docker ps --filter label=com.docker.compose.project=nekomaru --format '{{.Names}}'
+   for f in <backup>/new-containers.txt <backup>/copy-container.txt; do
+     [ -e "$f" ] || continue
+     while read -r id; do
+       [ -n "$id" ] || continue
+       if docker inspect --format '{{.Name}}' "$id" > /dev/null 2>&1; then
+         docker update --restart=no "$id" > /dev/null && docker stop "$id" > /dev/null \
+           && echo "stopped $(docker inspect --format '{{.Name}}' "$id")"
+       fi
+     done < "$f"
+   done
+   cat <backup>/new-containers.txt <backup>/copy-container.txt 2>/dev/null \
+     | grep -F -x -f - <(docker ps -q --no-trunc) || echo "none of the window's containers runs"
    ```
 
-   Check: the first line names the new containers, or `none`; the last command prints
-   nothing: none runs.
+   Check: `none of the window's containers runs`.
 
 2. **Start the old database**, whether or not the window stopped it, and wait until it
    answers. Nothing of the old instance starts before it.
@@ -545,35 +690,42 @@ first.
 3. **Check that the old database is as it was**, against step 2's record.
 
    ```sh
-   if [ -e <backup>/counts-old.txt ]; then
-     docker exec -i <database> psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
-       < <backup>/count.sql > <backup>/counts-rollback.txt
+   if [ ! -e <backup>/counts-old.txt ]; then
+     echo 'step 2 recorded no counts: nothing to compare'
+   elif docker exec -i <database> psql -U <user> -d <database name> -At -v ON_ERROR_STOP=1 \
+       < <backup>/count.sql > <backup>/counts-rollback.tmp \
+     && mv <backup>/counts-rollback.tmp <backup>/counts-rollback.txt; then
      deploycheck compare-counts /backup/counts-old.txt /backup/counts-rollback.txt
    else
-     echo 'step 2 recorded nothing: the database was only read'
+     echo 'the old database could not be read: repeat this step'
    fi
    docker exec <database> psql -U <user> -d <database name> -Atc \
      'SELECT version_num FROM alembic_version'
    ```
 
    Check: the comparison says `row counts and contents` and ends with `tables:
-   identical`, or step 2 had recorded nothing; and the migration is `5b5c940b4e78`.
+   identical`, or step 2 had recorded no counts: until then the window had at most
+   stopped the database and copied its directory, and written nothing to it. The
+   migration is `5b5c940b4e78`. A read that failed is not a difference: repeat the step.
+   `DIFFERENT` is one: stop.
 
 4. **Check that the old media store is as it was**, against step 3's record, while the
    old server is still stopped.
 
    ```sh
-   if [ -e <backup>/media-old.txt ]; then
-     manifest "$(readlink -e <old media path>)" > <backup>/media-rollback.txt
+   if [ ! -e <backup>/media-old.txt ]; then
+     echo 'step 3 recorded nothing: nothing to compare'
+   elif manifest "$(readlink -e <old media path>)" > <backup>/media-rollback.tmp \
+     && mv <backup>/media-rollback.tmp <backup>/media-rollback.txt; then
      deploycheck compare-manifests /backup/media-old.txt /backup/media-rollback.txt
    else
-     echo 'step 3 recorded nothing: the store was not read'
+     echo 'the old store could not be read: repeat this step'
    fi
    ```
 
-   Check: `entries: identical`, or step 3 had recorded nothing. If the comparison refuses
-   `media-old.txt` for having no end record, step 3 stopped while recording it: until
-   then the store had only been read, through a read-only mount, so go on.
+   Check: `entries: identical`, or step 3 had recorded nothing: until then the window had
+   at most read the store, through a read-only mount. A read that failed is not a
+   difference: repeat the step. `DIFFERENT` is one: stop.
 
 5. **Check that nothing else can reach the old stores**, before anything of the old
    instance writes again.
@@ -590,7 +742,7 @@ first.
    ```sh
    docker start <server>
    docker start <client>
-   if [ -s <backup>/old-restart-policies.txt ]; then
+   if [ -e <backup>/old-restart-policies.txt ]; then
      while read -r name policy count; do
        if [ "$policy" = on-failure ] && [ "$count" -gt 0 ]; then
          policy="on-failure:$count"
@@ -741,14 +893,75 @@ The run found two faults, both corrected and run again:
 - A rollback without step 2's or step 3's record printed the tool's error. Those blocks
   now say that nothing was recorded.
 
+**Fourth run, 2026-12-13, after review round 2**, which changed the procedure again: the
+old database is stopped for the whole window and dumped from a copy, Compose's plan and
+host paths are checked before anything is created, the binds never create their source,
+one Docker daemon is verified for every command, the reopening reads the old address
+from the saved ports, and records are written whole. A new throwaway instance was set up
+as before, with release images built from scratch from `70043de2`. Every block of the
+page was run as written, one shell per step, with GNU `find` and `grep`. The third run's
+shells had used compatible substitutes for these two, from the machine's tooling. The
+stand-ins were as before, plus four: `podman unshare` for the database copy and for
+`olddbcheck`, which read the database's private directory; a fixed answer for `docker
+info`'s daemon ID, which podman lacks, and another when `DOCKER_HOST` is set; and, for
+`oldclosed` as a user who is not root, no root check and a scan of that user's
+readable processes.
+
+| Step | Result |
+|---|---|
+| Before the window | no `DOCKER_` variable; `one Docker daemon`; the old client's one address, `127.0.0.1:8290`, read from its saved ports |
+| 1. Close | `old stores closed` |
+| 2. Dump | the old database stopped; `PG_VERSION 11`, `database layout covered`, `database copied`; the copy ready without network; `dump complete`, 23 `TABLE DATA` entries; the copy's container removed |
+| 3. Copy | 31 entries `identical` in the copy, and in the old store after the copy |
+| 4. Files | `database directory created` and `empty`; `project nekomaru has no container`; the configuration and the host paths as expected |
+| 5–6. Database and server | in a shell exporting upstream's settings: the plan and `newgate` as expected; 23 tables identical in count and contents between 11.22 and 19.0; migrations to `9c3f6a1e2d47`; every file found; the three containers recorded as the window's |
+| 7–8. Rotation and checks | as in the third run: 0 conflicts, identical inventories, the client on the check address while the proxy's address answered nothing; `200` for the page and all 6 sampled links |
+| 9. Reopen | the old store `identical` to step 3's record; `PORT=127.0.0.1:8290` from the saved ports; the plan and `newgate old` as expected; `same address`; 12 posts and 24 media files, and an upload |
+| Rolling back, after reopening | the three recorded containers stopped; the old database ready and `identical` to the copy's counts; the media store `identical`; `old stores closed`; the recorded policies; the old password, 12 posts and 24 media files; the upload gone |
+
+Rollbacks from part-way through, each by the blocks of [Rolling back](#rolling-back):
+
+| Stopped | What the rollback found |
+|---|---|
+| After step 1 | no container of the window's; no counts and no media record, nothing to compare |
+| After step 2 | the old database started and `identical` to the copy's counts |
+| During step 2, the copy's container running | that container stopped; no counts |
+| During step 2, the count file cut short (a `.tmp` only) | no counts: the cut file was never taken for a record |
+| During step 3's copy | the database and the media store `identical` |
+| Step 4 refused, another container in the project | nothing stopped but the window's; the other container still running. Step 5's creation, run despite the refusal, created and recorded nothing |
+| After step 5 | the new database stopped; both stores `identical` |
+| After step 6 | the three recorded containers stopped; both stores `identical` |
+
+Each ended with `old stores closed`, the recorded policies, and the old instance serving
+its 12 posts and 24 media files to the old password.
+
+Negative checks: `newplan` refused a missing bind source, and creation without it then
+failed and created nothing on the host. It refused `<new>/database` as a link to the old
+database; created anyway, `newgate` refused the same. Both refused another daemon
+(`DOCKER_HOST` set). At reopening, `newplan old` refused `PORT=0.0.0.0:8290` and
+`PORT=8290`. A check address equal to the old one was refused, as were an old client
+bound to every interface and the compose file in the short syntax. `oldclosed`, as
+written, refused to run as a user who is not root. With that check skipped, it refused a
+scan that could not read every process. It refused a host process holding a media file
+open.
+
+Three changes were made during the run and run again: the rollback's words when no record
+exists, which said "not read" of a database step 2 had copied; step 5's creation, which
+now requires the project to be empty, so a skipped step-4 check cannot make another
+container the window's; and the scan stand-in, which first included processes its user
+cannot read. A first forward run was stopped and rolled back at step 2 for that reason.
+
 ### Known limits
 
 - Rehearsed with podman and podman-compose, not Docker and Docker Compose, and without
   the access proxy or the companion extension; the browser checks were API requests.
-  The Compose options the page uses (`--project-name`, `--file`, `--env-file`, and `up
-  --no-start --no-deps --no-recreate`) are Docker Compose's, from its documentation;
-  podman-compose accepted the same. `newcompose` clears the shell's variables with
-  `env -i`, whichever Compose runs.
+  The Compose options and the long bind syntax with `create_host_path: false` are
+  Docker Compose's, from its documentation; podman-compose accepted the same, refused a
+  missing source and created nothing. `compose-config` reads both Compose v2's resolved
+  form (absolute sources, long port syntax) and podman-compose's (relative sources,
+  short ports); Compose v2's comes from its documentation and was tested on an example.
+- Docker's daemon ID was a stand-in, and `oldclosed` ran as a user who is not root, on
+  that user's processes: its whole-host scan as root was not run.
 - Synthetic data, not a copy of production's: that rehearsal needs the maintainer's
   recorded decision (T-012, AGENTS §7).
 - The images came from a local registry, not from the release workflow and GitHub's
@@ -761,6 +974,7 @@ The run found two faults, both corrected and run again:
   two versions print differently would show as `DIFFERENT`: a false alarm, never a false
   `identical`.
 - `oldclosed` finds a host process that has a file open in a store when it runs, not a
-  job that opens one later: scheduled jobs are reviewed before the window. A process
-  inside a container shows the container's paths, so containers are found by their
-  mounts instead.
+  job that opens one later: scheduled jobs are reviewed before the window, and the media
+  store is compared again after the copy and before reopening. A process inside a
+  container shows the container's paths, so containers are found by their mounts
+  instead. The old database is stopped for the whole window, so nothing reaches it.

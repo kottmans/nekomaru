@@ -691,7 +691,7 @@ from callers without administrator access, so the workflow cannot see it.
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** In Review (built 2026-12-11; review round 1 corrected 2026-12-12)
+**Status:** In Review (built 2026-12-11; review rounds 1 and 2 corrected 2026-12-12 and 13)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -940,5 +940,74 @@ through ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
 - **Not verified:** Docker Engine and Docker Compose v2 themselves, which this machine
   does not have; a copy of production's data; and the browser and access proxy, for
   which API requests stood in.
+
+### Review round 2 corrections — 2026-12-13
+
+[Round 2](reviews/T-041.md#round-2) resolved T-041-F004 and left four findings open;
+each is corrected, and the procedure was rehearsed a fourth time
+([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), creation before the checks.**
+  - The compose file uses the long bind syntax with `create_host_path: false`, so a
+    missing source stops the creation instead of being made on the host.
+  - Before every creation, `newplan` runs the tool's new `compose-config` on what
+    `newcompose config` resolved. It requires the three services, images by digest,
+    exactly the expected binds (none that creates its source, none in the short syntax)
+    and the expected published address.
+  - It then checks on the host that `<new>` and its three paths exist without links,
+    lie neither in nor around an old store, and are not the same directory as one
+    (device and inode).
+  - `newgate` now checks, on the host, that every inspected mount source exists without
+    links. Step 4 checks that `mkdir` made the database directory and that it is empty.
+  - One Docker daemon: Prepare requires no `DOCKER_` variable and records the daemon's
+    ID. `samedaemon`, run by `newcompose` and `newgate`, requires both the shell's Docker
+    and Compose's (under `env -i`) to answer that ID.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the reopening gate took a typed
+  address.** A new tool command, `old-binding`, reads the old client's saved
+  `docker port` output. It supports only one binding of port 80 to one IPv4 address that
+  is not every interface's, and refuses anything else; Prepare runs it, so an
+  unsupported setup stops before the window. Every gate (`compose-config`,
+  `containers`) takes `--old-ports` and `--publish old`, so at reopening the expected
+  address comes from that file, never from what is typed. A check address must be
+  `127.0.0.1:PORT` and differ from the old address. Step 9 also sets `PORT` from the
+  file.
+- **[T-041-F003](reviews/T-041.md#t-041-f003), the rollback misread interrupted records
+  and stopped others' containers.** Every record a rollback reads is written to a
+  `.tmp` file and renamed when complete: the restart policies, counts, dump, manifests
+  and container lists. The rollback compares only against complete records and tells a
+  failed read ("repeat this step") from a difference ("stop"). It stops only the
+  containers recorded as the window's own: `newrecord` after each creation, and the
+  dump's copy container. Step 5's creation requires the project to be empty, so nothing
+  else is ever recorded.
+- **[T-041-F005](reviews/T-041.md#t-041-f005), writers to the old stores.** The old
+  database is stopped at the start of step 2 and stays stopped until acceptance or
+  rollback, so nothing reaches it from a container or the host. `olddbcheck` confirms its
+  directory holds the whole database. The directory is copied, and the counts and dump
+  come from that copy, run by the old database's image in a container without network,
+  then removed. The media store is recorded before the copy, checked again after it, and
+  again before reopening. `oldclosed` must run as root, and refuses a process scan that
+  could not read every process.
+- **Tests:** the ops tests grow from 56 to 64. New: `old-binding`'s accepted and refused
+  bindings; reopening from the saved ports (an all-interface address typed in both
+  places is refused); check addresses; and `compose-config` on Compose v2's and
+  podman-compose's forms, refusing the short syntax, `create_host_path`, other sources,
+  writable config, named volumes, images without a digest, another project or service,
+  privilege, host network and other ports.
+- **Rehearsal, fourth run** (2026-12-13), with release images built from scratch from
+  `70043de2`, GNU `find` and `grep`, and every block as written:
+  - forward through reopening, steps 5 and 6 in a shell exporting upstream's settings,
+    then the full rollback;
+  - rollbacks after step 1, after step 2, during step 2, with the count file cut short,
+    during the copy, after step 4 refused an occupied project, after step 5, and after
+    step 6;
+  - negative checks for each new gate.
+  The run found three things, each changed and run again: wording, step 5's emptiness
+  check, and the stand-in scan. The third run had used compatible substitutes for
+  `find` and `grep` from the machine's tooling; this run used GNU's.
+- **Results:** 64 ops tests pass in the release server image without network, as root
+  (1 skipped) and as an ordinary user. black, isort and flake8 pass at CI's settings,
+  and the document links resolve.
+- **Not verified:** Docker Engine and Compose v2 (their resolved configuration's form
+  from documentation, tested on an example); `oldclosed`'s whole-host scan as root;
+  production data; the access proxy and browser.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).

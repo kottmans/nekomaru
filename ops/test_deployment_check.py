@@ -385,6 +385,43 @@ def instance():
     ]
 
 
+OLD_PORTS = "80/tcp -> 127.0.0.1:8290\n"
+
+
+class OldBinding(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def binding(self, text):
+        path = os.path.join(self.work, "ports-old.txt")
+        with open(path, "w") as handle:
+            handle.write(text)
+        return run("old-binding", path)
+
+    def test_one_address_is_supported(self):
+        self.assertEqual(self.binding(OLD_PORTS)[:2], (0, "127.0.0.1:8290\n"))
+        self.assertEqual(
+            self.binding("80/tcp -> 192.168.1.5:80\n")[1], "192.168.1.5:80\n"
+        )
+
+    def test_any_other_binding_is_refused(self):
+        for text in (
+            "",
+            "80/tcp -> 0.0.0.0:8290\n",
+            "80/tcp -> 0.0.0.0:8290\n80/tcp -> [::]:8290\n",
+            "80/tcp -> [::1]:8290\n",
+            "80/tcp -> 127.0.0.1:8290\n80/tcp -> 10.0.0.2:8290\n",
+            "443/tcp -> 127.0.0.1:8443\n",
+        ):
+            status, out, err = self.binding(text)
+            self.assertEqual(status, 1, text)
+            self.assertEqual(out, "")
+            self.assertIn("supports only that", err)
+
+
 class Containers(unittest.TestCase):
     def setUp(self):
         self.work = tempfile.mkdtemp()
@@ -392,6 +429,9 @@ class Containers(unittest.TestCase):
         with open(self.images, "w") as handle:
             for name, value in IDS.items():
                 handle.write("%s sha256:%s\n" % (name, value))
+        self.old_ports = os.path.join(self.work, "ports-old.txt")
+        with open(self.old_ports, "w") as handle:
+            handle.write(OLD_PORTS)
 
     def tearDown(self):
         shutil.rmtree(self.work, ignore_errors=True)
@@ -403,6 +443,8 @@ class Containers(unittest.TestCase):
             options.get("root", ROOT),
             "--images",
             self.images,
+            "--old-ports",
+            self.old_ports,
             "--publish",
             options.get("publish", "127.0.0.1:8291"),
             "--services",
@@ -478,7 +520,7 @@ class Containers(unittest.TestCase):
         self.refused(
             instance(),
             "publishes 80/tcp -> 127.0.0.1:8291",
-            publish="127.0.0.1:8290",
+            publish="127.0.0.1:8292",
         )
         twice = instance()
         twice[2]["HostConfig"]["PortBindings"]["80/tcp"].append(
@@ -493,6 +535,38 @@ class Containers(unittest.TestCase):
         everything = instance()
         everything[0]["HostConfig"]["PublishAllPorts"] = True
         self.refused(everything, "nekomaru-sql-1: publishes all its ports")
+
+    def test_reopening_takes_the_old_address_from_the_saved_ports(self):
+        reopened = instance()
+        reopened[2]["HostConfig"]["PortBindings"]["80/tcp"][0][
+            "HostPort"
+        ] = "8290"
+        self.assertEqual(self.check(reopened, publish="old")[0], 0)
+        # Still the check address: refused when reopening.
+        self.refused(
+            instance(), "publishes 80/tcp -> 127.0.0.1:8291", publish="old"
+        )
+        # The old client's binding is all that is read: an address typed in
+        # both places for an all-interface client is not accepted.
+        everywhere = instance()
+        everywhere[2]["HostConfig"]["PortBindings"]["80/tcp"][0]["HostIp"] = ""
+        everywhere[2]["HostConfig"]["PortBindings"]["80/tcp"][0][
+            "HostPort"
+        ] = "8290"
+        self.refused(everywhere, "0.0.0.0:8290", publish="old")
+
+    def test_a_check_address_must_be_loopback_and_not_the_old_one(self):
+        for publish, reason in (
+            ("127.0.0.1:8290", "the check address is the old client's"),
+            ("0.0.0.0:8291", "--publish must be"),
+            ("10.0.0.2:8291", "--publish must be"),
+        ):
+            status, _, err = self.check(instance(), publish=publish)
+            self.assertEqual(status, 1)
+            self.assertIn(reason, err)
+        with open(self.old_ports, "w") as handle:
+            handle.write("80/tcp -> 0.0.0.0:8290\n")
+        self.assertIn("supports only that", self.check(instance())[2])
 
     def test_host_network_privilege_and_borrowed_mounts_are_refused(self):
         for key, value, reason in (
@@ -525,12 +599,218 @@ class Containers(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn(reason, err)
         status, _, err = run("containers", "--root", ROOT, stdin="[]")
-        self.assertIn("missing --images, --publish, --services", err)
+        self.assertIn(
+            "missing --images, --old-ports, --publish, --services", err
+        )
         status, _, err = self.check([])
         self.assertIn("stdin lists no container", err)
         with open(self.images, "w") as handle:
             handle.write("server sha256:\nclient x\n")
         self.assertIn("is not 'service image-ID'", self.check(instance())[2])
+
+
+DOCKER_CONFIG = """\
+name: nekomaru
+services:
+  client:
+    environment:
+      BACKEND_HOST: server
+    image: ghcr.io/kottmans/nekomaru-client@sha256:%(b)s
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 80
+        published: "8291"
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: /srv/nekomaru/data
+        target: /data
+        read_only: true
+        bind: {}
+  server:
+    image: ghcr.io/kottmans/nekomaru-server@sha256:%(a)s
+    volumes:
+      - type: bind
+        source: /srv/nekomaru/data
+        target: /data
+        bind: {}
+      - type: bind
+        source: /srv/nekomaru/config.yaml
+        target: /opt/app/config.yaml
+        read_only: true
+        bind: {}
+  sql:
+    image: docker.io/library/postgres:19.1-alpine@sha256:%(c)s
+    volumes:
+      - type: bind
+        source: /srv/nekomaru/database
+        target: /var/lib/postgresql
+        bind: {}
+""" % {
+    "a": "a" * 64,
+    "b": "b" * 64,
+    "c": "c" * 64,
+}
+
+PODMAN_CONFIG = """\
+services:
+  client:
+    image: ghcr.io/kottmans/nekomaru-client@sha256:%(b)s
+    ports:
+    - 127.0.0.1:8291:80
+    volumes:
+    - bind:
+        create_host_path: false
+      read_only: true
+      source: ./data
+      target: /data
+      type: bind
+  server:
+    image: ghcr.io/kottmans/nekomaru-server@sha256:%(a)s
+    volumes:
+    - bind:
+        create_host_path: false
+      source: ./data
+      target: /data
+      type: bind
+    - bind:
+        create_host_path: false
+      read_only: true
+      source: ./config.yaml
+      target: /opt/app/config.yaml
+      type: bind
+  sql:
+    image: docker.io/library/postgres:19.1-alpine@sha256:%(c)s
+    volumes:
+    - bind:
+        create_host_path: false
+      source: ./database
+      target: /var/lib/postgresql
+      type: bind
+""" % {
+    "a": "a" * 64,
+    "b": "b" * 64,
+    "c": "c" * 64,
+}
+
+
+class ComposeConfig(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp()
+        self.old_ports = os.path.join(self.work, "ports-old.txt")
+        with open(self.old_ports, "w") as handle:
+            handle.write(OLD_PORTS)
+
+    def tearDown(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def check(self, text, publish="127.0.0.1:8291"):
+        return run(
+            "compose-config",
+            "--root",
+            ROOT,
+            "--old-ports",
+            self.old_ports,
+            "--publish",
+            publish,
+            stdin=text,
+        )
+
+    def refused(self, text, reason, publish="127.0.0.1:8291"):
+        status, out, err = self.check(text, publish)
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("configuration: REFUSED", out)
+        self.assertIn(reason, out)
+
+    def test_docker_and_podman_forms_are_as_expected(self):
+        for text in (DOCKER_CONFIG, PODMAN_CONFIG):
+            status, out, err = self.check(text)
+            self.assertEqual(status, 0, out + err)
+            self.assertIn("configuration: as expected", out)
+
+    def test_reopening_publishes_the_saved_old_address(self):
+        reopened = DOCKER_CONFIG.replace(
+            'published: "8291"', 'published: "8290"'
+        )
+        self.assertEqual(self.check(reopened, "old")[0], 0)
+        self.refused(DOCKER_CONFIG, "client: publishes 127.0.0.1:8291", "old")
+        everywhere = reopened.replace("        host_ip: 127.0.0.1\n", "")
+        self.refused(everywhere, "client: publishes 0.0.0.0:8290", "old")
+        short = PODMAN_CONFIG.replace("- 127.0.0.1:8291:80", "- 8290:80")
+        self.refused(short, "client: publishes 0.0.0.0:8290", "old")
+
+    def test_binds_that_create_or_point_elsewhere_are_refused(self):
+        self.refused(
+            PODMAN_CONFIG.replace(
+                "create_host_path: false\n      source: ./database",
+                "create_host_path: true\n      source: ./database",
+            ),
+            "sql: would create a missing bind source",
+        )
+        short = PODMAN_CONFIG.replace(
+            """    - bind:
+        create_host_path: false
+      source: ./database
+      target: /var/lib/postgresql
+      type: bind""",
+            "    - ./database:/var/lib/postgresql",
+        )
+        self.refused(short, "sql: uses the short volume syntax")
+        self.refused(
+            DOCKER_CONFIG.replace(
+                "source: /srv/nekomaru/database", "source: /srv/szurubooru/sql"
+            ),
+            "sql: binds /srv/szurubooru/sql at /var/lib/postgresql, not",
+        )
+        self.refused(
+            PODMAN_CONFIG.replace(
+                "source: ./database", "source: ../szurubooru/sql"
+            ),
+            "sql: binds /srv/szurubooru/sql at /var/lib/postgresql",
+        )
+        writable = DOCKER_CONFIG.replace(
+            "target: /opt/app/config.yaml\n        read_only: true\n",
+            "target: /opt/app/config.yaml\n",
+        )
+        self.refused(writable, "server: binds /srv/nekomaru/config.yaml at")
+        named = DOCKER_CONFIG.replace(
+            "type: bind\n        source: /srv/nekomaru/database",
+            "type: volume\n        source: pgdata",
+        )
+        self.refused(named, "sql: has a volume volume")
+
+    def test_images_services_and_privileges_are_checked(self):
+        self.refused(
+            DOCKER_CONFIG.replace(
+                "nekomaru-server@sha256:" + "a" * 64, "nekomaru-server:1.0.0"
+            ),
+            "server: names its image without a digest",
+        )
+        self.refused(
+            DOCKER_CONFIG.replace("name: nekomaru", "name: szurubooru"),
+            "the project is szurubooru",
+        )
+        extra = DOCKER_CONFIG + "  helper:\n    image: alpine\n"
+        self.refused(extra, "the services are client, helper, server, sql")
+        self.refused(
+            DOCKER_CONFIG.replace(
+                "    restart: unless-stopped\n",
+                "    privileged: true\n    network_mode: host\n",
+            ),
+            "client: uses the host's network",
+        )
+        server_port = DOCKER_CONFIG.replace(
+            "  server:\n",
+            "  server:\n    ports:\n      - 127.0.0.1:6666:6666\n",
+        )
+        self.refused(
+            server_port, "server: publishes 127.0.0.1:6666 (to 6666/tcp)"
+        )
+        for text in ("", "- not a mapping\n", "services: {}\n", ": : :\n"):
+            status, _, err = self.check(text)
+            self.assertEqual(status, 1, text)
 
 
 if __name__ == "__main__":

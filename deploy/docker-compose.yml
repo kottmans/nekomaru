@@ -5,6 +5,8 @@
 # is named by digest (OPS-002), so the same .env always starts the same code.
 # Run it through DEPLOYMENT's newcompose, which passes no variable from the
 # shell, and only to create containers: each is checked before it starts.
+# Every bind uses the long syntax with create_host_path false, so a missing
+# source stops the creation instead of being created on the host.
 services:
 
   server:
@@ -19,8 +21,17 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       THREADS: ${THREADS:-4}
     volumes:
-      - "${MOUNT_DATA:?set MOUNT_DATA in .env}:/data"
-      - "./config.yaml:/opt/app/config.yaml:ro"
+      - type: bind
+        source: ${MOUNT_DATA:?set MOUNT_DATA in .env}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./config.yaml
+        target: /opt/app/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
 
   client:
     image: ${CLIENT_IMAGE:?set CLIENT_IMAGE in .env}
@@ -31,7 +42,12 @@ services:
       BACKEND_HOST: server
       BASE_URL: ${BASE_URL:-/}
     volumes:
-      - "${MOUNT_DATA}:/data:ro"
+      - type: bind
+        source: ${MOUNT_DATA:?set MOUNT_DATA in .env}
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "${PORT:?set PORT in .env}:80"
 
@@ -45,4 +61,8 @@ services:
     volumes:
       # From PostgreSQL 18 the image keeps its data in
       # /var/lib/postgresql/<major>/docker, so the whole directory is mounted.
-      - "${MOUNT_SQL:?set MOUNT_SQL in .env}:/var/lib/postgresql"
+      - type: bind
+        source: ${MOUNT_SQL:?set MOUNT_SQL in .env}
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: false

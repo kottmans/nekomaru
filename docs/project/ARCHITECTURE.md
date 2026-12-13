@@ -2,7 +2,7 @@
 
 **Purpose:** The current approved technical design and its boundaries.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A boundary, component responsibility, data flow, dependency or delivery
 mechanism changes.
 
@@ -578,12 +578,16 @@ A release reaches production by [DEPLOYMENT](../DEPLOYMENT.md) (T-041): the new 
 runs from `deploy/docker-compose.yml` in a directory of its own, beside the old one,
 with a database restored from a dump into PostgreSQL 19 and a copy of the media store,
 so the old instance's database and media are never written and a rollback is starting
-it again. Compose runs with only the new instance's project, file and settings, and only
-creates containers; each is checked before it starts (its project, image, mounts and
+it again. The old database is stopped for the whole window and dumped from a copy in a
+container without network. Compose runs on one verified Docker daemon, with only the new
+instance's project, file and settings, and only creates containers, after its resolved
+configuration and the host paths it names are checked; its binds never create a missing
+source. Each container is checked before it starts (its project, image, mounts and
 published address), and the new client publishes a check address the access proxy does
-not reach until the maintainer accepts and reopens. Before the backup, and again before a
-rollback reopens, the procedure checks that nothing but the old instance can reach its
-stores. `ops/deployment-check.py` proves the copies: a manifest of every file with its
+not reach until the maintainer accepts and reopens, on the address read from the old
+client's saved ports. Before the backup, and again before a rollback reopens, the
+procedure checks that nothing but the old instance can reach its stores; a rollback acts
+only on the containers and records the window made. `ops/deployment-check.py` proves the copies: a manifest of every file with its
 owner, permissions and SHA-256, closed by an end record, and every table's row count with
 a digest of its rows, compared before and after.
 
