@@ -29,22 +29,11 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- Phase 5's preparation, built 2026-12-11, committed locally, not pushed. Review round 1
-  (2026-12-12) approved T-042 and requested changes to T-040 and T-041; round 2
-  (2026-12-13) left one finding in T-040 and four in T-041, all corrected the same day.
-  Both wait for round 3, the final pass:
-  - [T-040](TASKS.md#t-040): release images pinned by digest and version, rebuilt
-    identically, and published by a release workflow only for a release tag
-    ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset nobody may bypass protects
-    release tags (the maintainer checks its bypass list before tagging), and each image
-    only after its tag and the registry are checked at its push;
-  - [T-041](TASKS.md#t-041): [DEPLOYMENT](../DEPLOYMENT.md) and [RELEASE](../RELEASE.md).
-    The old database stays stopped for the whole window and is dumped from a copy
-    without network. Compose's plan and host paths are checked before anything is
-    created, on one verified daemon, and each container before it starts. The client
-    waits on a check address until reopening, at the address read from the saved
-    ports. The rollback acts only on what the window recorded. Rehearsed a fourth time,
-    with eight partial-window rollbacks and negative checks for every gate.
+- Phase 5's preparation, built 2026-12-11, committed locally, not pushed:
+  [T-041](TASKS.md#t-041), [DEPLOYMENT](../DEPLOYMENT.md), the deployment, backup and
+  rollback procedure with a tool that proves the window's copies and checks each new
+  container before it starts. Review round 3 (2026-12-13) left two Critical findings and
+  one High; correction round 3 follows.
 
 ## Completed
 
@@ -129,6 +118,12 @@ links refused with a pointer to the extension.
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-040](COMPLETED_TASKS.md#t-040) — release images pinned by digest and version, rebuilt
+  identically, and published by a release workflow only for a release tag
+  ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset nobody may bypass protects
+  release tags, each image after its tag and the registry are checked at its push;
+  approved in round 3, the final pass ([record](reviews/T-040.md)), with one Medium
+  accepted and followed up by T-043. Committed locally, not pushed.
 - [T-042](COMPLETED_TASKS.md#t-042) — the rotation tool's `verify` and `sample` name
   posts' files with their version token on Nekomaru's server, and still work on the
   baseline's; approved in round 1 ([record](reviews/T-042.md)). Committed locally, not
@@ -176,8 +171,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 3, the final pass, of [T-040](TASKS.md#t-040) and
-   [T-041](TASKS.md#t-041), with the importer's T-017; then the maintainer's approval to
+1. Review round 4 of [T-041](TASKS.md#t-041), for its Critical findings, with
+   [T-043](TASKS.md#t-043) and the importer's T-018; then the maintainer's approval to
    push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one

@@ -831,3 +831,52 @@ each is corrected, and the procedure was rehearsed a fourth time
   production data; the access proxy and browser.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
+
+<a id="t-043"></a>
+
+## T-043 — Make the administrator's ruleset check before tagging strict and blocking
+
+**Status:** In Review (built 2026-12-13)
+**Owner:** Implementer; the maintainer runs the check before each release tag
+**Phase:** 5
+**Depends on:** T-040
+**Relevant context:** [T-040-F002](reviews/T-040.md#round-3); RELEASE step 3
+**Risk:** Low — the maintainer's release checklist
+
+### Problem
+
+T-040's final review left a Medium finding open, accepted under the review cap. GitHub
+shows a ruleset's bypass list only to administrators, so the maintainer's check with
+their own credentials is the evidence that no one can move a release tag. That check
+printed a ruleset's name, enforcement and bypass count. It did not show that the same
+ruleset covers release tags and restricts both updates and deletions; a ruleset for
+another pattern printed the same line. The tag was then made and pushed whatever it
+printed.
+
+### Scope
+
+RELEASE step 3 only: the check, and running the tag commands only after it passes.
+
+### Acceptance criteria
+
+- The check names, by ID, an active ruleset covering `refs/tags/v*` (or all tags) with
+  no exclusion, the update and deletion rules, and a bypass list that is shown and
+  empty.
+- It refuses, and nothing is tagged, when the rulesets cannot be read, the list is
+  hidden or not empty, or no ruleset matches.
+
+### Implementation record — 2026-12-13
+
+- **RELEASE step 3** defines `tagrules`, which reads every tag ruleset with the
+  maintainer's credentials and prints `ruleset <ID>, <name>: active, covers v* tags,
+  restricts updates and deletions, bypass list empty` for one that qualifies. Any
+  failed read, or no such ruleset, ends it non-zero. The tag commands follow
+  `tagrules &&`, so they run only after it passes.
+- **Checks:** the block was taken from RELEASE and run with a stand-in for `gh`
+  answering with examples of GitHub's ruleset responses, and `git` stubbed. It tagged
+  for a qualifying ruleset, and for the second of two when only that one qualified. It
+  refused, with no tag, a hidden list, an always-bypass actor, another tag pattern, a
+  missing deletion rule, an exclusion, `evaluate` enforcement, a failed listing and a
+  failed ruleset read. This repository's block differs from the other's only in names.
+- **Not verified:** the answer for the real ruleset, which needs the maintainer's
+  administrator credentials.

@@ -2,7 +2,7 @@
 
 **Purpose:** How a Nekomaru release is cut, published and recorded.
 **Owner:** Planner
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** The version scheme, the release workflow or the registry changes.
 
 A release is a version of the server and the client together, published as two images
@@ -55,18 +55,32 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    see it, and this check is the evidence it relies on.
 
    ```sh
-   gh api repos/kottmans/nekomaru/rulesets --jq '.[] | select(.target == "tag") | .id' \
-     | while read -r id; do
-         gh api "repos/kottmans/nekomaru/rulesets/$id" --jq \
-           '"\(.name): \(.enforcement), bypass list \(if has("bypass_actors") then (.bypass_actors | length | tostring) else "not shown" end)"'
-       done
-   git tag -a v1.0.0 -m "Nekomaru 1.0.0" <commit>
-   git push origin v1.0.0
+   tagrules() (
+     set -o pipefail
+     ids=$(gh api repos/kottmans/nekomaru/rulesets --jq '.[] | select(.target == "tag") | .id') \
+       || { echo "tagrules: the rulesets could not be read" >&2; exit 1; }
+     found=
+     for id in $ids; do
+       line=$(gh api "repos/kottmans/nekomaru/rulesets/$id" --jq '
+         select(.enforcement == "active")
+         | select((.conditions.ref_name.include // []) | any(. == "~ALL" or . == "refs/tags/v*"))
+         | select((.conditions.ref_name.exclude // []) | length == 0)
+         | select((.rules // []) | map(.type) | any(. == "update") and any(. == "deletion"))
+         | select(has("bypass_actors") and (.bypass_actors | length == 0))
+         | "ruleset \(.id), \(.name): active, covers v* tags, restricts updates and deletions, bypass list empty"') \
+         || { echo "tagrules: ruleset $id could not be read" >&2; exit 1; }
+       [ -n "$line" ] && { echo "$line"; found=yes; }
+     done
+     [ -n "$found" ] || { echo "tagrules: no ruleset protects release tags with an empty, visible bypass list" >&2; exit 1; }
+   )
+   tagrules && git tag -a v1.0.0 -m "Nekomaru 1.0.0" <commit> && git push origin v1.0.0
    ```
 
-   Check: before tagging, the first command prints `Release tags: active, bypass list
-   0`. `not shown` means the credentials are not an administrator's, and is no
-   evidence.
+   Check: `tagrules` names the ruleset by its ID and ends `bypass list empty`; only then
+   are the tag made and pushed. It refuses, and nothing is tagged, if the rulesets cannot
+   be read, if no active ruleset covers `v*` tags with both restrictions, or if the
+   bypass list is not shown: GitHub shows it only to administrators, so run it with your
+   own credentials.
 
 4. **Publish.** The tag starts `.github/workflows/release.yml`. It refuses a tag that is
    not `vMAJOR.MINOR.PATCH` (numbers without leading zeros), not annotated or not on
