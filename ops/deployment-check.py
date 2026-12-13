@@ -15,12 +15,27 @@ Files read on the host need no container:
 
 Commands:
     manifest DIR              every entry under DIR, sorted by path: its type,
-                              permissions, owner, size, SHA-256 and path
-    compare-manifests A B     exit 0 when A and B list the same entries, alike
-    count-query               the SQL that counts every table's rows, for
-                              psql -At; it gives lines "table|count"
+                              permissions, owner, size, SHA-256 and path, then
+                              an end record; refuses anything but regular
+                              files and directories
+    compare-manifests A B     exit 0 when A and B list the same entries, alike;
+                              refuses a manifest without its end record
+    count-query               the SQL that counts every table's rows and
+                              digests their contents, for psql -At; it gives
+                              lines "table|count|md5"
     compare-counts A B        exit 0 when A and B give every table the same
-                              count
+                              count and contents; --counts-only compares the
+                              counts alone
+    containers OPTIONS        reads `docker inspect` of the new instance's
+                              containers on stdin; exit 0 when they are the
+                              expected services, images, mounts and ports:
+        --root DIR            the new instance's directory
+        --images FILE         lines "service image-ID" for server, client, sql
+        --publish ADDR:PORT   the one address the client may publish
+        --services LIST       the services that must exist, comma-separated
+        --old PATH            an old instance's store, which no mount may be,
+                              contain or lie in; repeatable
+        --project NAME        the Compose project (default nekomaru)
 
 Comparisons print counts only; --show adds what differs. A manifest names the
 media files, whose names derive from the server secret: keep it private, and
@@ -28,18 +43,50 @@ share only the summary lines.
 """
 
 import hashlib
+import json
 import os
+import posixpath
+import re
 import stat
 import sys
 
+# Each table's row count and a digest of its rows as PostgreSQL prints them as
+# text, taken in any order: equal digests mean the same rows, with the same
+# values. Sequences, indexes and permissions are not compared; they come with
+# a restore that succeeded.
 COUNT_QUERY = """\
-SELECT format('%s|%s', table_name, (xpath('/row/c/text()', query_to_xml(
-    format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name),
-    false, true, '')))[1]::text)
-FROM information_schema.tables
-WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+SELECT format('%s|%s|%s', table_name,
+    (xpath('/row/c/text()', x))[1]::text, (xpath('/row/d/text()', x))[1]::text)
+FROM (
+    SELECT table_name, query_to_xml(format(
+        'SELECT count(*) AS c, md5(coalesce(string_agg(md5(t::text), '','' '
+        'ORDER BY md5(t::text)), '''')) AS d FROM %I.%I AS t',
+        table_schema, table_name), false, true, '') AS x
+    FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+) AS tables
 ORDER BY table_name;
 """
+
+END = "# end of manifest"
+END_LINE = re.compile(
+    r"\A# end of manifest: (\d+) entries, sha256 ([0-9a-f]{64})\Z"
+)
+ENTRY = re.compile(
+    r"\A(?:f\t[0-7]{4}\t\d+:\d+\t\d+\t[0-9a-f]{64}"
+    r"|d\t[0-7]{4}\t\d+:\d+\t-\t-)\t([^\t]+)\Z"
+)
+
+# What the new instance's containers mount: the source below --root, the
+# destination, and whether it is writable.
+EXPECTED_MOUNTS = {
+    "sql": {("database", "/var/lib/postgresql", True)},
+    "server": {
+        ("data", "/data", True),
+        ("config.yaml", "/opt/app/config.yaml", False),
+    },
+    "client": {("data", "/data", False)},
+}
 
 
 class Stop(Exception):
@@ -59,7 +106,8 @@ def file_digest(path):
 
 
 def entry(root, rel):
-    """One manifest line for `rel` under `root`, which is not followed."""
+    """One manifest line for `rel` under `root`, or None for an entry that is
+    neither a regular file nor a directory, which is not followed."""
     full = os.path.join(root, rel)
     info = os.lstat(full)
     mode = stat.S_IMODE(info.st_mode)
@@ -67,28 +115,14 @@ def entry(root, rel):
         kind, size, digest = "f", str(info.st_size), file_digest(full)
     elif stat.S_ISDIR(info.st_mode):
         kind, size, digest = "d", "-", "-"
-    elif stat.S_ISLNK(info.st_mode):
-        target = os.readlink(full)
-        kind = "l"
-        size = str(len(target))
-        digest = hashlib.sha256(target.encode("utf-8", "surrogateescape"))
-        digest = digest.hexdigest()
     else:
-        kind, size, digest = "o", "-", "-"
-    return "\t".join(
-        (
-            kind,
-            "%04o" % mode,
-            "%d:%d" % (info.st_uid, info.st_gid),
-            size,
-            digest,
-            escape(rel),
-        )
-    )
+        return None
+    owner = "%d:%d" % (info.st_uid, info.st_gid)
+    return "\t".join((kind, "%04o" % mode, owner, size, digest, escape(rel)))
 
 
 def manifest_lines(root):
-    if not os.path.isdir(root):
+    if os.path.islink(root) or not os.path.isdir(root):
         raise Stop("%s is not a directory" % root)
     # The top directory too: its owner and permissions decide what a server
     # can create in it.
@@ -99,52 +133,82 @@ def manifest_lines(root):
         # manifest, and out of the comparison with it.
         raise error
 
+    # A link to a directory is listed among `dirs`; the walk does not follow
+    # it, and it is refused below with every other link.
     for parent, dirs, files in os.walk(root, onerror=unreadable):
-        # A link to a directory is listed as a link, not walked.
-        names = dirs + files
-        dirs[:] = [
-            name
-            for name in dirs
-            if not os.path.islink(os.path.join(parent, name))
-        ]
-        for name in names:
+        for name in dirs + files:
             rels.append(os.path.relpath(os.path.join(parent, name), root))
-    return [entry(root, rel) for rel in sorted(rels)]
+    lines, links, others = [], 0, 0
+    for rel in sorted(rels):
+        line = entry(root, rel)
+        if line is not None:
+            lines.append(line)
+        elif os.path.islink(os.path.join(root, rel)):
+            links += 1
+        else:
+            others += 1
+    if links or others:
+        # A link copied as a link can lead the new instance back into the old
+        # store, and a special file is not media: neither is supported.
+        raise Stop(
+            "%s holds %d symbolic links and %d other special files; only "
+            "regular files and directories are supported. List them with: "
+            "find <directory> ! -type f ! -type d" % (root, links, others)
+        )
+    return lines
+
+
+def manifest_bytes(lines):
+    """The manifest: its lines, then an end record with their count and the
+    SHA-256 of everything before it, so a cut or changed file is refused."""
+    body = "".join(line + "\n" for line in lines)
+    body = body.encode("utf-8", "surrogateescape")
+    end = "%s: %d entries, sha256 %s\n" % (
+        END,
+        len(lines),
+        hashlib.sha256(body).hexdigest(),
+    )
+    return body + end.encode("ascii")
 
 
 def cmd_manifest(args):
     if len(args) != 1:
         raise Stop("manifest takes one directory")
     lines = manifest_lines(args[0])
-    for line in lines:
-        print(line)
-    files = sum(1 for line in lines if line.startswith("f\t"))
-    size = sum(
-        int(line.split("\t")[3]) for line in lines if line.startswith("f\t")
-    )
+    sys.stdout.flush()
+    sys.stdout.buffer.write(manifest_bytes(lines))
+    sys.stdout.buffer.flush()
+    files = [line.split("\t") for line in lines if line.startswith("f\t")]
     print(
-        "manifest: %d entries, %d files, %d bytes" % (len(lines), files, size),
+        "manifest: %d entries, %d files, %d bytes"
+        % (len(lines), len(files), sum(int(fields[3]) for fields in files)),
         file=sys.stderr,
     )
     return 0
 
 
 def read_manifest(path):
+    with open(path, "rb") as handle:
+        text = handle.read().decode("utf-8", "surrogateescape")
+    lines = text[:-1].split("\n") if text.endswith("\n") else None
+    end = END_LINE.match(lines[-1]) if lines else None
+    if not end:
+        # As when the command that wrote it failed, or the file was cut.
+        raise Stop("%s has no end record; it is not a whole manifest" % path)
+    body = lines[:-1]
+    digest = "".join(line + "\n" for line in body)
+    digest = hashlib.sha256(digest.encode("utf-8", "surrogateescape"))
+    if int(end.group(1)) != len(body) or digest.hexdigest() != end.group(2):
+        raise Stop("%s does not match its end record" % path)
     entries = {}
-    with open(path, encoding="utf-8", errors="surrogateescape") as handle:
-        for number, line in enumerate(handle, 1):
-            line = line.rstrip("\n")
-            if not line:
-                continue
-            fields = line.split("\t")
-            if len(fields) != 6:
-                raise Stop(
-                    "%s line %d is not a manifest line" % (path, number)
-                )
-            entries[fields[5]] = tuple(fields[:5])
+    for number, line in enumerate(body, 1):
+        match = ENTRY.match(line)
+        if not match:
+            raise Stop("%s line %d is not a manifest line" % (path, number))
+        if match.group(1) in entries:
+            raise Stop("%s line %d repeats a path" % (path, number))
+        entries[match.group(1)] = tuple(line.split("\t")[:5])
     if "." not in entries:
-        # Every manifest lists its top directory: an empty or cut-short file is
-        # not one, as when the command that wrote it failed.
         raise Stop("%s lists no top directory; it is not a manifest" % path)
     return entries
 
@@ -212,10 +276,19 @@ def read_counts(path):
             line = line.strip()
             if not line:
                 continue
-            table, sep, count = line.rpartition("|")
-            if not sep or not table or not count.isdigit():
-                raise Stop("%s line %d is not 'table|count'" % (path, number))
-            counts[table] = int(count)
+            fields = line.rsplit("|", 2)
+            if (
+                len(fields) != 3
+                or not fields[0]
+                or not fields[1].isdigit()
+                or not re.fullmatch(r"[0-9a-f]{32}", fields[2])
+            ):
+                raise Stop(
+                    "%s line %d is not 'table|count|md5'" % (path, number)
+                )
+            if fields[0] in counts:
+                raise Stop("%s line %d repeats a table" % (path, number))
+            counts[fields[0]] = (int(fields[1]), fields[2])
     if not counts:
         raise Stop("%s holds no table" % path)
     return counts
@@ -223,15 +296,198 @@ def read_counts(path):
 
 def cmd_compare_counts(args):
     args, show = split_show(args)
+    counts_only = "--counts-only" in args
+    args = [arg for arg in args if arg != "--counts-only"]
     if len(args) != 2:
         raise Stop("compare-counts takes two count files")
     first, second = read_counts(args[0]), read_counts(args[1])
+    if counts_only:
+        print("compared: row counts only")
+        first = {table: value[0] for table, value in first.items()}
+        second = {table: value[0] for table, value in second.items()}
+        rows = sum(first.values()), sum(second.values())
+    else:
+        print("compared: row counts and contents")
+        rows = (
+            sum(value[0] for value in first.values()),
+            sum(value[0] for value in second.values()),
+        )
     status = report("tables", first, second, show)
-    print(
-        "rows: first %d, second %d"
-        % (sum(first.values()), sum(second.values()))
-    )
+    print("rows: first %d, second %d" % rows)
     return status
+
+
+def parse_options(args, required, repeatable):
+    options = {name: [] for name in repeatable}
+    if len(args) % 2:
+        raise Stop("%s needs a value" % args[-1])
+    for name, value in zip(args[::2], args[1::2]):
+        if name not in required and name not in repeatable:
+            raise Stop("unknown option %s" % name)
+        if value.startswith("--"):
+            raise Stop("%s needs a value" % name)
+        if name in repeatable:
+            options[name].append(value)
+        elif name in options:
+            raise Stop("%s given twice" % name)
+        else:
+            options[name] = value
+    missing = [name for name in required if name not in options]
+    if missing:
+        raise Stop("missing %s" % ", ".join(missing))
+    return options
+
+
+def image_id(value):
+    return (value or "").strip().removeprefix("sha256:")
+
+
+def read_images(path):
+    images = {}
+    with open(path, encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            fields = line.split()
+            if not fields:
+                continue
+            if (
+                len(fields) != 2
+                or fields[0] not in EXPECTED_MOUNTS
+                or fields[0] in images
+                or not re.fullmatch(r"[0-9a-f]{64}", image_id(fields[1]))
+            ):
+                raise Stop(
+                    "%s line %d is not 'service image-ID'" % (path, number)
+                )
+            images[fields[0]] = image_id(fields[1])
+    if set(images) != set(EXPECTED_MOUNTS):
+        raise Stop("%s must name server, client and sql" % path)
+    return images
+
+
+def overlaps(first, second):
+    """Whether one path is the other, or lies inside it."""
+    return (
+        first == second
+        or first.startswith(second.rstrip("/") + "/")
+        or second.startswith(first.rstrip("/") + "/")
+    )
+
+
+def container_problems(container, service, options, images, old):
+    """What differs in one container from what its service must be."""
+    problems = []
+    host = container.get("HostConfig") or {}
+    if image_id(container.get("Image")) != images[service]:
+        problems.append("runs another image than the release's")
+    mounts = set()
+    for mount in container.get("Mounts") or []:
+        source = posixpath.normpath(mount.get("Source") or "")
+        mounts.add(
+            (
+                (mount.get("Type") or "").lower(),
+                source,
+                posixpath.normpath(mount.get("Destination") or ""),
+                bool(mount.get("RW")),
+            )
+        )
+        if any(overlaps(source, store) for store in old):
+            problems.append("mounts %s, an old store" % source)
+    expected = {
+        ("bind", posixpath.join(options["--root"], source), target, writable)
+        for source, target, writable in EXPECTED_MOUNTS[service]
+    }
+    for mount in sorted(mounts - expected):
+        problems.append("mounts %s at %s, not expected" % mount[1:3])
+    for mount in sorted(expected - mounts):
+        problems.append("does not mount %s at %s as expected" % mount[1:3])
+    bindings = {}
+    for port, binds in (host.get("PortBindings") or {}).items():
+        for bind in binds or []:
+            address = bind.get("HostIp") or "0.0.0.0"
+            bindings.setdefault(port, []).append(
+                "%s:%s" % (address, bind.get("HostPort"))
+            )
+    wanted = {"80/tcp": [options["--publish"]]} if service == "client" else {}
+    if host.get("PublishAllPorts"):
+        problems.append("publishes all its ports")
+    if bindings != wanted:
+        shown = "; ".join(
+            "%s -> %s" % (port, ", ".join(binds))
+            for port, binds in sorted(bindings.items())
+        )
+        problems.append("publishes %s" % (shown or "nothing"))
+    if host.get("NetworkMode") == "host":
+        problems.append("uses the host's network")
+    if host.get("Privileged"):
+        problems.append("is privileged")
+    if host.get("VolumesFrom"):
+        problems.append("borrows another container's mounts")
+    return problems
+
+
+def cmd_containers(args):
+    options = parse_options(
+        args,
+        ("--root", "--images", "--publish", "--services"),
+        ("--old", "--project"),
+    )
+    project = (options["--project"] or ["nekomaru"])[-1]
+    root = options["--root"]
+    if not root.startswith("/") or posixpath.normpath(root) != root:
+        raise Stop("--root must be an absolute, normal path")
+    if not re.fullmatch(r"[0-9a-fA-F.:\[\]]+:\d{1,5}", options["--publish"]):
+        raise Stop("--publish must be ADDRESS:PORT")
+    services = options["--services"].split(",")
+    if not set(services) <= set(EXPECTED_MOUNTS):
+        raise Stop("--services lists server, client or sql")
+    old = sorted({posixpath.normpath(path) for path in options["--old"]})
+    if not old or not all(path.startswith("/") for path in old):
+        raise Stop("--old names each old store by its absolute path")
+    images = read_images(options["--images"])
+    try:
+        containers = json.load(sys.stdin)
+    except ValueError:
+        raise Stop("stdin is not `docker inspect` output")
+    if not isinstance(containers, list) or not containers:
+        raise Stop("stdin lists no container")
+    problems, seen = [], {}
+    for container in containers:
+        labels = (container.get("Config") or {}).get("Labels") or {}
+        name = (container.get("Name") or "?").lstrip("/")
+        service = labels.get("com.docker.compose.service")
+        if labels.get("com.docker.compose.project") != project:
+            problems.append("%s: not in project %s" % (name, project))
+        elif service not in services:
+            problems.append("%s: service %s not expected" % (name, service))
+        elif service in seen:
+            problems.append("%s: a second %s container" % (name, service))
+        else:
+            seen[service] = name
+            found = container_problems(
+                container, service, options, images, old
+            )
+            print(
+                "%s: %s, %s: %s"
+                % (
+                    service,
+                    name,
+                    (container.get("State") or {}).get("Status", "?"),
+                    "NOT as expected" if found else "as expected",
+                )
+            )
+            problems.extend("%s: %s" % (name, problem) for problem in found)
+    problems.extend(
+        "no %s container" % service
+        for service in services
+        if service not in seen
+    )
+    for problem in problems:
+        print("refused: %s" % problem)
+    if problems:
+        print("containers: REFUSED")
+        return 1
+    print("containers: as expected")
+    return 0
 
 
 COMMANDS = {
@@ -239,6 +495,7 @@ COMMANDS = {
     "compare-manifests": cmd_compare_manifests,
     "count-query": cmd_count_query,
     "compare-counts": cmd_compare_counts,
+    "containers": cmd_containers,
 }
 
 

@@ -668,7 +668,7 @@ A reading of the change before its review found these; each is corrected.
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** In Review (built 2026-12-11)
+**Status:** In Review (built 2026-12-11; review round 1 corrected 2026-12-12)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -841,5 +841,81 @@ procedure was rehearsed again as corrected.
   network, as root (1 skipped) and as an ordinary user; black, isort and flake8 pass at
   CI's settings; the document links resolve.
 
+### Review round 1 corrections — 2026-12-12
+
+[Round 1](reviews/T-041.md#round-1) requested changes; all five findings are corrected,
+and the procedure was rehearsed again, forward, back, and back from six points part-way
+through ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), Compose could change the old instance
+  before the checks.** Compose now runs only through `newcompose`, which names the
+  project, compose file and settings file and runs under `env -i`, so no variable from
+  the shell reaches it (`COMPOSE_ENV_FILES` and every other one included). It only
+  creates containers (`up --no-start --no-deps --no-recreate`), and in its own blocks.
+  Before anything is created, step 4 checks that the settings are complete, that no old
+  container is in project `nekomaru`, and that the project is empty. Before any new
+  container starts, `newgate` runs a new command of the tool, `containers`, on `docker
+  inspect` of the project. It requires exactly the services named, each running the
+  release's image by ID (from `images.txt`, recorded from the digests you pulled), with
+  exactly its own mounts under `<new>`, none of them an old store, as written or as
+  resolved, and no host network, privilege or borrowed mounts. Only then does `docker
+  start` start that one container: no Compose command starts anything.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the client opened before its binding was
+  checked.** The new client is created on a check address, `127.0.0.1:<check port>`,
+  which the access proxy does not reach, so the instance stays closed through the
+  rotation and the checks. `newgate` requires the client to publish exactly that address
+  and nothing else, and runs again just before the rotation's step 15 starts it. Step 8
+  checks through the check address, from the host and in a browser through an SSH
+  tunnel. Step 9 is the decision to accept: it re-creates the client with the old
+  address, checks it, starts it, and compares the address with the old client's. The
+  page says that reopening is acceptance, and that a rollback after it discards users'
+  writes.
+- **[T-041-F003](reviews/T-041.md#t-041-f003), an early rollback could leave
+  PostgreSQL stopped.** The rollback now acts on what exists, not on how far the window
+  got. It stops the project's containers with plain Docker (none before step 5), always
+  starts the old database and waits until it answers, and compares the database and
+  the media store only against the records the window made. It says so when there is
+  none. It checks that the old stores are closed before it starts the old server and
+  client. Step 3 records the old store before copying, so a failed copy leaves the
+  record in place. Step 1 changes the policies only after recording all three.
+- **[T-041-F004](reviews/T-041.md#t-041-f004), the media comparison accepted incomplete
+  records.** A manifest ends with a record of its entry count and the SHA-256 of its
+  lines. `compare-manifests` refuses a manifest without it, one cut anywhere, one with a
+  line removed or changed under it, malformed lines, and a path listed twice. `manifest`
+  supports regular files and directories only: it refuses a store holding a symbolic
+  link or a special file, or that is itself a link. Before the window, the page has the
+  maintainer look for such entries.
+- **[T-041-F005](reviews/T-041.md#t-041-f005), nothing excluded other writers.** A new
+  helper, `oldclosed`, lists every container that mounts an old store, as written or
+  resolved, and every container on the old database's networks. It also reports the
+  database's published ports and network mode, and host processes with a file open in a
+  store. It passes only when that is the old instance alone. It runs at step 1, before
+  the backup, and again before a rollback reopens. Step 2 refuses another database
+  session. The counts now carry a digest of each table's rows, so a row changed with its
+  table's count unchanged shows. Taken before and after the dump, they show that nothing
+  was written while it ran. The page says what the digests cover (rows as PostgreSQL
+  prints them) and what they do not (sequences, indexes, permissions). Step 6 compares
+  counts alone, since the migrations change rows' contents. Before the window, the
+  page lists the host's scheduled jobs that name the stores, for the maintainer to pause
+  any that write.
+- **Rehearsal, third run** (2026-12-12): every block of the page as written, with
+  podman, podman-compose and the release images built from scratch from `46b6f260`.
+  Steps 5 and 6 ran in a shell exporting upstream's settings. Forward to the reopening,
+  then back. The six partial windows each rolled back to identical stores and the old
+  instance in service: after step 1, after step 2, during the copy, while recording the
+  old store, with the new database running, and with the new server running. The
+  negative checks were refused as they should be: `newgate` refused a `PORT` without an
+  address, `MOUNT_DATA` and `MOUNT_SQL` at the old stores, and upstream's image. Step 4
+  noticed a container already in the project. `oldclosed` refused a host process with a
+  file open, another container mounting the store, and another on the database's
+  network. A row changed under an unchanged count was found. The contents digests of all
+  23 tables matched between PostgreSQL 11.22 and 19.0. The run found two faults, both
+  corrected and run again: `newgate` named old stores only as resolved, and a rollback
+  without a record printed the tool's error.
+- **Results:** the operations tools' 56 tests (41 before, 15 new) pass in the release
+  server image without network, as root (1 skipped) and as an ordinary user. black,
+  isort and flake8 pass at CI's settings, and the document links resolve.
+- **Not verified:** Docker Engine and Docker Compose v2 themselves, which this machine
+  does not have; a copy of production's data; and the browser and access proxy, for
+  which API requests stood in.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).

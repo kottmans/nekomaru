@@ -3,6 +3,8 @@
 # Copy this file and env.example (as .env) into a directory of the new
 # instance's own, beside a copy of the old instance's config.yaml. Every image
 # is named by digest (OPS-002), so the same .env always starts the same code.
+# Run it through DEPLOYMENT's newcompose, which passes no variable from the
+# shell, and only to create containers: each is checked before it starts.
 services:
 
   server:

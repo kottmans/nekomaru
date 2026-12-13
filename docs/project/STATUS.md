@@ -29,15 +29,19 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- Phase 5's preparation, built 2026-12-11, committed locally, not pushed, and waiting
-  for one review:
+- Phase 5's preparation, built 2026-12-11, committed locally, not pushed. Review round 1
+  (2026-12-12) approved T-042 and requested changes to T-040 and T-041; both were
+  corrected the same day and wait for round 2:
   - [T-040](TASKS.md#t-040): release images pinned by digest and version, rebuilt
     identically, and published by a release workflow only for a release tag
-    ([OPS-002](DECISIONS.md#ops-002));
+    ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset protects release tags, and
+    each image only after its tag and the registry are checked at its push;
   - [T-041](TASKS.md#t-041): [DEPLOYMENT](../DEPLOYMENT.md) and [RELEASE](../RELEASE.md),
-    with a tool that proves the window's copies, rehearsed forward and back on a
-    throwaway instance set up as production is, then corrected after a reading and
-    rehearsed again as corrected;
+    with a tool that proves the window's copies and checks each new container before it
+    starts. Rewritten after round 1: the new client stays on a check address until the
+    maintainer reopens, other writers to the old stores are excluded, and the rollback
+    works from any point. Rehearsed a third time forward and back, and back from six
+    points part-way through.
 
 ## Completed
 
@@ -169,10 +173,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Review round 1 of [T-040](TASKS.md#t-040) (versioned, reproducible release images),
-   [T-041](TASKS.md#t-041) (the deployment, backup and rollback procedure, rehearsed
-   forward and back) and [T-042](COMPLETED_TASKS.md#t-042) (the rotation tool's `verify` on
-   Nekomaru's server), built 2026-12-11, together.
+1. Review round 2 of [T-040](TASKS.md#t-040) and [T-041](TASKS.md#t-041), with the
+   importer's T-017; then the maintainer's approval to push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with

@@ -578,8 +578,14 @@ A release reaches production by [DEPLOYMENT](../DEPLOYMENT.md) (T-041): the new 
 runs from `deploy/docker-compose.yml` in a directory of its own, beside the old one,
 with a database restored from a dump into PostgreSQL 19 and a copy of the media store,
 so the old instance's database and media are never written and a rollback is starting
-it again. `ops/deployment-check.py` proves the copies: a manifest of every file with its
-owner, permissions and SHA-256, and every table's row count, compared before and after.
+it again. Compose runs with only the new instance's project, file and settings, and only
+creates containers; each is checked before it starts (its project, image, mounts and
+published address), and the new client publishes a check address the access proxy does
+not reach until the maintainer accepts and reopens. Before the backup, and again before a
+rollback reopens, the procedure checks that nothing but the old instance can reach its
+stores. `ops/deployment-check.py` proves the copies: a manifest of every file with its
+owner, permissions and SHA-256, closed by an end record, and every table's row count with
+a digest of its rows, compared before and after.
 
 <a id="arch-testing"></a>
 

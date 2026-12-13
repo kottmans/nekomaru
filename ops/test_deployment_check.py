@@ -7,10 +7,13 @@ Run with the server image, without network:
 """
 
 import contextlib
+import copy
 import importlib.util
 import io
+import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 
@@ -22,11 +25,28 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 
-def run(*args):
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        status = tool.main(["deployment-check.py"] + list(args))
-    return status, out.getvalue(), err.getvalue()
+class Output(io.StringIO):
+    """A text stream with a byte buffer, as sys.stdout has."""
+
+    def __init__(self):
+        super().__init__()
+        self.buffer = io.BytesIO()
+
+    def value(self):
+        text = self.buffer.getvalue().decode("utf-8", "surrogateescape")
+        return text + self.getvalue()
+
+
+def run(*args, stdin=None):
+    out, err = Output(), io.StringIO()
+    saved = sys.stdin
+    sys.stdin = io.StringIO(stdin or "")
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = tool.main(["deployment-check.py"] + list(args))
+    finally:
+        sys.stdin = saved
+    return status, out.value(), err.getvalue()
 
 
 class Manifests(unittest.TestCase):
@@ -39,7 +59,6 @@ class Manifests(unittest.TestCase):
         self.write("posts/2_fedcba9876543210.jpg", b"\xff\xd8 two")
         self.write("generated-thumbnails/1_0123456789abcdef.jpg", b"thumb")
         self.write("name with\ttab", b"odd name")
-        os.symlink("posts", os.path.join(self.store, "link-to-posts"))
 
     def tearDown(self):
         shutil.rmtree(self.work, ignore_errors=True)
@@ -52,9 +71,15 @@ class Manifests(unittest.TestCase):
         status, out, err = run("manifest", root)
         self.assertEqual(status, 0, err)
         path = os.path.join(self.work, name)
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(out)
+        with open(path, "wb") as handle:
+            handle.write(out.encode("utf-8", "surrogateescape"))
         return path, out, err
+
+    def save(self, name, text):
+        path = os.path.join(self.work, name)
+        with open(path, "wb") as handle:
+            handle.write(text.encode("utf-8", "surrogateescape"))
+        return path
 
     def copy(self):
         target = os.path.join(self.work, "copy")
@@ -65,20 +90,22 @@ class Manifests(unittest.TestCase):
     def compare(self, first, second, *extra):
         return run("compare-manifests", first, second, *extra)
 
-    def test_a_manifest_lists_every_entry_sorted(self):
+    def test_a_manifest_lists_every_entry_sorted_then_its_end(self):
         path, out, err = self.manifest(self.store, "a")
         lines = out.splitlines()
-        paths = [line.split("\t", 5)[5] for line in lines]
+        self.assertRegex(
+            lines[-1], r"^# end of manifest: 8 entries, sha256 [0-9a-f]{64}$"
+        )
+        paths = [line.split("\t", 5)[5] for line in lines[:-1]]
         self.assertEqual(paths, sorted(paths))
         self.assertEqual(paths[0], ".")
-        kinds = {line.split("\t")[5]: line.split("\t")[0] for line in lines}
+        kinds = {
+            line.split("\t")[5]: line.split("\t")[0] for line in lines[:-1]
+        }
         self.assertEqual(kinds["posts"], "d")
-        self.assertEqual(kinds["link-to-posts"], "l")
         self.assertEqual(kinds["posts/1_0123456789abcdef.png"], "f")
         self.assertIn("name with\\ttab", kinds)
         self.assertIn("4 files", err)
-        # The link is listed, not followed.
-        self.assertNotIn("link-to-posts/1_0123456789abcdef.png", kinds)
 
     def test_an_exact_copy_is_identical(self):
         first, _, _ = self.manifest(self.store, "a")
@@ -86,6 +113,14 @@ class Manifests(unittest.TestCase):
         status, out, _ = self.compare(first, second)
         self.assertEqual(status, 0)
         self.assertIn("entries: identical", out)
+
+    def test_a_name_that_is_not_utf8_is_kept(self):
+        name = os.fsdecode(b"posts/3_\xff\xfe.png")
+        self.write(name, b"bytes")
+        first, out, _ = self.manifest(self.store, "a")
+        self.assertIn(name, out)
+        second, _, _ = self.manifest(self.copy(), "b")
+        self.assertEqual(self.compare(first, second)[0], 0)
 
     def test_changed_bytes_are_different(self):
         copy = self.copy()
@@ -119,18 +154,82 @@ class Manifests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("different: posts", out)
 
-    def test_a_retargeted_link_is_different(self):
+    def test_a_manifest_cut_before_a_missing_file_is_refused(self):
+        # The review's case: the copy lacks the last file, and the first
+        # manifest was cut cleanly just before that file's line.
+        self.write("posts/z_last.png", b"last")
         copy = self.copy()
-        os.remove(os.path.join(copy, "link-to-posts"))
-        os.symlink("generated-thumbnails", os.path.join(copy, "link-to-posts"))
-        first, _, _ = self.manifest(self.store, "a")
+        os.remove(os.path.join(copy, "posts", "z_last.png"))
+        first, out, _ = self.manifest(self.store, "a")
         second, _, _ = self.manifest(copy, "b")
-        self.assertEqual(self.compare(first, second)[0], 1)
-
-    def test_a_missing_directory_is_refused(self):
-        status, _, err = run("manifest", os.path.join(self.work, "none"))
+        lines = out.splitlines(keepends=True)
+        self.assertIn("posts/z_last.png", lines[-2])
+        cut = self.save("cut", "".join(lines[:-2]))
+        status, out, err = self.compare(cut, second)
         self.assertEqual(status, 1)
-        self.assertIn("is not a directory", err)
+        self.assertEqual(out, "")
+        self.assertIn("has no end record", err)
+        # Without the end record alone, or cut inside a line, likewise.
+        for text in ("".join(lines[:-1]), "".join(lines)[:-30]):
+            status, _, err = self.compare(self.save("cut", text), second)
+            self.assertEqual(status, 1)
+            self.assertIn("has no end record", err)
+
+    def test_a_line_removed_or_changed_under_its_end_record_is_refused(self):
+        _, out, _ = self.manifest(self.store, "a")
+        lines = out.splitlines(keepends=True)
+        removed = self.save("removed", "".join(lines[:-2] + lines[-1:]))
+        changed = self.save("changed", out.replace("\t0755\t", "\t0700\t", 1))
+        for path in (removed, changed):
+            status, _, err = self.compare(path, path)
+            self.assertEqual(status, 1)
+            self.assertIn("does not match its end record", err)
+
+    def test_an_empty_manifest_is_refused(self):
+        empty = self.save("empty", "")
+        status, _, err = self.compare(empty, empty)
+        self.assertEqual(status, 1)
+        self.assertIn("has no end record", err)
+
+    def test_malformed_and_repeated_lines_are_refused(self):
+        def whole(lines):
+            return tool.manifest_bytes(lines).decode(
+                "utf-8", "surrogateescape"
+            )
+
+        _, out, _ = self.manifest(self.store, "a")
+        lines = out.splitlines()[:-1]
+        cases = {
+            "not a manifest line": ["not a manifest line"] + lines,
+            "not a manifest line ": ["l\t0777\t0:0\t5\t%s\tlink" % ("0" * 64)]
+            + lines,
+            "repeats a path": lines + [lines[-1]],
+        }
+        for expected, body in cases.items():
+            path = self.save("bad", whole(body))
+            status, _, err = self.compare(path, path)
+            self.assertEqual(status, 1)
+            self.assertIn(expected.strip(), err)
+        top = self.save("top", whole(lines[1:]))
+        self.assertIn("lists no top directory", self.compare(top, top)[2])
+
+    def test_links_and_special_files_are_refused(self):
+        os.symlink("posts", os.path.join(self.store, "link-to-posts"))
+        os.symlink("/elsewhere", os.path.join(self.store, "posts", "away"))
+        os.mkfifo(os.path.join(self.store, "fifo"))
+        status, out, err = run("manifest", self.store)
+        self.assertEqual(status, 1)
+        self.assertEqual(out, "")
+        self.assertIn("2 symbolic links and 1 other special files", err)
+        self.assertIn("find <directory> ! -type f ! -type d", err)
+
+    def test_a_top_directory_that_is_a_link_or_missing_is_refused(self):
+        link = os.path.join(self.work, "link")
+        os.symlink(self.store, link)
+        for path in (link, os.path.join(self.work, "none")):
+            status, _, err = run("manifest", path)
+            self.assertEqual(status, 1)
+            self.assertIn("is not a directory", err)
 
     def test_an_unreadable_directory_is_refused(self):
         if os.geteuid() == 0:
@@ -138,26 +237,16 @@ class Manifests(unittest.TestCase):
         locked = os.path.join(self.store, "posts")
         os.chmod(locked, 0)
         try:
-            status, _, err = run("manifest", self.store)
+            status, out, err = run("manifest", self.store)
         finally:
             os.chmod(locked, 0o755)
         self.assertEqual(status, 1)
+        self.assertEqual(out, "")
         self.assertIn("PermissionError", err)
 
-    def test_an_empty_manifest_is_refused(self):
-        empty = os.path.join(self.work, "empty")
-        open(empty, "w").close()
-        status, _, err = self.compare(empty, empty)
-        self.assertEqual(status, 1)
-        self.assertIn("lists no top directory", err)
 
-    def test_a_malformed_manifest_is_refused(self):
-        bad = os.path.join(self.work, "bad")
-        with open(bad, "w") as handle:
-            handle.write("not a manifest line\n")
-        status, _, err = self.compare(bad, bad)
-        self.assertEqual(status, 1)
-        self.assertIn("is not a manifest line", err)
+MD5_A = "0" * 32
+MD5_B = "f" * 32
 
 
 class Counts(unittest.TestCase):
@@ -173,39 +262,275 @@ class Counts(unittest.TestCase):
             handle.write(text)
         return path
 
-    def test_the_query_counts_every_public_table(self):
+    def test_the_query_counts_and_digests_every_public_table(self):
         status, out, _ = run("count-query")
         self.assertEqual(status, 0)
         self.assertIn("information_schema.tables", out)
         self.assertIn("table_schema = 'public'", out)
         self.assertIn("count(*)", out)
+        self.assertIn("string_agg(md5(t::text)", out)
+        self.assertIn("ORDER BY md5(t::text)", out)
 
-    def test_equal_counts_are_identical(self):
-        text = "alembic_version|1\npost|42\ntag|7\n"
+    def test_equal_counts_and_contents_are_identical(self):
+        text = "alembic_version|1|%s\npost|42|%s\ntag|7|%s\n" % (
+            MD5_A,
+            MD5_B,
+            MD5_A,
+        )
         first = self.counts("a", text)
         second = self.counts("b", text)
         status, out, _ = run("compare-counts", first, second)
         self.assertEqual(status, 0)
+        self.assertIn("compared: row counts and contents", out)
         self.assertIn("tables: identical", out)
         self.assertIn("rows: first 50, second 50", out)
 
-    def test_a_different_count_or_table_is_different(self):
-        first = self.counts("a", "post|42\ntag|7\n")
-        second = self.counts("b", "post|41\nsnapshot|0\n")
+    def test_changed_contents_with_the_same_counts_are_different(self):
+        first = self.counts("a", "post|42|%s\n" % MD5_A)
+        second = self.counts("b", "post|42|%s\n" % MD5_B)
         status, out, _ = run("compare-counts", first, second, "--show")
         self.assertEqual(status, 1)
         self.assertIn("different: post", out)
-        self.assertIn("only in first: tag", out)
-        self.assertIn("only in second: snapshot", out)
+        status, out, _ = run("compare-counts", first, second, "--counts-only")
+        self.assertEqual(status, 0)
+        self.assertIn("compared: row counts only", out)
+        self.assertIn("tables: identical", out)
+        self.assertIn("rows: first 42, second 42", out)
 
-    def test_malformed_or_empty_counts_are_refused(self):
-        bad = self.counts("bad", "post 42\n")
-        good = self.counts("good", "post|42\n")
-        self.assertIn(
-            "is not 'table|count'", run("compare-counts", bad, good)[2]
+    def test_a_different_count_or_table_is_different(self):
+        first = self.counts("a", "post|42|%s\ntag|7|%s\n" % (MD5_A, MD5_A))
+        second = self.counts(
+            "b", "post|41|%s\nsnapshot|0|%s\n" % (MD5_A, MD5_A)
         )
+        for extra in ((), ("--counts-only",)):
+            status, out, _ = run(
+                "compare-counts", first, second, "--show", *extra
+            )
+            self.assertEqual(status, 1)
+            self.assertIn("different: post", out)
+            self.assertIn("only in first: tag", out)
+            self.assertIn("only in second: snapshot", out)
+
+    def test_malformed_repeated_or_empty_counts_are_refused(self):
+        good = self.counts("good", "post|42|%s\n" % MD5_A)
+        for text in (
+            "post 42\n",
+            "post|42\n",
+            "post|42|xyz\n",
+            "|42|%s\n" % MD5_A,
+        ):
+            bad = self.counts("bad", text)
+            self.assertIn(
+                "is not 'table|count|md5'", run("compare-counts", bad, good)[2]
+            )
+        twice = self.counts("twice", "post|1|%s\npost|1|%s\n" % (MD5_A, MD5_A))
+        self.assertIn("repeats a table", run("compare-counts", twice, good)[2])
         empty = self.counts("empty", "\n")
         self.assertIn("holds no table", run("compare-counts", empty, good)[2])
+
+
+ROOT = "/srv/nekomaru"
+OLD = ["/srv/szurubooru/data", "/srv/szurubooru/sql"]
+IDS = {"server": "a" * 64, "client": "b" * 64, "sql": "c" * 64}
+
+
+def container(service, mounts, ports=None):
+    return {
+        "Name": "/nekomaru-%s-1" % service,
+        "Image": "sha256:" + IDS[service],
+        "Config": {
+            "Labels": {
+                "com.docker.compose.project": "nekomaru",
+                "com.docker.compose.service": service,
+            }
+        },
+        "State": {"Status": "created"},
+        "HostConfig": {
+            "PortBindings": ports or {},
+            "NetworkMode": "nekomaru_default",
+            "Privileged": False,
+            "PublishAllPorts": False,
+            "VolumesFrom": None,
+        },
+        "Mounts": [
+            {
+                "Type": "bind",
+                "Source": source,
+                "Destination": target,
+                "Mode": "",
+                "RW": writable,
+                "Propagation": "rprivate",
+            }
+            for source, target, writable in mounts
+        ],
+    }
+
+
+def instance():
+    """`docker inspect` of the new instance as DEPLOYMENT creates it."""
+    return [
+        container("sql", [(ROOT + "/database", "/var/lib/postgresql", True)]),
+        container(
+            "server",
+            [
+                (ROOT + "/data", "/data", True),
+                (ROOT + "/config.yaml", "/opt/app/config.yaml", False),
+            ],
+        ),
+        container(
+            "client",
+            [(ROOT + "/data", "/data", False)],
+            {"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8291"}]},
+        ),
+    ]
+
+
+class Containers(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp()
+        self.images = os.path.join(self.work, "images.txt")
+        with open(self.images, "w") as handle:
+            for name, value in IDS.items():
+                handle.write("%s sha256:%s\n" % (name, value))
+
+    def tearDown(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def check(self, containers, services="sql,server,client", **options):
+        args = [
+            "containers",
+            "--root",
+            options.get("root", ROOT),
+            "--images",
+            self.images,
+            "--publish",
+            options.get("publish", "127.0.0.1:8291"),
+            "--services",
+            services,
+        ]
+        for path in OLD:
+            args += ["--old", path]
+        return run(*args, stdin=json.dumps(containers))
+
+    def refused(self, containers, reason, **options):
+        status, out, err = self.check(containers, **options)
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("containers: REFUSED", out)
+        self.assertIn(reason, out)
+        return out
+
+    def test_the_created_instance_is_as_expected(self):
+        status, out, err = self.check(instance())
+        self.assertEqual(status, 0, out + err)
+        self.assertIn("client: nekomaru-client-1, created: as expected", out)
+        self.assertIn("containers: as expected", out)
+
+    def test_the_database_alone_before_the_rest_is_created(self):
+        status, out, _ = self.check(instance()[:1], services="sql")
+        self.assertEqual(status, 0, out)
+        self.refused(instance()[:1], "no server container")
+
+    def test_podman_image_ids_without_their_prefix(self):
+        containers = instance()
+        for item in containers:
+            item["Image"] = item["Image"].removeprefix("sha256:")
+        self.assertEqual(self.check(containers)[0], 0)
+
+    def test_another_image_is_refused(self):
+        containers = instance()
+        containers[1]["Image"] = "sha256:" + "9" * 64
+        self.refused(containers, "runs another image than the release's")
+
+    def test_an_old_store_mounted_is_refused(self):
+        containers = instance()
+        containers[1]["Mounts"][0]["Source"] = OLD[0]
+        out = self.refused(containers, "mounts /srv/szurubooru/data, an old")
+        self.assertEqual(out.count("an old store"), 1)
+        self.assertIn("does not mount /srv/nekomaru/data at /data", out)
+
+    def test_a_new_directory_inside_an_old_store_is_refused(self):
+        root = OLD[0] + "/new"
+        containers = json.loads(json.dumps(instance()).replace(ROOT, root))
+        self.refused(containers, "an old store", root=root)
+
+    def test_an_extra_missing_or_writable_mount_is_refused(self):
+        extra = instance()
+        extra[0]["Mounts"].append(
+            {
+                "Type": "volume",
+                "Source": "/var/lib/docker/volumes/x/_data",
+                "Destination": "/var/lib/postgresql/data",
+                "RW": True,
+            }
+        )
+        self.refused(extra, "mounts /var/lib/docker/volumes/x/_data at")
+        missing = instance()
+        del missing[1]["Mounts"][1]
+        self.refused(missing, "does not mount /srv/nekomaru/config.yaml")
+        writable = instance()
+        writable[2]["Mounts"][0]["RW"] = True
+        self.refused(writable, "mounts /srv/nekomaru/data at /data, not")
+
+    def test_the_client_must_publish_only_the_given_address(self):
+        everywhere = instance()
+        everywhere[2]["HostConfig"]["PortBindings"]["80/tcp"][0]["HostIp"] = ""
+        self.refused(everywhere, "publishes 80/tcp -> 0.0.0.0:8291")
+        self.refused(
+            instance(),
+            "publishes 80/tcp -> 127.0.0.1:8291",
+            publish="127.0.0.1:8290",
+        )
+        twice = instance()
+        twice[2]["HostConfig"]["PortBindings"]["80/tcp"].append(
+            {"HostIp": "::1", "HostPort": "8291"}
+        )
+        self.refused(twice, "::1:8291")
+        server = instance()
+        server[1]["HostConfig"]["PortBindings"] = {
+            "6666/tcp": [{"HostIp": "127.0.0.1", "HostPort": "6666"}]
+        }
+        self.refused(server, "nekomaru-server-1: publishes 6666/tcp")
+        everything = instance()
+        everything[0]["HostConfig"]["PublishAllPorts"] = True
+        self.refused(everything, "nekomaru-sql-1: publishes all its ports")
+
+    def test_host_network_privilege_and_borrowed_mounts_are_refused(self):
+        for key, value, reason in (
+            ("NetworkMode", "host", "uses the host's network"),
+            ("Privileged", True, "is privileged"),
+            ("VolumesFrom", ["old_server_1"], "borrows another container's"),
+        ):
+            containers = copy.deepcopy(instance())
+            containers[1]["HostConfig"][key] = value
+            self.refused(containers, reason)
+
+    def test_other_projects_and_unexpected_services_are_refused(self):
+        other = instance()
+        other[0]["Config"]["Labels"]["com.docker.compose.project"] = "old"
+        out = self.refused(other, "not in project nekomaru")
+        self.assertIn("no sql container", out)
+        twice = instance() + [instance()[0]]
+        self.refused(twice, "a second sql container")
+        self.refused(
+            instance(), "service client not expected", services="sql,server"
+        )
+
+    def test_bad_options_and_input_are_refused(self):
+        for options, reason in (
+            ({"root": "relative"}, "--root must be"),
+            ({"root": ROOT + "/"}, "--root must be"),
+            ({"publish": "8291"}, "--publish must be"),
+        ):
+            status, _, err = self.check(instance(), **options)
+            self.assertEqual(status, 1)
+            self.assertIn(reason, err)
+        status, _, err = run("containers", "--root", ROOT, stdin="[]")
+        self.assertIn("missing --images, --publish, --services", err)
+        status, _, err = self.check([])
+        self.assertIn("stdin lists no container", err)
+        with open(self.images, "w") as handle:
+            handle.write("server sha256:\nclient x\n")
+        self.assertIn("is not 'service image-ID'", self.check(instance())[2])
 
 
 if __name__ == "__main__":
