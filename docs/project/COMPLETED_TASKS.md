@@ -3858,7 +3858,7 @@ Now:
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
-**Relevant context:** found while rehearsing [T-041](TASKS.md#t-041) (2026-12-11);
+**Relevant context:** found while rehearsing [T-041](#t-041) (2026-12-11);
 `ops/secret-rotation.py` (T-013); [T-034](COMPLETED_TASKS.md#t-034), which put a version
 token in a changed post's file names
 **Risk:** Medium — the secret rotation in the Phase 5 window
@@ -4149,3 +4149,511 @@ are done.
   repositories' blocks behaved the same.
 
 Review round 2 approved T-043 ([record](reviews/T-043.md#round-2)).
+
+<a id="t-041"></a>
+
+## T-041 — Write and rehearse the deployment, backup and rollback procedure
+
+**Status:** Complete; approved in its own review (round 7, under the Critical-only cap)
+**Owner:** Implementer; the maintainer performs every production step
+**Phase:** 5
+**Depends on:** T-040 (the images it deploys)
+**Relevant context:** NFR-005, REQ-003; [T-010's deployment plan](TASKS.md#t-010);
+[T-012](TASKS.md#t-012); [OPERATIONS](../OPERATIONS.md) (the secret rotation)
+**Risk:** High — production data
+
+### Problem
+
+NFR-005 requires a tested upgrade and rollback procedure for every release, including a
+database backup. The Phase 5 window moves production from upstream's images on
+PostgreSQL 11 to Nekomaru's on PostgreSQL 19 in five steps (T-010), and T-012 found that a
+rollback must restore the database and the media store as a pair.
+
+### Scope
+
+- `docs/DEPLOYMENT.md`: the window step by step, for the maintainer: read-only commands
+  that find the containers, images and paths; the backup of the database and the media
+  together; the restore into PostgreSQL 19; the new images, pinned by digest; the secret
+  rotation (OPERATIONS); the final checks; and the rollback. Every step that changes
+  something is followed by a check with its expected result.
+- `docs/RELEASE.md`: how a release is cut, published and recorded.
+- Tools in `ops/`, with tests, for the checks that are easy to get wrong by hand: a
+  manifest of the media store compared before and after, and the row counts of every
+  table compared between the old and the new database.
+- A rehearsal of the whole procedure, forward and back, on a throwaway instance that
+  starts as production does: upstream's code at the baseline (`2c4686b8`) on PostgreSQL
+  11, with synthetic data. The rehearsal on a copy of production data waits for the
+  maintainer's recorded decision (T-012, AGENTS §7).
+
+### Acceptance criteria
+
+- Followed as written on the throwaway instance, DEPLOYMENT moves it to Nekomaru on
+  PostgreSQL 19 with every table's rows and every media file accounted for, the
+  migrations applied and the smoke test passing; and the rollback returns it to the
+  original images on PostgreSQL 11 with its original database and media, as the tools
+  confirm.
+- The tools have tests; the rehearsal's results are recorded.
+
+### Implementation record — 2026-12-11
+
+- **`deploy/docker-compose.yml` and `deploy/env.example`:** the new instance's three
+  services, every image by digest from `.env`, PostgreSQL 19's data mounted at
+  `/var/lib/postgresql`, the old instance's database settings and published address
+  kept. Compose refuses to start with any setting missing.
+- **`ops/deployment-check.py`:** `manifest` lists every entry under a directory, top
+  included, with its type, permissions, owner, size and SHA-256, links listed and not
+  followed; `compare-manifests` and `compare-counts` exit 0 only when the two match, and
+  print counts unless asked for the differences, since a manifest names files whose names
+  derive from the secret; `count-query` prints the SQL that counts every table's rows on
+  PostgreSQL 11 and 19 alike.
+- **`docs/DEPLOYMENT.md`:** before the window (what is needed, finding the old instance,
+  the duplicate count, the helpers); eight steps, each change followed by a check and its
+  expected result; the rollback, which checks the old stores before anything old writes
+  again; and the rehearsal record and its limits.
+- **`docs/RELEASE.md`:** the version rules, the steps from tag to recorded digests, the
+  packages' visibility at the first release, and what to do when the workflow fails.
+- **The release's settings:** step 4 adds `name: Nekomaru`, the Zerochan username and a
+  review of `url_import.refused_networks` to the copied `config.yaml`, and step 5 checks
+  the server's report of them and of the video downloader, whose sandbox Docker's
+  default seccomp profile may refuse (SEC-001); allowing it is left to a separate
+  decision. Added after the rehearsal; the report's command ran as written on the
+  development instance.
+- **The Compose project's name:** `env.example` sets `COMPOSE_PROJECT_NAME=nekomaru`, and
+  DEPLOYMENT finds the old instance's project and checks that the two differ, since
+  Compose identifies containers by project and would otherwise take over the old ones.
+  Found reading the procedure after the rehearsal, whose directories had different
+  names; podman-compose honoured the setting from `.env` in a probe.
+- **OPERATIONS:** `dbcheck` accepts PostgreSQL 18's layout, where `PGDATA` lies inside the
+  mount, and prints the major version, which replaces step 4's `cat`; the change is
+  recorded with its rehearsal.
+- AGENTS lists the new documents; ARCHITECTURE §8 describes the deployment's layout.
+- **Rehearsal** ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)): forward through all eight
+  steps, the secret rotation's 17 included, then back, on a throwaway instance set up as
+  production is, with synthetic data across 20 of the 23 tables. Every check passed: 23
+  tables and 162 rows identical after the restore and after the migrations, 31 media
+  entries identical after the copy and after the rollback, the migrations to
+  `9c3f6a1e2d47`, the rotation's renames with 0 conflicts and identical inventories, and
+  reads and writes on the new instance and on the old one after going back.
+- **Faults the rehearsal found,** corrected before the recorded run: the database
+  directory's mode under `umask 077`, which kept PostgreSQL 19 from starting;
+  `dbcheck`, which refused PostgreSQL 19's layout; and the rotation tool's `verify`,
+  which failed on Nekomaru's server ([T-042](COMPLETED_TASKS.md#t-042)).
+- **Negative checks:** a copy of the media made without root differed in all 31 entries;
+  `dbcheck` refused a mount inside `PGDATA` and data from another host path, and still
+  accepted PostgreSQL 11's layout.
+- **Tests** (`ops/test_deployment_check.py`, 12): an exact copy is identical; changed
+  bytes, a missing or an extra file, a changed permission and a retargeted link are each
+  different; names are withheld unless asked for; a link is listed, not followed; a
+  missing directory and malformed input are refused; equal and different row counts.
+- **Mutation check:** leaving out the top directory fails 1; comparing only sizes and
+  hashes fails 1; following links fails 2.
+- **Results:** the operations tools' 39 tests pass in the release server image without
+  network; black, isort and flake8 pass at CI's settings; the document links resolve. The
+  server's code is unchanged, so its suites were not run again.
+
+### Pre-review corrections — 2026-12-11
+
+A reading of the change before its review found these; each is corrected, and the whole
+procedure was rehearsed again as corrected.
+- **Paths:** `<new>`, `<backup>` and `<tools>` must be absolute, since commands run from
+  other directories and Docker reads a bare name after `-v` as a volume's name. The
+  media's host path is named once, `<old media path>`.
+- **A media path that is a link:** `cp -a` would have copied the link, and the new
+  instance would have written to the old store. Step 3 now resolves the path first,
+  checks that the copy is a directory with its own device and inode, and makes the
+  manifests from the resolved path, as the rollback now does too.
+- **The published address:** recorded before the window (`ports-old.txt`). Step 7 checks
+  that the new client publishes exactly the same, so the access proxy stays the only way
+  in.
+- **Empty restart policies:** a container started without one reports an empty name.
+  Step 1's record then had the retry count where the policy belongs, and the rollback
+  would have set that as the policy. DEPLOYMENT's step 1 and OPERATIONS's step 1 now
+  record `no` for it, with a note in OPERATIONS.
+- **Step 2** prints `dump complete` only when `pg_dump` succeeds.
+- **Step 4:**
+  - It clears an exported `COMPOSE_PROJECT_NAME`, which would override `.env`'s.
+  - It checks that no `<` is left from the template, and that the project has no
+    container yet, since upstream's file uses the same service names.
+  - Its wait asks over TCP, as the database's user, and says whether the database
+    became ready. The image's first-start setup answers on the socket only, so the old
+    wait could end during that setup.
+  - The restore runs as a single transaction and prints `restore complete`. A failed
+    restore keeps nothing, and the step says how to start it again.
+- **Step 5** starts with `cd <new>`, which the second rehearsal showed to be missing.
+- **Step 6** runs the rotation as root, whose checks read the new database's private
+  directory.
+- **Rolling back** from before step 3 skips the comparisons, which have nothing to
+  compare against.
+- **`ops/deployment-check.py`:**
+  - `manifest` refuses a directory it cannot read. It used to skip that directory, which
+    left its files out of both manifests and so out of the comparison.
+  - `compare-manifests` refuses a file that lists no top directory, such as the empty
+    file a failed `manifest` leaves.
+  - Two more tests (14). The committed tool fails both. The test of an unreadable
+    directory is skipped as root, who reads every directory.
+- **Second rehearsal** ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)): every command block of
+  DEPLOYMENT and the rotation, taken from the pages and run unchanged, forward and back,
+  with the media path a symbolic link and the release's settings added at step 4. Every
+  check passed:
+  - the link resolved, and the copy was a directory with 31 entries identical;
+  - the database became ready, the restore completed, and 162 rows were identical;
+  - the server reported its name, the video downloader and four import sites;
+  - the rotation's checks as in the first run;
+  - `same address`, then reads and writes;
+  - the rollback restored identical stores, the recorded policies, and the old password
+    with all 24 media files.
+  In a control, step 3 as first written copied the link, and the manifest check refused
+  that copy.
+- **A second reading** found two more; each is corrected:
+  - **Exported variables.** Compose prefers a variable exported in the shell to `.env`'s,
+    and upstream's `.env` uses the same names, so an exported `MOUNT_DATA` or `MOUNT_SQL`
+    would have given the new instance the old stores. Every block that runs Compose now
+    starts in `<new>` and clears the variables `.env` sets, so it also works in a new
+    shell. Steps 4 and 5 create the containers first and show their mounts before any
+    starts, and the head of the steps says why.
+  - **Step 3's checks.** The check passed a copy that was never made, since `[ ! -L ]` is
+    true of a missing path, and a repeated step 3 copied into the earlier copy. The copy
+    is now made only where none exists, the check asks for a directory, and the page
+    says to remove `<new>/data` before repeating the step.
+  - The rehearsal record now gives the step-5 fault's real cause: each block ran in a
+    shell of its own.
+  - **Tests, with podman-compose, the lines taken from the page:** with `MOUNT_DATA`,
+    `MOUNT_SQL` and the project's name exported, containers created without the `unset`
+    mounted the old stores, and the `inspect` line showed it; with it, every mount was
+    under `<new>`. Step 3 copied through a link, declined to copy a second time, and,
+    given a mistyped path, printed no `the copy is a directory` while the comparison
+    refused. These lines were not rehearsed in a third full run.
+- **Results:** the operations tools' 41 tests pass in the release server image without
+  network, as root (1 skipped) and as an ordinary user; black, isort and flake8 pass at
+  CI's settings; the document links resolve.
+
+### Review round 1 corrections — 2026-12-12
+
+[Round 1](reviews/T-041.md#round-1) requested changes; all five findings are corrected,
+and the procedure was rehearsed again, forward, back, and back from six points part-way
+through ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), Compose could change the old instance
+  before the checks.** Compose now runs only through `newcompose`, which names the
+  project, compose file and settings file and runs under `env -i`, so no variable from
+  the shell reaches it (`COMPOSE_ENV_FILES` and every other one included). It only
+  creates containers (`up --no-start --no-deps --no-recreate`), and in its own blocks.
+  Before anything is created, step 4 checks that the settings are complete, that no old
+  container is in project `nekomaru`, and that the project is empty. Before any new
+  container starts, `newgate` runs a new command of the tool, `containers`, on `docker
+  inspect` of the project. It requires exactly the services named, each running the
+  release's image by ID (from `images.txt`, recorded from the digests you pulled), with
+  exactly its own mounts under `<new>`, none of them an old store, as written or as
+  resolved, and no host network, privilege or borrowed mounts. Only then does `docker
+  start` start that one container: no Compose command starts anything.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the client opened before its binding was
+  checked.** The new client is created on a check address, `127.0.0.1:<check port>`,
+  which the access proxy does not reach, so the instance stays closed through the
+  rotation and the checks. `newgate` requires the client to publish exactly that address
+  and nothing else, and runs again just before the rotation's step 15 starts it. Step 8
+  checks through the check address, from the host and in a browser through an SSH
+  tunnel. Step 9 is the decision to accept: it re-creates the client with the old
+  address, checks it, starts it, and compares the address with the old client's. The
+  page says that reopening is acceptance, and that a rollback after it discards users'
+  writes.
+- **[T-041-F003](reviews/T-041.md#t-041-f003), an early rollback could leave
+  PostgreSQL stopped.** The rollback now acts on what exists, not on how far the window
+  got. It stops the project's containers with plain Docker (none before step 5), always
+  starts the old database and waits until it answers, and compares the database and
+  the media store only against the records the window made. It says so when there is
+  none. It checks that the old stores are closed before it starts the old server and
+  client. Step 3 records the old store before copying, so a failed copy leaves the
+  record in place. Step 1 changes the policies only after recording all three.
+- **[T-041-F004](reviews/T-041.md#t-041-f004), the media comparison accepted incomplete
+  records.** A manifest ends with a record of its entry count and the SHA-256 of its
+  lines. `compare-manifests` refuses a manifest without it, one cut anywhere, one with a
+  line removed or changed under it, malformed lines, and a path listed twice. `manifest`
+  supports regular files and directories only: it refuses a store holding a symbolic
+  link or a special file, or that is itself a link. Before the window, the page has the
+  maintainer look for such entries.
+- **[T-041-F005](reviews/T-041.md#t-041-f005), nothing excluded other writers.** A new
+  helper, `oldclosed`, lists every container that mounts an old store, as written or
+  resolved, and every container on the old database's networks. It also reports the
+  database's published ports and network mode, and host processes with a file open in a
+  store. It passes only when that is the old instance alone. It runs at step 1, before
+  the backup, and again before a rollback reopens. Step 2 refuses another database
+  session. The counts now carry a digest of each table's rows, so a row changed with its
+  table's count unchanged shows. Taken before and after the dump, they show that nothing
+  was written while it ran. The page says what the digests cover (rows as PostgreSQL
+  prints them) and what they do not (sequences, indexes, permissions). Step 6 compares
+  counts alone, since the migrations change rows' contents. Before the window, the
+  page lists the host's scheduled jobs that name the stores, for the maintainer to pause
+  any that write.
+- **Rehearsal, third run** (2026-12-12): every block of the page as written, with
+  podman, podman-compose and the release images built from scratch from `46b6f260`.
+  Steps 5 and 6 ran in a shell exporting upstream's settings. Forward to the reopening,
+  then back. The six partial windows each rolled back to identical stores and the old
+  instance in service: after step 1, after step 2, during the copy, while recording the
+  old store, with the new database running, and with the new server running. The
+  negative checks were refused as they should be: `newgate` refused a `PORT` without an
+  address, `MOUNT_DATA` and `MOUNT_SQL` at the old stores, and upstream's image. Step 4
+  noticed a container already in the project. `oldclosed` refused a host process with a
+  file open, another container mounting the store, and another on the database's
+  network. A row changed under an unchanged count was found. The contents digests of all
+  23 tables matched between PostgreSQL 11.22 and 19.0. The run found two faults, both
+  corrected and run again: `newgate` named old stores only as resolved, and a rollback
+  without a record printed the tool's error.
+- **Results:** the operations tools' 56 tests (41 before, 15 new) pass in the release
+  server image without network, as root (1 skipped) and as an ordinary user. black,
+  isort and flake8 pass at CI's settings, and the document links resolve.
+- **Not verified:** Docker Engine and Docker Compose v2 themselves, which this machine
+  does not have; a copy of production's data; and the browser and access proxy, for
+  which API requests stood in.
+
+### Review round 2 corrections — 2026-12-13
+
+[Round 2](reviews/T-041.md#round-2) resolved T-041-F004 and left four findings open;
+each is corrected, and the procedure was rehearsed a fourth time
+([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), creation before the checks.**
+  - The compose file uses the long bind syntax with `create_host_path: false`, so a
+    missing source stops the creation instead of being made on the host.
+  - Before every creation, `newplan` runs the tool's new `compose-config` on what
+    `newcompose config` resolved. It requires the three services, images by digest,
+    exactly the expected binds (none that creates its source, none in the short syntax)
+    and the expected published address.
+  - It then checks on the host that `<new>` and its three paths exist without links,
+    lie neither in nor around an old store, and are not the same directory as one
+    (device and inode).
+  - `newgate` now checks, on the host, that every inspected mount source exists without
+    links. Step 4 checks that `mkdir` made the database directory and that it is empty.
+  - One Docker daemon: Prepare requires no `DOCKER_` variable and records the daemon's
+    ID. `samedaemon`, run by `newcompose` and `newgate`, requires both the shell's Docker
+    and Compose's (under `env -i`) to answer that ID.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the reopening gate took a typed
+  address.** A new tool command, `old-binding`, reads the old client's saved
+  `docker port` output. It supports only one binding of port 80 to one IPv4 address that
+  is not every interface's, and refuses anything else; Prepare runs it, so an
+  unsupported setup stops before the window. Every gate (`compose-config`,
+  `containers`) takes `--old-ports` and `--publish old`, so at reopening the expected
+  address comes from that file, never from what is typed. A check address must be
+  `127.0.0.1:PORT` and differ from the old address. Step 9 also sets `PORT` from the
+  file.
+- **[T-041-F003](reviews/T-041.md#t-041-f003), the rollback misread interrupted records
+  and stopped others' containers.** Every record a rollback reads is written to a
+  `.tmp` file and renamed when complete: the restart policies, counts, dump, manifests
+  and container lists. The rollback compares only against complete records and tells a
+  failed read ("repeat this step") from a difference ("stop"). It stops only the
+  containers recorded as the window's own: `newrecord` after each creation, and the
+  dump's copy container. Step 5's creation requires the project to be empty, so nothing
+  else is ever recorded.
+- **[T-041-F005](reviews/T-041.md#t-041-f005), writers to the old stores.** The old
+  database is stopped at the start of step 2 and stays stopped until acceptance or
+  rollback, so nothing reaches it from a container or the host. `olddbcheck` confirms its
+  directory holds the whole database. The directory is copied, and the counts and dump
+  come from that copy, run by the old database's image in a container without network,
+  then removed. The media store is recorded before the copy, checked again after it, and
+  again before reopening. `oldclosed` must run as root, and refuses a process scan that
+  could not read every process.
+- **Tests:** the ops tests grow from 56 to 64. New: `old-binding`'s accepted and refused
+  bindings; reopening from the saved ports (an all-interface address typed in both
+  places is refused); check addresses; and `compose-config` on Compose v2's and
+  podman-compose's forms, refusing the short syntax, `create_host_path`, other sources,
+  writable config, named volumes, images without a digest, another project or service,
+  privilege, host network and other ports.
+- **Rehearsal, fourth run** (2026-12-13), with release images built from scratch from
+  `70043de2`, GNU `find` and `grep`, and every block as written:
+  - forward through reopening, steps 5 and 6 in a shell exporting upstream's settings,
+    then the full rollback;
+  - rollbacks after step 1, after step 2, during step 2, with the count file cut short,
+    during the copy, after step 4 refused an occupied project, after step 5, and after
+    step 6;
+  - negative checks for each new gate.
+  The run found three things, each changed and run again: wording, step 5's emptiness
+  check, and the stand-in scan. The third run had used compatible substitutes for
+  `find` and `grep` from the machine's tooling; this run used GNU's.
+- **Results:** 64 ops tests pass in the release server image without network, as root
+  (1 skipped) and as an ordinary user. black, isort and flake8 pass at CI's settings,
+  and the document links resolve.
+- **Not verified:** Docker Engine and Compose v2 (their resolved configuration's form
+  from documentation, tested on an example); `oldclosed`'s whole-host scan as root;
+  production data; the access proxy and browser.
+
+### Review round 3 corrections — 2026-12-13
+
+[Round 3](reviews/T-041.md#round-3), the final pass, left two Critical findings, which
+justify a fourth round, and one High accepted as non-blocking; all three are corrected,
+and the procedure was rehearsed a fifth time ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), writes before isolation, and shared
+  subtrees.**
+  - The helpers are defined before Prepare. Prepare runs `apart` before creating
+    anything: `<new>` and `<backup>` must not exist, and the directory each is made in
+    must exist without links, lie in no old store by path, and be no directory of an
+    old store under another name (`find -samefile` compares device and inode, so a bind
+    mount of a store's directory is found).
+  - `nomounts` refuses a file system mounted at or under a directory. It runs before
+    each copy (step 2 into `<backup>`, step 3 into `<new>`), in `newplan` for both
+    directories, and in `newgate` for `<new>`.
+  - Copies are always fresh: step 3 stops at an existing `<new>/data`, as one chain in
+    which `identical` describes a copy made by that run. Repeating a step removes a copy
+    only through `removecopy`, which accepts only the window's three copies, as
+    directories without links and with nothing mounted in them, and removes with
+    `--one-file-system`.
+  - Prepare checks this host's Compose: a probe binding a missing source with
+    `create_host_path: false` must be refused and create nothing.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the check address on older Engines.**
+  The procedure requires Docker Engine 28.0.0 or later. Prepare checks the server's
+  version and stops on an older one, since before 28.0.0 a port published on
+  `127.0.0.1` can be reached from the same network segment and the client serves media
+  without a sign-in. A known limit now says that reopening proves binding continuity
+  only: the host's network and firewall decide who else reaches that address, as before
+  the window.
+- **[T-041-F003](reviews/T-041.md#t-041-f003), unrecorded starts and an optimistic
+  stop.** `newgate` refuses any project container missing from `new-containers.txt`, so
+  nothing unrecorded starts. The rollback's first step is `stopwindow`, on the recorded
+  daemon: it reads each recorded container's state. A container that no longer exists
+  is reported gone; any other failed read stops it. It ends `the window's containers
+  are stopped` only when each one is stopped.
+- **Rehearsal, fifth run** (2026-12-13), with release images built from scratch from
+  `4cbc7523`:
+  - every block as written, forward through reopening and back;
+  - rollbacks after Prepare, after a repeated step 3, and after step 6;
+  - negative checks for `apart` (existing, linked, inside, bind-mount alias),
+    `nomounts` and `removecopy` with a mount inside the copy, `removecopy` on other
+    paths, `newgate` with an unrecorded container, `stopwindow` with a failing daemon,
+    an older Engine, and the Compose probe against a source-creating file.
+  The run found one fault, changed and run again: step 3, repeated with its copy in
+  place, skipped the copy but still compared the old one.
+- **Results:** the tool is unchanged this round; its 64 tests passed as before. The
+  document links resolve.
+- **Not verified:** Docker Engine and Compose v2 themselves (the Engine version and
+  daemon ID were stand-ins); `oldclosed`'s whole-host scan as root; production data;
+  the access proxy and browser.
+
+### Review round 4 corrections — 2026-12-13
+
+[Round 4](reviews/T-041.md#round-4) found both Critical findings still open; both are
+corrected, and the procedure was rehearsed a sixth time
+([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), writes after a refusal, and escaped mount
+  paths.**
+  - Prepare is one function, `prepare`, which stops at its first failure. It checks the
+    `DOCKER_` variables and `apart` before creating anything. Then it creates the two
+    directories, records their device and inode in `dirs.txt`, and records the images
+    atomically.
+  - `ourdirs` checks that `<new>` and `<backup>` are still those directories (not
+    links, the recorded device and inode, nothing mounted in them). Every later block
+    that writes to them runs only after it passes: a chain beginning with it, or an
+    `if ourdirs; then … fi`. The same goes for `newplan`, `newgate`, `newrecord`,
+    `removecopy`, `stopwindow` and the rollback's comparisons. The rotation's backup
+    folder is now `<backup>/rotation`, inside the checked directory.
+  - The paths (`<new>`, `<backup>`, `<tools>` and the old stores, resolved) may hold
+    only letters, digits, `.`, `_`, `-` and `/`; `apart` and `nomounts` refuse others.
+    The kernel escapes only other characters in mount paths, so a mount at or under a
+    plain path always shows its plain prefix; `nomounts` compares the kernel's fields
+    as written.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), ingress before acceptance.** Nothing of
+  the new instance publishes a port before reopening, so no check of Docker's routing
+  policy is needed for the window.
+  - The check address is gone. Step 4 sets `PORT` from the old client's saved ports.
+    Step 6 creates the client on that address but does not start it; the rotation's
+    step 15 does not start it either. Step 9 checks it with `newgate` and starts it,
+    which reopens.
+  - Step 8 checks through a copy of the client created with `--network none`, gated on
+    having no network, no published port and only `<new>/data` read-only, and probed
+    with `docker exec … wget`.
+  - The Engine minimum was there only for the check address, and is dropped. A known
+    limit now says that the host's network, firewall and Docker settings, an Engine
+    before 28.0.0 included, decide who else reaches the reopened address and the bridge
+    network, as they do for the old instance.
+- **Rehearsal, sixth run** (2026-12-13), with release images built from scratch from
+  `0d6c7677`:
+  - every block as written, forward through reopening and back;
+  - rollbacks during step 8 and after Prepare;
+  - negative checks: Codex's case of `<backup>` a link into the old store (Prepare
+    refused and the old store was unchanged), a mount under a name with a tab and a
+    backslash, a path with a space, `<backup>` swapped during the window, and a check
+    client created with a network.
+  The rehearsal driver first ran two rollbacks with the wrong block numbers; they were
+  repeated.
+- **Results:** the tool is unchanged; the document links resolve.
+- **Not verified:** Docker Engine and Compose v2 themselves (the daemon ID was a
+  stand-in); `oldclosed`'s whole-host scan as root; production data; the access proxy
+  and browser.
+
+### Review round 5 corrections — 2026-12-13
+
+[Round 5](reviews/T-041.md#round-5) found both Critical findings still open; both are
+corrected. For F002 the maintainer chose, of three options offered, to isolate the
+backend rather than check Docker's settings or accept the risk. The procedure was
+rehearsed a seventh time ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), writes through links inside the
+  directories.** `ourdirs` now also refuses any symbolic link, and any regular file with
+  more than one name, anywhere inside `<new>` or `<backup>`. Either could lead a write,
+  or a removal, to an old store's file. Every write still runs only after it passes,
+  step 4's copies included.
+  - Step 7 first requires `<backup>/rotation` not to exist yet, so the rotation makes
+    its folder fresh inside the checked directory. It then runs `ourdirs` before each of
+    the rotation's steps, which go on only when it prints `directories as made`.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the backend reachable before
+  acceptance.**
+  - The compose file adds two services in the profile `closed`: `sql-closed`, with
+    `network_mode: none`, and `server-closed`, sharing only `sql-closed`'s loopback
+    (`network_mode: service:sql-closed`, `POSTGRES_HOST: 127.0.0.1`). They use the same
+    images and binds and never restart by themselves.
+  - Steps 5 to 8 run on them: restore, migrations, the rotation and the checks. So
+    until acceptance nothing outside the host can reach the database or the API,
+    whatever Docker's routing allows.
+  - At step 9, the closed services stop, and the production `sql`, `server` and
+    `client` are created over the same data, gated, and started. The database starts
+    only after both closed containers are checked stopped; then the server, then the
+    client on the old address.
+  - The tool's `compose-config` checks the five services: the closed ones' network
+    modes, profile and restart, and that the production ones have no network mode and
+    no profile. `containers` requires `sql-closed`'s network mode `none`, and
+    `server-closed`'s `container:` followed by `sql-closed`'s ID. It refuses a
+    production service with `none`, `host` or `container:`.
+- **Tests:** 66 ops tests (64 before), as root (1 skipped) and as an ordinary user.
+  black, isort and flake8 pass at CI's settings.
+- **Rehearsal, seventh run** (2026-12-13), with release images built from scratch from
+  `8dc8a530`:
+  - every block as written, forward through reopening and back;
+  - the closed containers had only a loopback interface, and nothing published a port
+    before step 9;
+  - rollbacks with the closed services running and part-way through step 9, repeated
+    after the rehearsal driver's own cleanup first failed;
+  - negative checks for a link and a second name planted inside the directories.
+- **Not verified:** Docker Engine and Compose v2 themselves (the daemon ID was a
+  stand-in); `oldclosed`'s whole-host scan as root; production data; the access proxy
+  and browser.
+
+### Review round 6 corrections — 2026-12-13
+
+[Round 6](reviews/T-041.md#round-6) resolved T-041-F001 and kept the isolated design; it
+left F002 open at step 9's handover. Both points are corrected, with the availability
+limit it noted.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the handover.**
+  - `closedstopped` reads each closed container on its own and requires exactly one of
+    each, reporting `false`. A read that fails is not a stop; `sort -u` over several
+    answers is gone.
+  - `handover`, one function that stops at its first failure, gates the five
+    containers and checks the closed ones stopped, then starts the production
+    database. It requires it to answer within two minutes, then checks the gate and the
+    stop again, then starts the server, waits for it and runs `verify`. The client's
+    start is chained on the gate and the stop check too. Run again after a failure, it
+    starts nothing unchecked.
+  - The acceptance boundary is the production database's start, since on a host whose
+    Docker lets other machines reach bridge networks the database or the API could be
+    reached before the client starts. Step 9, "How it stays reversible" and the
+    rollback's opening say so.
+- **The availability limit F001 noted:** an interrupted rotation can leave a file with
+  two names in `<new>/data`, which `ourdirs` refuses. `ourdirs` is now two checks of one
+  directory each (`ourdir`). The rollback, which writes only to `<backup>`, checks only
+  `<backup>`, so such a pair no longer holds it up. Step 7 says how to finish the
+  rotation's move, after which `ourdirs` passes again.
+- **Rehearsal, eighth run** (2026-12-13), with release images built from scratch from
+  `9bbc917f`:
+  - every block as written, forward through reopening and back;
+  - `handover` refused, starting nothing, with the closed services running, a
+    container missing from the record, and the closed server removed;
+  - with a database that never answers, it stopped before the server's start;
+  - with an interrupted rotation's second name in `<new>/data`, `ourdirs` refused and
+    `ourdir <backup>` passed;
+  - the rollback after the closed server's removal ended as the full one did.
+- **Results:** the tool is unchanged; the document links resolve.
+
+Review round 7 approved T-041 ([record](reviews/T-041.md#round-7)). Its non-blocking finding [T-041-F006](reviews/T-041.md#t-041-f006), the stop check's exit status and the client start's dependence on a completed handover, is accepted under the review cap; its follow-up is [T-044](TASKS.md#t-044).

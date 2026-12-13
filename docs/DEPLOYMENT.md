@@ -1047,7 +1047,7 @@ With it, every mount was under `<new>`. Step 3 copied through a link and decline
 copy a second time. Given a mistyped path, it printed no `the copy is a directory`, and
 the comparison refused.
 
-**Third run, 2026-12-12, after review round 1** ([T-041](project/TASKS.md#t-041)),
+**Third run, 2026-12-12, after review round 1** ([T-041](project/COMPLETED_TASKS.md#t-041)),
 which rewrote the procedure. A new throwaway instance was set up as for the second run,
 `<old media path>` again a symbolic link. The release images were built from scratch
 from `46b6f260` as version 1.0.0, published to a throwaway local registry and pulled by

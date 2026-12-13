@@ -29,22 +29,10 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- Phase 5's preparation, built 2026-12-11, committed locally, not pushed:
-  [T-041](TASKS.md#t-041), [DEPLOYMENT](../DEPLOYMENT.md), the deployment, backup and
-  rollback procedure with a tool that proves the window's copies and checks each new
-  container before it starts. Review round 3 (2026-12-13) left two Critical findings and
-  one High, corrected the same day: the window's directories are proven apart from the
-  old stores before anything is written, copies are always fresh and free of mounts,
-  and only recorded containers start or are stopped by a rollback. Review round 4 left
-  both Criticals open, corrected the same day: Prepare stops at its first failure and
-  every later write checks the window's directories first, and nothing of the new
-  instance publishes a port before reopening. Review round 5 left both Criticals open,
-  corrected the same day: no link or second name may lie inside the window's
-  directories, and, by the maintainer's choice, the new database and API run without
-  network until reopening. Review round 6 resolved the first and left the handover
-  open, corrected the same day: the production containers start only through one
-  checked sequence, and accepting is starting the production database. Rehearsed an
-  eighth time. Waits for review round 7, for its Critical finding.
+- [T-044](TASKS.md#t-044), ready: step 9's stop check is to require each inspection to
+  succeed, and the client to start only after a handover that completed for the
+  window's recorded containers. T-041's final review left it as a non-blocking
+  follow-up.
 
 ## Completed
 
@@ -129,6 +117,13 @@ links refused with a pointer to the extension.
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-041](COMPLETED_TASKS.md#t-041), [DEPLOYMENT](../DEPLOYMENT.md) — the deployment,
+  backup and rollback procedure: the window works on fresh copies proven apart from the
+  old stores, the new database and API run without network until the handover, only
+  recorded and checked containers start or are stopped by a rollback, and accepting is
+  starting the production database. Rehearsed eight times with podman. Approved in
+  round 7 ([record](reviews/T-041.md)), with T-044 as its follow-up. Committed locally,
+  not pushed.
 - [T-043](COMPLETED_TASKS.md#t-043) — the administrator's check before tagging names the
   protecting ruleset by ID and requires an empty bypass list, and the tag is made only
   after it passes; approved in round 2 ([record](reviews/T-043.md)). Committed locally,
@@ -186,8 +181,7 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. The next review round of [T-041](TASKS.md#t-041), for its Critical findings; then the
-   maintainer's approval to push.
+1. [T-044](TASKS.md#t-044) and its review; then the maintainer's approval to push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
