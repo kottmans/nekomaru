@@ -110,6 +110,19 @@ systemctl list-timers --all
 manifests and the secrets are private. Each says what it is for; Prepare and the steps
 use them.
 
+**One block at a time, in this one session.** Start a block only when the last one has
+returned to the prompt. Nothing else creates, removes or records the new project's
+containers during the window: no second session, and no Compose command outside these
+blocks. The helpers rely on this and do not detect overlapping work. First note the
+session's ID, which the first command prints. If the session is lost while a block runs,
+go on only from a new session, and only when the second command, run there, prints
+nothing but its header line: no process of the lost session remains.
+
+```sh
+ps -o sid= -p $$
+ps -s <session ID> -o pid,etime,args
+```
+
 ```sh
 # Before anything is written: <new> and <backup> do not exist yet, and the directory each
 # will be made in exists without links, lies in no old store by path, and is no
@@ -295,9 +308,10 @@ newgate() {
 }
 # Stops the containers this window recorded as its own, on the recorded daemon, and no
 # others; ends with "the window's containers are stopped" only when each one could be
-# read and is stopped, or no longer exists.
+# read and is stopped, or no longer exists. It first withdraws step 9's handover record,
+# so the client can start again only after a new handover completes.
 stopwindow() (
-  samedaemon && ourdir <backup> || exit 1
+  samedaemon && ourdir <backup> && rm -f <backup>/handover.txt || exit 1
   ids=$(cat <backup>/new-containers.txt <backup>/copy-container.txt \
     <backup>/check-container.txt 2>/dev/null)
   for id in $ids; do
@@ -328,11 +342,14 @@ closedstopped() {
 # Step 9's handover, stopping at the first check that fails: the five containers gated
 # and the closed ones stopped, then the production database started and ready, then the
 # server started, ready and verified. Run again after a failure, it starts nothing that
-# has not passed its checks. Each run first withdraws an earlier run's record; only a
-# run that ends verified records, in <backup>/handover.txt, the containers it handed
-# over.
+# has not passed its checks. Each run first withdraws an earlier run's record, and
+# copies the recorded containers to a new file of its own. Only a run whose verify
+# report is the rotation's step 13 report, with the recorded containers unchanged
+# since its start, renames that copy to <backup>/handover.txt.
 handover() (
-  ourdir <backup> && rm -f <backup>/handover.txt || exit 1
+  ourdir <backup> && rm -f <backup>/handover.txt <backup>/handover.?????? \
+    && held=$(mktemp <backup>/handover.XXXXXX) \
+    && cp <backup>/new-containers.txt "$held" || exit 1
   newgate sql-closed,server-closed,sql,server,client && closedstopped || exit 1
   docker start "$(newid sql)" > /dev/null || exit 1
   for i in $(seq 1 60); do
@@ -345,16 +362,30 @@ handover() (
   docker start "$(newid server)" > /dev/null \
     && docker cp <tools>/secret-rotation.py "$(newid server)":/tmp/secret-rotation.py \
     && docker exec "$(newid server)" python3 /tmp/secret-rotation.py wait-ready 300 \
-    && docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify \
-    && ourdir <backup> && cp <backup>/new-containers.txt <backup>/handover.tmp \
-    && mv <backup>/handover.tmp <backup>/handover.txt \
-    && echo "handover complete"
+    || exit 1
+  report=$(docker exec "$(newid server)" python3 /tmp/secret-rotation.py verify)
+  verified=$?
+  printf '%s\n' "$report"
+  [ "$verified" -eq 0 ] && [ -s <backup>/rotation/verify-after.txt ] \
+    && printf '%s\n' "$report" | cmp -s - <backup>/rotation/verify-after.txt \
+    || { echo "handover: verify does not report what the rotation's step 13 did" >&2; exit 1; }
+  ourdir <backup> && cmp -s "$held" <backup>/new-containers.txt \
+    || { echo "handover: the recorded containers changed during the handover" >&2; exit 1; }
+  mv -T "$held" <backup>/handover.txt && echo "handover complete"
 )
-# The last handover ended verified, for the containers this window has recorded.
+# The last handover ended verified, for the containers this window has recorded, and
+# the database and server it handed over still run.
 handedover() {
+  local s id running
   ourdir <backup> && [ -f <backup>/handover.txt ] \
     && cmp -s <backup>/handover.txt <backup>/new-containers.txt \
     || { echo "handedover: no completed handover of this window's containers" >&2; return 1; }
+  for s in sql server; do
+    id=$(newid "$s") && [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" -eq 1 ] \
+      && running=$(docker inspect --format '{{.State.Running}}' "$id") \
+      && [ "$running" = true ] \
+      || { echo "handedover: the handed-over $s is not running" >&2; return 1; }
+  done
   echo "handover completed"
 }
 # The old database's data directory holds the whole database, as copying it needs: its
@@ -856,11 +887,13 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    ```
 
    Check: it ends with `handover complete`, after `containers: as expected` and `closed
-   services stopped` twice, `database ready`, the server ready, and `verify` reporting
-   what the rotation's step 13 reported. Only one database runs on the data. If it
-   stopped earlier, find out why, then run it again or roll back; the client cannot
-   start until a run of it has ended so. Then start the client, which reopens through
-   the access proxy:
+   services stopped` twice, `database ready`, the server ready, and `verify`'s report,
+   which `handover` itself compares with the rotation's step 13 report
+   (`<backup>/rotation/verify-after.txt`). Only one database runs on the data. If it
+   stopped earlier, find out why, then run it again or roll back. A run leaves a record
+   only once it renames it into place, its last action before `handover complete`, so
+   the client cannot start until a run has got that far. Then start the client, which
+   reopens through the access proxy:
 
    ```sh
    handedover && newgate sql-closed,server-closed,sql,server,client && closedstopped \
@@ -868,7 +901,8 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
      && docker port "$(newid client)" | diff - <backup>/ports-old.txt && echo 'same address'
    ```
 
-   Check: `handover completed`; `containers: as expected`, the client publishing the old
+   Check: `handover completed`, which also requires the handed-over database and server
+   to be running; `containers: as expected`, the client publishing the old
    address from `ports-old.txt` and nothing else; `same address`. Then, in a fresh private window
    through the access proxy, sign in as the administrator with the new password, open the
    post list and several posts, their media and a tag; then the companion extension.
@@ -898,7 +932,8 @@ written to the new instance since: decide that first.
    ```
 
    Check: it ends with `the window's containers are stopped`. A container it cannot read
-   stops it: find out why before going on.
+   stops it: find out why before going on. It first withdraws step 9's handover record,
+   so the window's client cannot start again unless a new `handover` completes.
 
 2. **Start the old database**, whether or not the window stopped it, and wait until it
    answers. Nothing of the old instance starts before it.
@@ -1295,8 +1330,11 @@ Negative checks, after step 9's first block, each run of `handover` as written:
 | a second name in `<new>/data`, as an interrupted rotation leaves | `ourdirs` refused it and `ourdir <backup>` passed, so the rollback is not held up; with the name removed, `ourdirs` passed |
 
 T-044 later made the stop check require each inspection to succeed, and the client's
-start require a recorded completed handover. Those two checks were tested on the
-published blocks with a stand-in for Docker, not in a further rehearsal.
+start require a recorded completed handover. The handover now compares its `verify`
+report with the rotation's step 13 report, and records only the containers it started
+with. The client also requires the handed-over database and server to be running, and
+`stopwindow` withdraws the record. These checks were tested on the published blocks
+with a stand-in for Docker, not in a further rehearsal.
 
 ### Known limits
 

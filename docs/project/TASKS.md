@@ -521,7 +521,7 @@ T-043 is complete: [its record](COMPLETED_TASKS.md#t-043).
 
 ## T-044 — Require explicit handover success before reopening the client
 
-**Status:** In Review (built 2026-12-13)
+**Status:** In Review (built 2026-12-13; round 1 corrections 2026-12-13)
 **Owner:** Implementer
 **Phase:** 5 follow-up
 **Priority:** Non-blocking for Phase 5
@@ -551,8 +551,10 @@ All in [DEPLOYMENT](../DEPLOYMENT.md#steps)'s shell, step 9; the tool is unchang
   (`.tmp` and `mv`), after `ourdir <backup>`.
 - **The client's start:** step 9's client block begins with `handedover`. It requires
   `<backup>` as Prepare made it, and the record, identical to the containers the window
-  has recorded. A handover that failed or was interrupted at any point, including one
-  run again after an earlier completion, leaves no record, so the client does not start.
+  has recorded. A handover leaves a record only once it renames it into place, its last
+  action. A run that failed or was interrupted before then leaves no record, even one run
+  again after an earlier completion, so the client does not start. One interrupted after
+  the rename has verified the containers, and its record stands (round 1's checks).
 - **Checks:** 34 controls, run again just before the commit, ran the helper block and
   step 9's client block as published, extracted from DEPLOYMENT, with a stand-in for
   `docker`. `newgate`, which T-044 does not change, was a stub that passes. Everything
@@ -575,3 +577,46 @@ All in [DEPLOYMENT](../DEPLOYMENT.md#steps)'s shell, step 9; the tool is unchang
 - **Not verified:** no podman rehearsal of the changed step: Docker and the
   containers were a stand-in. The record and its check are plain files in `<backup>`,
   and the commands around them are unchanged from the eighth run.
+
+### Review round 1 corrections — 2026-12-13
+
+[Round 1](reviews/T-044.md#round-1) passed the stop check and found three Medium findings
+and one Low. Each is corrected in DEPLOYMENT's shell and prose; the tool is unchanged.
+- **[T-044-F001](reviews/T-044.md#t-044-f001), rollback.** `stopwindow` withdraws
+  `handover.txt` before it stops anything, so after rollback step 1 the client cannot
+  start until a new `handover` completes. `handedover` also requires the handed-over
+  database and server to be running, one of each, each read succeeding.
+- **[T-044-F002](reviews/T-044.md#t-044-f002), the media check.** `handover` captures
+  `verify`'s report and prints it. It records only when `verify` exits zero and the
+  report is identical to the rotation's step 13 report,
+  `<backup>/rotation/verify-after.txt`, which must exist and not be empty. A report that
+  exits zero with a missing generated thumbnail no longer passes.
+- **[T-044-F003](reviews/T-044.md#t-044-f003), overlapping work.** DEPLOYMENT now states
+  the rule the helpers rely on: one block at a time, in one session, and nothing else
+  creating, removing or recording the project's containers. It also gives the check
+  before going on after a lost session: `ps -s <session ID>` lists no process of it.
+  Within `handover`, the record is the copy of `new-containers.txt` it took at its
+  start, renamed into place only if that file is unchanged at the end, so it names the
+  containers it gated and verified. A lock was considered and not adopted: under
+  podman, a lock held while starting a container stays held by the container's monitor
+  for the container's lifetime (shown on this machine).
+- **[T-044-F004](reviews/T-044.md#t-044-f004), the temporary name.** The copy is a new
+  file from `mktemp` in `<backup>`, renamed with `mv -T`, which refuses a directory at
+  `handover.txt`. Each run first removes `handover.txt` and any earlier run's copy, and a
+  directory at either name stops it before anything starts.
+- **Checks:** the harness now has 61 controls, run on the published blocks with
+  the same stand-ins, and all 61 passed. It covers the round 1 cases: rollback step 1
+  with the same IDs, including the backends started again by hand; either backend
+  stopped or unreadable, and two databases; a zero-exit report with a missing
+  thumbnail; no or an empty step 13 report; a re-record during `verify`; a directory
+  appearing at the record's name during `verify`, and one there before the start; a
+  directory at an earlier copy's name; and an earlier run's copy removed by the retry.
+  Nine mutations each made controls fail: the four above (5, 8, 20 and 2 failures), and
+  five more:
+  - `stopwindow` keeping the record (2);
+  - no running check (2);
+  - exit status without the report (3);
+  - the record copied from the current file at the end (3);
+  - `mv` without `-T` (1).
+- **Not verified:** no podman or Docker rehearsal of the changed steps; `newgate` and
+  `samedaemon`, which T-044 does not change, were stubs that pass.
