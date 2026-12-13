@@ -511,7 +511,7 @@ T-040 is complete: [its record](COMPLETED_TASKS.md#t-040).
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** In Review (built 2026-12-11; review rounds 1 and 2 corrected 2026-12-12 and 13)
+**Status:** In Review (built 2026-12-11; review rounds 1 to 3 corrected 2026-12-12 and 13)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -829,6 +829,57 @@ each is corrected, and the procedure was rehearsed a fourth time
 - **Not verified:** Docker Engine and Compose v2 (their resolved configuration's form
   from documentation, tested on an example); `oldclosed`'s whole-host scan as root;
   production data; the access proxy and browser.
+
+### Review round 3 corrections — 2026-12-13
+
+[Round 3](reviews/T-041.md#round-3), the final pass, left two Critical findings, which
+justify a fourth round, and one High accepted as non-blocking; all three are corrected,
+and the procedure was rehearsed a fifth time ([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), writes before isolation, and shared
+  subtrees.**
+  - The helpers are defined before Prepare. Prepare runs `apart` before creating
+    anything: `<new>` and `<backup>` must not exist, and the directory each is made in
+    must exist without links, lie in no old store by path, and be no directory of an
+    old store under another name (`find -samefile` compares device and inode, so a bind
+    mount of a store's directory is found).
+  - `nomounts` refuses a file system mounted at or under a directory. It runs before
+    each copy (step 2 into `<backup>`, step 3 into `<new>`), in `newplan` for both
+    directories, and in `newgate` for `<new>`.
+  - Copies are always fresh: step 3 stops at an existing `<new>/data`, as one chain in
+    which `identical` describes a copy made by that run. Repeating a step removes a copy
+    only through `removecopy`, which accepts only the window's three copies, as
+    directories without links and with nothing mounted in them, and removes with
+    `--one-file-system`.
+  - Prepare checks this host's Compose: a probe binding a missing source with
+    `create_host_path: false` must be refused and create nothing.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), the check address on older Engines.**
+  The procedure requires Docker Engine 28.0.0 or later. Prepare checks the server's
+  version and stops on an older one, since before 28.0.0 a port published on
+  `127.0.0.1` can be reached from the same network segment and the client serves media
+  without a sign-in. A known limit now says that reopening proves binding continuity
+  only: the host's network and firewall decide who else reaches that address, as before
+  the window.
+- **[T-041-F003](reviews/T-041.md#t-041-f003), unrecorded starts and an optimistic
+  stop.** `newgate` refuses any project container missing from `new-containers.txt`, so
+  nothing unrecorded starts. The rollback's first step is `stopwindow`, on the recorded
+  daemon: it reads each recorded container's state. A container that no longer exists
+  is reported gone; any other failed read stops it. It ends `the window's containers
+  are stopped` only when each one is stopped.
+- **Rehearsal, fifth run** (2026-12-13), with release images built from scratch from
+  `4cbc7523`:
+  - every block as written, forward through reopening and back;
+  - rollbacks after Prepare, after a repeated step 3, and after step 6;
+  - negative checks for `apart` (existing, linked, inside, bind-mount alias),
+    `nomounts` and `removecopy` with a mount inside the copy, `removecopy` on other
+    paths, `newgate` with an unrecorded container, `stopwindow` with a failing daemon,
+    an older Engine, and the Compose probe against a source-creating file.
+  The run found one fault, changed and run again: step 3, repeated with its copy in
+  place, skipped the copy but still compared the old one.
+- **Results:** the tool is unchanged this round; its 64 tests passed as before. The
+  document links resolve.
+- **Not verified:** Docker Engine and Compose v2 themselves (the Engine version and
+  daemon ID were stand-ins); `oldclosed`'s whole-host scan as root; production data;
+  the access proxy and browser.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
 

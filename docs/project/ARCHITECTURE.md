@@ -578,8 +578,10 @@ A release reaches production by [DEPLOYMENT](../DEPLOYMENT.md) (T-041): the new 
 runs from `deploy/docker-compose.yml` in a directory of its own, beside the old one,
 with a database restored from a dump into PostgreSQL 19 and a copy of the media store,
 so the old instance's database and media are never written and a rollback is starting
-it again. The old database is stopped for the whole window and dumped from a copy in a
-container without network. Compose runs on one verified Docker daemon, with only the new
+it again. Before anything is written, the procedure proves its own directories lie
+outside the old stores, under any name, and needs Docker Engine 28.0.0 or later. The old
+database is stopped for the whole window and dumped from a copy in a container without
+network. Compose runs on one verified Docker daemon, with only the new
 instance's project, file and settings, and only creates containers, after its resolved
 configuration and the host paths it names are checked; its binds never create a missing
 source. Each container is checked before it starts (its project, image, mounts and

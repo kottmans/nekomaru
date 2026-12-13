@@ -33,7 +33,11 @@ links refused with a pointer to the extension.
   [T-041](TASKS.md#t-041), [DEPLOYMENT](../DEPLOYMENT.md), the deployment, backup and
   rollback procedure with a tool that proves the window's copies and checks each new
   container before it starts. Review round 3 (2026-12-13) left two Critical findings and
-  one High; correction round 3 follows.
+  one High, corrected the same day: the window's directories are proven apart from the
+  old stores before anything is written, copies are always fresh and free of mounts,
+  Docker Engine 28.0.0 or later is required, and only recorded containers start or are
+  stopped by a rollback. Rehearsed a fifth time. Waits for review round 4, for its
+  Critical findings, with T-043.
 
 ## Completed
 
