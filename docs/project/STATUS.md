@@ -10,7 +10,7 @@ Zerochan imports end to end with the maintainer's username; Gelbooru is extensio
 and its resolver is retired by T-033. Phase 4's server work is complete: implied tags on
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 **Last verified against repository:** 2026-12-11 (`origin/main` at `0aa1ecbb`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
@@ -38,8 +38,6 @@ links refused with a pointer to the extension.
     with a tool that proves the window's copies, rehearsed forward and back on a
     throwaway instance set up as production is, then corrected after a reading and
     rehearsed again as corrected;
-  - [T-042](TASKS.md#t-042): the rotation tool's `verify` and `sample` on Nekomaru's
-    server, found by that rehearsal.
 
 ## Completed
 
@@ -124,6 +122,10 @@ links refused with a pointer to the extension.
   later, which the Phase 5 window provides before the new images start. Approved in
   round 7 ([record](reviews/T-034.md)). Pushed with the maintainer's approval
   (`3be34159`).
+- [T-042](COMPLETED_TASKS.md#t-042) — the rotation tool's `verify` and `sample` name
+  posts' files with their version token on Nekomaru's server, and still work on the
+  baseline's; approved in round 1 ([record](reviews/T-042.md)). Committed locally, not
+  pushed.
 - [T-038](COMPLETED_TASKS.md#t-038) — votes stay private in post searches: a search is
   checked before the cache is read, each thread keeps its own user, a personal vote
   search matches only the account's own votes by its ID, and personal searches are never

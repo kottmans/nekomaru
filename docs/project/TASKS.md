@@ -842,48 +842,4 @@ procedure was rehearsed again as corrected.
   CI's settings; the document links resolve.
 
 
-<a id="t-042"></a>
-
-## T-042 — Name posts' files with their version token in the rotation tool
-
-**Status:** In Review (built 2026-12-11)
-**Owner:** Implementer
-**Phase:** 5
-**Depends on:** none
-**Relevant context:** found while rehearsing [T-041](#t-041) (2026-12-11);
-`ops/secret-rotation.py` (T-013); [T-034](COMPLETED_TASKS.md#t-034), which put a version
-token in a changed post's file names
-**Risk:** Medium — the secret rotation in the Phase 5 window
-
-### Problem
-
-The rotation tool's `verify` and `sample` name each post's files from a stand-in that
-holds only the post's ID and MIME type. Since T-034 the server's path functions also read
-the post's version token, `file_token`, so on Nekomaru's server both commands fail with
-`AttributeError`, and the rotation stops at its step 2. Nothing is renamed by then.
-Upstream's baseline server, which has no token, is unaffected.
-
-### Scope
-
-Read the version token with the ID and MIME type, where the server's model has one.
-
-### Acceptance criteria
-
-- `verify` and `sample` name posts' files as the server does, with and without a token,
-  and still run against a model without tokens; tests show it, and fail against the
-  current tool.
-
-### Implementation record — 2026-12-11
-
-- `post_rows` reads `file_token` with the post's ID and MIME type when the server's
-  model has the column, and gives its stand-ins a `file_token` of `None` otherwise, so
-  `verify` and `sample` name each post's files as the server does
-  (`ops/secret-rotation.py`).
-- **Tests** (`ops/test_secret_rotation.py`, 3 more, with a stand-in database session):
-  `verify` finds the files of a post without a token and of one with a token, named by
-  the server's own path functions; `sample` prints a name with the token; and against a
-  model without the column the tool asks for two columns and gives no token. The
-  current tool fails all 3, the first two with the `AttributeError` the rehearsal met.
-- **Results:** the operations tool's 39 tests pass in the release server image without
-  network; black, isort and flake8 pass at CI's settings. The rehearsal of T-041 runs
-  `verify` again on the release image and on upstream's baseline image.
+T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
