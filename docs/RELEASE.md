@@ -49,12 +49,24 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    previous release, each schema migration (and whether going back needs the backup),
    new or changed configuration, and the steps of DEPLOYMENT that apply.
 3. **Tag**, as the maintainer, on the commit of `main` to release; the tag must be
-   annotated, or the workflow refuses it.
+   annotated, or the workflow refuses it. First check, with your own credentials as the
+   repository's administrator, that the release-tag ruleset lets no one bypass it:
+   GitHub shows a ruleset's bypass list only to administrators, so the workflow cannot
+   see it, and this check is the evidence it relies on.
 
    ```sh
+   gh api repos/kottmans/nekomaru/rulesets --jq '.[] | select(.target == "tag") | .id' \
+     | while read -r id; do
+         gh api "repos/kottmans/nekomaru/rulesets/$id" --jq \
+           '"\(.name): \(.enforcement), bypass list \(if has("bypass_actors") then (.bypass_actors | length | tostring) else "not shown" end)"'
+       done
    git tag -a v1.0.0 -m "Nekomaru 1.0.0" <commit>
    git push origin v1.0.0
    ```
+
+   Check: before tagging, the first command prints `Release tags: active, bypass list
+   0`. `not shown` means the credentials are not an administrator's, and is no
+   evidence.
 
 4. **Publish.** The tag starts `.github/workflows/release.yml`. It refuses a tag that is
    not `vMAJOR.MINOR.PATCH` (numbers without leading zeros), not annotated or not on
@@ -92,9 +104,14 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
    ```
 
    Both lines name the version and the tagged commit.
-7. **Record.** Create the GitHub release for the tag with the notes and the two digests,
-   and note the release in STATUS. Production deploys those digests, never a tag
-   ([DEPLOYMENT](DEPLOYMENT.md)).
+7. **Record.** First check that the tag still names the commit the images carry, which
+   step 6 printed; then create the GitHub release for the tag with the notes and the two
+   digests, and note the release in STATUS. Production deploys those digests, never a
+   tag ([DEPLOYMENT](DEPLOYMENT.md)).
+
+   ```sh
+   git ls-remote origin 'refs/tags/v1.0.0^{}'
+   ```
 
 <a id="limits"></a>
 
@@ -108,7 +125,12 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
   learnt then: a 404 lets the first publication go on; any other answer stops the run
   before it pushes anything.
 - The ruleset check reads GitHub's documented answer for a ruleset; it has been run on
-  examples of that answer, not on this repository's settings.
+  examples of that answer, not on this repository's settings. The answer hides the
+  bypass list from the workflow's token, so that the list is empty rests on the
+  maintainer's check at step 3. The workflow refuses a bypass list it can see that is
+  not empty, and a ruleset its own token may bypass. The tag is fetched again before
+  each push; a change between that fetch and the push, possible only to someone who can
+  change the ruleset, is caught by step 7's check.
 - To build a release image locally with podman, pass `--no-cache`. On 2026-12-11 podman
   reused a cached label layer, so an image built from one commit carried an earlier
   commit's revision. The workflow does not need it: each run starts without a cache,

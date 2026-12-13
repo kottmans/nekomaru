@@ -68,7 +68,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # An active tag ruleset must cover every release tag (refs/tags/v*, or all tags,
-          # with no exclusion) and restrict both updating and deleting it (docs/RELEASE.md).
+          # with no exclusion), restrict both updating and deleting it, and let no one
+          # bypass it. GitHub shows a ruleset's bypass list only to administrators: one
+          # shown here must be empty, and this run's own token must not bypass it. That the
+          # list is empty is the maintainer's check before tagging (docs/RELEASE.md, step 3).
           ids=$(gh api "repos/$GITHUB_REPOSITORY/rulesets?targets=tag&includes_parents=true" \
             --paginate --jq '.[] | select(.target == "tag" and .enforcement == "active") | .id')
           names=
@@ -77,10 +80,12 @@ jobs:
               select((.conditions.ref_name.include // []) | any(. == "~ALL" or . == "refs/tags/v*"))
               | select((.conditions.ref_name.exclude // []) | length == 0)
               | select((.rules // []) | map(.type) | any(. == "update") and any(. == "deletion"))
-              | "\(.name); "')
+              | select((.bypass_actors // []) | length == 0)
+              | select((.current_user_can_bypass // "never") == "never")
+              | "\(.name)\(if has("bypass_actors") then "" else " (bypass list not shown to this run: RELEASE step 3 checks it)" end); "')
           done
           if [ -z "$names" ]; then
-            echo "::error::No active ruleset forbids moving and deleting release tags: see docs/RELEASE.md"; exit 1
+            echo "::error::No active ruleset without bypass forbids moving and deleting release tags: see docs/RELEASE.md"; exit 1
           fi
           echo "Release tags are protected by: $names"
 

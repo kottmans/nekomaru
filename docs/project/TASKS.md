@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -509,7 +509,7 @@ T-039 is complete: [its record](COMPLETED_TASKS.md#t-039).
 
 ## T-040 — Build versioned, reproducible release images
 
-**Status:** In Review (built 2026-12-11; review round 1 corrected 2026-12-12)
+**Status:** In Review (built 2026-12-11; review rounds 1 and 2 corrected 2026-12-12 and 13)
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
@@ -663,6 +663,29 @@ A reading of the change before its review found these; each is corrected.
     failed and recorded no digest.
 - **Not verified:** what GHCR answers the run's own token for a package not yet created.
   The first release tag finds out; any answer but a 404 stops it before it pushes.
+
+### Review round 2 corrections — 2026-12-13
+
+[Round 2](reviews/T-040.md#round-2) resolved T-040-F001 and left F002 open: the ruleset
+check accepted a ruleset with bypass actors, and GitHub hides a ruleset's bypass list
+from callers without administrator access, so the workflow cannot see it.
+- **The workflow** now also refuses a ruleset whose bypass list it can see that is not
+  empty, and one that its own token may bypass (`current_user_can_bypass` other than
+  `never`). When the list is hidden it says so in its log, naming RELEASE step 3.
+- **The evidence** that the list is empty is the maintainer's check with their own
+  administrator credentials, before pushing the tag. RELEASE step 3 gives the command,
+  which prints `bypass list 0`, or `not shown` without administrator access (no evidence).
+  [OPS-002](DECISIONS.md#ops-002-writers) records it, dated.
+- **After publication**, RELEASE step 7 checks that the tag still names the commit the
+  images carry before the GitHub release is created. That covers a change between the
+  last fetch and the push, which only someone able to change the ruleset could make.
+- **Checks:** actionlint 1.7.12 passes. On fixtures, the ruleset step accepted a hidden
+  list (with its log line), an empty list shown, and a token that never bypasses. It
+  refused an always-bypass actor, a pull-request bypass actor, a token that may bypass,
+  and a ruleset without the deletion rule. The maintainer's command printed `bypass list
+  not shown`, `0` and `1` for a hidden, an empty and a one-actor list.
+- **Not verified:** the answer for this repository's real ruleset, which needs
+  administrator credentials.
 
 <a id="t-041"></a>
 

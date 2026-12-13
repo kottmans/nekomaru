@@ -2,7 +2,7 @@
 
 **Purpose:** Durable product and technical decisions, with their reasons.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 **Update when:** A qualifying decision is accepted, amended, rejected or superseded.
 
 Entries are dated records. Amend one with a new dated subsection; do not rewrite it. Look
@@ -1100,6 +1100,11 @@ so a version is protected by who may write it and by checks at the moment of wri
   the pushes each version must name what the run pushed.
 - The digests in the run's summary are the release; production deploys them, so a later
   write to a version cannot change what production runs.
+
+**Added 2026-12-13** (T-040-F002, round 2): the ruleset has no bypass list. GitHub shows
+that list only to administrators, so the evidence is the maintainer's check with their own
+credentials before each tag (RELEASE step 3). The workflow refuses a bypass list it can
+see that is not empty, and a ruleset its own token may bypass.
 
 <a id="prd-001"></a>
 
