@@ -35,9 +35,11 @@ links refused with a pointer to the extension.
   container before it starts. Review round 3 (2026-12-13) left two Critical findings and
   one High, corrected the same day: the window's directories are proven apart from the
   old stores before anything is written, copies are always fresh and free of mounts,
-  Docker Engine 28.0.0 or later is required, and only recorded containers start or are
-  stopped by a rollback. Rehearsed a fifth time. Waits for review round 4, for its
-  Critical findings, with T-043.
+  and only recorded containers start or are stopped by a rollback. Review round 4 left
+  both Criticals open, corrected the same day: Prepare stops at its first failure and
+  every later write checks the window's directories first, and nothing of the new
+  instance publishes a port before reopening. Rehearsed a sixth time. Waits for review
+  round 5, for its Critical findings, with T-043's correction.
 
 ## Completed
 

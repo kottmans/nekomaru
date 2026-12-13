@@ -511,7 +511,7 @@ T-040 is complete: [its record](COMPLETED_TASKS.md#t-040).
 
 ## T-041 — Write and rehearse the deployment, backup and rollback procedure
 
-**Status:** In Review (built 2026-12-11; review rounds 1 to 3 corrected 2026-12-12 and 13)
+**Status:** In Review (built 2026-12-11; review rounds 1 to 4 corrected 2026-12-12 and 13)
 **Owner:** Implementer; the maintainer performs every production step
 **Phase:** 5
 **Depends on:** T-040 (the images it deploys)
@@ -880,6 +880,57 @@ and the procedure was rehearsed a fifth time ([DEPLOYMENT](../DEPLOYMENT.md#rehe
 - **Not verified:** Docker Engine and Compose v2 themselves (the Engine version and
   daemon ID were stand-ins); `oldclosed`'s whole-host scan as root; production data;
   the access proxy and browser.
+
+### Review round 4 corrections — 2026-12-13
+
+[Round 4](reviews/T-041.md#round-4) found both Critical findings still open; both are
+corrected, and the procedure was rehearsed a sixth time
+([DEPLOYMENT](../DEPLOYMENT.md#rehearsal)).
+- **[T-041-F001](reviews/T-041.md#t-041-f001), writes after a refusal, and escaped mount
+  paths.**
+  - Prepare is one function, `prepare`, which stops at its first failure. It checks the
+    `DOCKER_` variables and `apart` before creating anything. Then it creates the two
+    directories, records their device and inode in `dirs.txt`, and records the images
+    atomically.
+  - `ourdirs` checks that `<new>` and `<backup>` are still those directories (not
+    links, the recorded device and inode, nothing mounted in them). Every later block
+    that writes to them runs only after it passes: a chain beginning with it, or an
+    `if ourdirs; then … fi`. The same goes for `newplan`, `newgate`, `newrecord`,
+    `removecopy`, `stopwindow` and the rollback's comparisons. The rotation's backup
+    folder is now `<backup>/rotation`, inside the checked directory.
+  - The paths (`<new>`, `<backup>`, `<tools>` and the old stores, resolved) may hold
+    only letters, digits, `.`, `_`, `-` and `/`; `apart` and `nomounts` refuse others.
+    The kernel escapes only other characters in mount paths, so a mount at or under a
+    plain path always shows its plain prefix; `nomounts` compares the kernel's fields
+    as written.
+- **[T-041-F002](reviews/T-041.md#t-041-f002), ingress before acceptance.** Nothing of
+  the new instance publishes a port before reopening, so no check of Docker's routing
+  policy is needed for the window.
+  - The check address is gone. Step 4 sets `PORT` from the old client's saved ports.
+    Step 6 creates the client on that address but does not start it; the rotation's
+    step 15 does not start it either. Step 9 checks it with `newgate` and starts it,
+    which reopens.
+  - Step 8 checks through a copy of the client created with `--network none`, gated on
+    having no network, no published port and only `<new>/data` read-only, and probed
+    with `docker exec … wget`.
+  - The Engine minimum was there only for the check address, and is dropped. A known
+    limit now says that the host's network, firewall and Docker settings, an Engine
+    before 28.0.0 included, decide who else reaches the reopened address and the bridge
+    network, as they do for the old instance.
+- **Rehearsal, sixth run** (2026-12-13), with release images built from scratch from
+  `0d6c7677`:
+  - every block as written, forward through reopening and back;
+  - rollbacks during step 8 and after Prepare;
+  - negative checks: Codex's case of `<backup>` a link into the old store (Prepare
+    refused and the old store was unchanged), a mount under a name with a tab and a
+    backslash, a path with a space, `<backup>` swapped during the window, and a check
+    client created with a network.
+  The rehearsal driver first ran two rollbacks with the wrong block numbers; they were
+  repeated.
+- **Results:** the tool is unchanged; the document links resolve.
+- **Not verified:** Docker Engine and Compose v2 themselves (the daemon ID was a
+  stand-in); `oldclosed`'s whole-host scan as root; production data; the access proxy
+  and browser.
 
 T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
 
