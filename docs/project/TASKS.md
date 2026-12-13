@@ -1018,3 +1018,24 @@ T-042 is complete: [its record](COMPLETED_TASKS.md#t-042).
 <a id="t-043"></a>
 
 T-043 is complete: [its record](COMPLETED_TASKS.md#t-043).
+
+<a id="t-044"></a>
+
+## T-044 — Require explicit handover success before reopening the client
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 5 follow-up
+**Priority:** Non-blocking for Phase 5
+**Depends on:** T-041
+**Relevant context:** [T-041-F006](reviews/T-041.md#t-041-f006)
+
+### Acceptance criteria
+
+- The stopped-state gate requires a successful inspection and exactly
+  one stopped result per closed container. A synthetic inspection
+  that prints `false` and exits nonzero prevents startup.
+- The client start requires a successful handover for the current
+  window and its recorded containers. A failed or interrupted readiness
+  or media verification prevents the client start when its block is
+  run separately. A completed handover still permits the client to open.
