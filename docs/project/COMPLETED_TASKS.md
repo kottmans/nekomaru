@@ -4084,7 +4084,7 @@ from callers without administrator access, so the workflow cannot see it.
 open as a Medium, accepted under the review cap: the administrator's check before tagging
 tested the ruleset's name, enforcement and bypass count, not that the same ruleset covers
 release tags with both restrictions, and the tag command ran whatever it printed. Its
-follow-up is [T-043](TASKS.md#t-043).
+follow-up is [T-043](#t-043).
 
 <a id="t-043"></a>
 
