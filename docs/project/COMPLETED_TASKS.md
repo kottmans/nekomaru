@@ -3858,7 +3858,7 @@ Now:
 **Owner:** Implementer
 **Phase:** 5
 **Depends on:** none
-**Relevant context:** found while rehearsing [T-041](#t-041) (2026-12-11);
+**Relevant context:** found while rehearsing [T-041](TASKS.md#t-041) (2026-12-11);
 `ops/secret-rotation.py` (T-013); [T-034](COMPLETED_TASKS.md#t-034), which put a version
 token in a changed post's file names
 **Risk:** Medium — the secret rotation in the Phase 5 window

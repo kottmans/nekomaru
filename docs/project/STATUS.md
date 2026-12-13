@@ -171,7 +171,7 @@ links refused with a pointer to the extension.
 
 1. Review round 1 of [T-040](TASKS.md#t-040) (versioned, reproducible release images),
    [T-041](TASKS.md#t-041) (the deployment, backup and rollback procedure, rehearsed
-   forward and back) and [T-042](TASKS.md#t-042) (the rotation tool's `verify` on
+   forward and back) and [T-042](COMPLETED_TASKS.md#t-042) (the rotation tool's `verify` on
    Nekomaru's server), built 2026-12-11, together.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one

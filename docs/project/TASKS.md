@@ -751,7 +751,7 @@ rollback must restore the database and the media store as a pair.
 - **Faults the rehearsal found,** corrected before the recorded run: the database
   directory's mode under `umask 077`, which kept PostgreSQL 19 from starting;
   `dbcheck`, which refused PostgreSQL 19's layout; and the rotation tool's `verify`,
-  which failed on Nekomaru's server ([T-042](#t-042)).
+  which failed on Nekomaru's server ([T-042](COMPLETED_TASKS.md#t-042)).
 - **Negative checks:** a copy of the media made without root differed in all 31 entries;
   `dbcheck` refused a mount inside `PGDATA` and data from another host path, and still
   accepted PostgreSQL 11's layout.
