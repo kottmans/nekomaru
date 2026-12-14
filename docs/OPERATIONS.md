@@ -238,12 +238,18 @@ Stop at any step whose check fails, and follow the rollback section.
    ```
 
 5. **Prepare the secrets** as files: a new value, and the old one taken from the saved
-   configuration.
+   configuration. A `config.yaml` without a `secret:` line uses the built-in default,
+   `change` (`server/config.yaml.dist`), which then is the old value; step 6 confirms it.
 
    ```sh
    openssl rand -hex 32 > <backup>/new-secret
-   grep -m1 '^secret:' <backup>/config.yaml.old | sed 's/^secret:[[:space:]]*//' \
-     > <backup>/old-secret
+   if grep -q '^secret:' <backup>/config.yaml.old; then
+     grep -m1 '^secret:' <backup>/config.yaml.old | sed 's/^secret:[[:space:]]*//' \
+       > <backup>/old-secret
+   else
+     printf '%s\n' change > <backup>/old-secret
+     echo 'no secret line: the old value is the built-in default'
+   fi
    ```
 
 6. **Preflight.** Check four things before anything is renamed:
@@ -291,7 +297,9 @@ Stop at any step whose check fails, and follow the rollback section.
     ```
 
 11. **Change the configuration.** Replace only the value after `secret:` in `config.yaml`
-    with the contents of `<backup>/new-secret`, unquoted, and nothing else. Then confirm:
+    with the contents of `<backup>/new-secret`, unquoted, and nothing else. If it has no
+    `secret:` line (step 5), add one at the end instead, without printing the value:
+    `printf 'secret: %s\n' "$(cat <backup>/new-secret)" >> <config.yaml>`. Then confirm:
     the first line must now say `True`.
 
     ```sh
@@ -322,6 +330,8 @@ Stop at any step whose check fails, and follow the rollback section.
     the server started with the new secret. Reset an administrator's password and read the
     output: `szuru-admin` prints errors but still exits 0, so only "Sucessfully changed
     password" counts. Then test the new password; the tool must print `password valid`.
+    `<administrator>` is the account's name; both commands ask for the password at a
+    prompt, so it never appears on the command line or in the shell's history.
 
     ```sh
     docker exec -it <server> /opt/app/szuru-admin --change-password <administrator>

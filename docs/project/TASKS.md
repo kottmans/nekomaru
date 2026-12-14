@@ -623,7 +623,7 @@ T-044 is complete: [its record](COMPLETED_TASKS.md#t-044).
 
 ## T-048 — Fold the first deployment's lessons into the procedure, and document updates
 
-**Status:** In Progress
+**Status:** In Review (written 2026-12-14)
 **Owner:** Planner
 **Phase:** post-launch (after Phase 5)
 
@@ -644,6 +644,24 @@ changes, made by hand during the window. They go into the procedure:
 - **Compose v5** rendered the plan in a form `compose-config` accepted.
 - **Updating to a later release** is not documented: add a short procedure for releases
   without a migration (image digests in `.env`, recreate, check, way back).
+
+### Written — 2026-12-14
+
+- DEPLOYMENT, *What you need*: Compose v2 or later (v5.8.1 in production), `findmnt`, the
+  hand-installed Compose plugin lost on a reboot, and stable inode numbers for `<new>`
+  and `<backup>`. `apart` refuses a parent on a FUSE file system (`findmnt`'s last line,
+  for stacked mounts); checked here on an ext4 mount (accepted) and a FUSE one (refused).
+- DEPLOYMENT, *Find the old instance*: the old database publishes no port, and the old
+  client publishes on exactly one IPv4 address, both settled before the window.
+- DEPLOYMENT step 8 waits up to 30 s for the check client before its requests.
+- OPERATIONS rotation step 5 takes the built-in default `change` when `config.yaml` has no
+  `secret:` line; step 11 then adds the line; step 14 says `<administrator>` is the
+  account's name and the passwords are typed at prompts.
+- DEPLOYMENT, new *Updating to a later release*: prepare and check the images, back up
+  `.env` and a database dump, switch the digests, recreate `server` and `client` with
+  `--no-deps`, check, and the way back. Its blocks parse (`bash -n`); it has not run
+  yet: release 1.1.0 is its first use.
+- DEPLOYMENT's rehearsal record notes the production deployment and the five changes.
 
 <a id="t-049"></a>
 

@@ -52,7 +52,16 @@ going back would discard what was written to it.
 - `deploy/docker-compose.yml`, `deploy/env.example`, `ops/deployment-check.py` and
   `ops/secret-rotation.py` from this repository, in `<tools>` on the host, readable by
   everyone (mode 644): containers read them as their own users.
-- Docker with Compose v2, bash, and GNU `readlink`, `find`, `stat` and `awk`.
+- Docker with Compose v2 or later (v5.8.1 was used in production), bash, and GNU
+  `readlink`, `find`, `stat`, `awk` and `findmnt`. On a host whose root file system lives
+  in memory, such as Unraid, a Compose plugin installed by hand is gone after a reboot:
+  check `docker compose version` at the start of the window.
+- A place for `<new>` and `<backup>` on a file system with stable inode numbers: every
+  check compares the device and inode that Prepare recorded. A FUSE union file system
+  does not qualify: Unraid's user shares (`/mnt/user`, type `fuse.shfs`) can report a new
+  inode for the same directory minutes later. Use the underlying disk's own path there
+  (for example `/mnt/diskN/<share>`, which is the same share and disk); `apart` refuses a
+  FUSE parent.
 - An x86-64 host: releases are built for `linux/amd64` only. `docker info --format
   '{{.Architecture}}'` must print `x86_64`.
 - Room for a copy of the old database directory and its dump, a copy of the media store,
@@ -68,6 +77,18 @@ mount, the database user and name, the client's published address, and the Compo
 project the containers belong to, if any. A server that sets no `POSTGRES_DB` uses a
 database named after its user. Note also where your access proxy sends its traffic,
 from the proxy's own configuration: it must be the client's published address.
+
+Two settings of the old instance must be right before the window, or a check refuses
+partway through it, with the instance already closed:
+- **The old database publishes no port.** `docker port <database>` must print nothing;
+  `oldclosed` (step 1) refuses a published port, which is a way to the stores it cannot
+  close. The server reaches the database over their network, so remove the publication
+  (on Unraid: the container's template, then Apply) and check that the site still works.
+- **The old client publishes on one IPv4 address**, the one the access proxy uses, and
+  nothing else: `docker port <client>` prints exactly one line, not `0.0.0.0` or `[::]`.
+  Prepare's `old-binding` refuses any other binding. A proxy on the same host reaches
+  `127.0.0.1`; on Unraid, remove the port from the template and add
+  `-p 127.0.0.1:<port>:80` to Extra Parameters.
 
 ```sh
 docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
@@ -151,6 +172,13 @@ apart() (
       || { echo "apart: $target exists already" >&2; exit 1; }
     [ "$(readlink -e "$parent")" = "$parent" ] \
       || { echo "apart: $parent is not an existing path without links" >&2; exit 1; }
+    # The last line is the mount in effect where mounts are stacked (autofs, then ext4).
+    fstype=$(findmnt -n -o FSTYPE --target "$parent" | tail -n 1) && [ -n "$fstype" ] \
+      || { echo "apart: the file system of $parent could not be read" >&2; exit 1; }
+    case "$fstype" in fuse*)
+      echo "apart: $parent is on $fstype, whose inode numbers are not stable: use the disk's own path" >&2
+      exit 1 ;;
+    esac
     for store in "$media" "$data"; do
       case "$parent/" in "$store/"*) echo "apart: $target would lie in an old store" >&2; exit 1 ;; esac
     done
@@ -885,6 +913,7 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
      docker exec nekomaru-check wget -q -S -O /dev/null "http://127.0.0.1/$1" < /dev/null 2>&1 \
        | awk '$1 ~ /^HTTP\// { print $2; exit }'
    }
+   for i in $(seq 1 30); do [ "$(status '')" = 200 ] && break; sleep 1; done
    echo "page: $(status '')"
    while read -r path; do status "$path"; done < <backup>/rotation/urls-new.txt | sort | uniq -c
    while read -r path; do status "$path"; done < <backup>/rotation/urls-old.txt | sort | uniq -c
@@ -892,7 +921,8 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    docker rm -f nekomaru-check
    ```
 
-   Check: `check client running, without network`; `page: 200`; every new link answers
+   Check: `check client running, without network`; `page: 200`, after waiting up to 30 s for
+   the check client to answer (without the wait, its first requests can get no answer); every new link answers
    `200` and every old one `404`, as the rotation's step 15 expects; the server's log
    shows no error. Then decide: accept (step 9), or [roll back](#rolling-back), which
    still loses nothing. Signing in through a browser
@@ -1060,9 +1090,96 @@ written to the new instance since: decide that first.
    Check: all three report `true`, with the policies `old-restart-policies.txt` records.
    Then sign in through the access proxy with the old password, and open several posts.
 
+<a id="updating"></a>
+
+## Updating to a later release
+
+For an instance already deployed with this procedure, and a release whose notes name no
+schema migration and no new required setting. A release with a migration needs a window
+with a backup of the media store as well; plan it from this document's steps instead.
+The update replaces the server and client containers; the database keeps running and
+the media store is not touched. The site is unavailable for the seconds the two
+containers take to restart.
+
+`<new>` is the instance's directory (its `docker-compose.yml` and `.env`), `<backups>` a
+private directory for update backups, and `<client address>` the address in `.env`'s
+`PORT`. The release's digests come from its GitHub release.
+
+1. **Prepare**, in bash as root: Compose is present, the release's images are pulled by
+   digest and name the release's version and commit.
+
+   ```sh
+   umask 077
+   nk() {
+     env -i PATH="$PATH" HOME="$HOME" docker compose --project-name nekomaru \
+       --file <new>/docker-compose.yml --env-file <new>/.env "$@"
+   }
+   docker compose version
+   docker pull -q <server image> && docker pull -q <client image>
+   docker inspect --format \
+     '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
+     <server image> <client image>
+   nk ps
+   ```
+
+   Check: a Compose version; both images name the new version and the tagged commit;
+   `nk ps` lists `sql`, `server` and `client` running.
+
+2. **Back up** the settings and the database, from the running database.
+
+   ```sh
+   mkdir -p <backups>
+   cp -p <new>/.env <backups>/env-<current version>
+   nk exec -T sql pg_dump -U <user> -Fc <database name> > <backups>/database-<current version>.dump \
+     && [ -s <backups>/database-<current version>.dump ] && echo 'dump complete'
+   ```
+
+3. **Switch the images** in `.env`, and check the settings.
+
+   ```sh
+   sed -i "s|^SERVER_IMAGE=.*|SERVER_IMAGE=<server image>|; s|^CLIENT_IMAGE=.*|CLIENT_IMAGE=<client image>|" <new>/.env
+   grep -E '^(SERVER|CLIENT)_IMAGE=' <new>/.env
+   nk config --quiet && echo 'settings complete'
+   ```
+
+4. **Recreate the server and the client**, leaving the database as it is.
+
+   ```sh
+   nk up -d --no-deps server client
+   nk ps
+   for i in $(seq 1 60); do
+     [ "$(curl -s -H 'Accept: application/json' -o /dev/null -w '%{http_code}' http://<client address>/api/info)" = 200 ] && break
+     sleep 2
+   done
+   curl -sS -o /dev/null -w 'frontend %{http_code}\n' http://<client address>/
+   curl -sS -H 'Accept: application/json' -o /dev/null -w 'api %{http_code}\n' http://<client address>/api/info
+   docker inspect --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.version"}}' $(nk ps -q server client)
+   ```
+
+   Check: three services running; `frontend 200` and `api 200`; both containers name the
+   new version. Then, in a fresh private window through the access proxy, sign in and
+   open the homepage and a post.
+
+5. **The way back**, for a release without a migration: put the saved settings back and
+   recreate the two containers again.
+
+   ```sh
+   cp -p <backups>/env-<current version> <new>/.env && nk up -d --no-deps server client
+   ```
+
 <a id="rehearsal"></a>
 
 ## Rehearsal record
+
+**Production, 2026-12-14.** The maintainer deployed release 1.0.0 with this procedure,
+with Docker Engine 29 and Compose v5.8.1. Every check passed: the copy and the old store
+`identical` before and after, the restore and the migrated row counts `identical`,
+the rotation's inventories identical and `verify` unchanged, `handover complete` and
+`same address`. Five things had to be done by hand; [T-048](project/TASKS.md#t-048) put
+them into the procedure above: stable-inode paths for `<new>` and `<backup>`, the old
+database's published port and the old client's every-interface binding removed before
+the window, step 8's wait for the check client, and a `config.yaml` without a `secret:`
+line.
 
 Rehearsed end to end twice on 2026-12-11 (T-041), forward and back. The first run used
 a throwaway instance set up as production is: upstream's published images
