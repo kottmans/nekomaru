@@ -5418,3 +5418,134 @@ Review round 4 approved T-050 under [OPS-004's amendment](DECISIONS.md#ops-004-e
 ([record](reviews/T-050.md#round-4)). F001 is closed because the scope changed, and F007
 is resolved. Two non-blocking items, F008's wording and a read-error gap in `plainenv`,
 are [T-051](TASKS.md#t-051). T-050 ships in release 1.2.0.
+
+<a id="t-052"></a>
+
+## T-052 — Keep the wordmark inside the Home pill
+
+**Status:** Complete; approved in review round 3 (2026-12-14)
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Maintainer's report after release 1.2.0: minor
+**Relevant context:** [WEB_SPEC §5](../WEB_SPEC.md#components), [T-046](COMPLETED_TASKS.md#t-046)
+
+On the homepage, where Home is the current page, the pill's 2 px outline crossed the
+wordmark's first and last letters (maintainer's screenshot, 2026-12-14).
+
+### Acceptance criteria
+
+- The wordmark sits wholly inside the Home pill, clear of the current page's outline and
+  of the rounded ends, in both themes. The navigation bar keeps its height.
+
+### Built — 2026-12-14
+
+- **Cause:** the wordmark filled the link's full 2.3em height, and sat only 0.6em from
+  each end of a pill whose ends are semicircles of half that height. The outline ran
+  along its top and bottom and across its corners.
+- `client/css/nekomaru-theme.styl`: the wordmark is 2em tall, and the Home link pads it
+  0.15em above and below, so the pill stays 2.3em tall. It pads 1.25em at each end,
+  more than the ends' 1.15em radius.
+- WEB_SPEC §5 states the rule.
+- **Checks** (development instance rebuilt from this tree, headless Chrome, signed in):
+  - On the homepage at 1280 px, the pill is 162 × 37 px (159 × 37 before). The wordmark
+    is 121.7 × 32 px at 20 px from each end and 2.4 px from the top and bottom (before:
+    139.9 × 36.8 at 9.6 px, touching both). Light and dark were captured at 3× and
+    compared by eye with the before capture.
+  - On the posts page, where Home has no outline, the sizes are the same.
+  - At 375 px the wordmark stays hidden and the Home text keeps its padding.
+  - The bar's height is unchanged at 1280, 1366 and 1440 px, measured with the old sizes
+    injected for comparison.
+- **Observation, not changed:** signed in as an administrator, at 1280 px the settings
+  gear wraps onto a second row of the bar. The old sizes wrap the same way; at 1366 px
+  and wider the bar is one row.
+
+### Review round 1 corrections — 2026-12-14
+
+- **F001, small font sizes.** The outline is a fixed 2 px, so em padding alone thins
+  below it. The padding above and below is now `calc(2px + 0.05em)`, and the wordmark is
+  `calc(2.2em - 4px)` tall, so the pill stays exactly 2.3em at every size. The ends pad
+  1.15em, the ends' radius: the image's corners stay inside the rounded ends.
+- **F002, width.** The Home link drops its 0.1em side margins while it shows the
+  wordmark (restored at 1000 px and below). Pill and margins together take
+  `10.66em - 15.2 px`, against `10.14em` before: no more room up to a font size of
+  about 29 px.
+- **Checks** (development instance rebuilt; headless Chrome; standard font size set
+  with `Page.setFontSizes`; the built CSS keeps both `calc()` expressions):
+
+  | Font | Pill | Gap to the outline (top, bottom, corners) | Ends vs radius |
+  |---|---|---|---|
+  | 10 px | 91.4 × 23 (2.3em) | 0.5 px | 0 |
+  | 12 px | 112.7 × 27.6 (2.3em) | 0.59 px | 0 |
+  | 16 px | 155.3 × 36.8 (2.3em) | 0.8 px | 0 |
+  | 20 px | 198.1 × 46 (2.3em) | 1 px | 0 |
+  | 24 px | 240.7 × 55.2 (2.3em) | 1.19 px | 0 |
+
+  - The narrowest window with a one-row bar on `/posts`, as administrator, with the
+    old sizes injected for comparison:
+
+    | Font | Old | New |
+    |---|---|---|
+    | 12 px | 901 px | 901 px |
+    | 16 px | 1291 px | 1285 px |
+    | 20 px | 1614 px | 1609 px |
+    | 24 px | 1937 px | 1934 px |
+
+    The bar's height there is the same for both.
+  - Captured by eye: 12 px at 4×; 16 px in both themes at 3×.
+  - 375 px: the bar is 46 px tall, and Home keeps its text, padding and margins.
+
+### Review round 2 corrections — 2026-12-14
+
+Under the maintainer's delegation, F002 is corrected rather than recorded as a limit, and
+the Low F003 is corrected with it. This is the second and last correction round.
+
+- **F002, large font sizes.** Without its side margins, the pill grew by more than the
+  margins saved from a font size of about 29 px. The wordmark now stops at 2.05em tall:
+  `min(calc(2.2em - 4px), 2.05em)`, with `max(calc(2px + 0.05em), 0.125em)` above and
+  below. Both switch at the same font size, about 26.7 px, so the pill stays 2.3em tall.
+  Home then takes `10.09em`, against `10.14em` before T-052. Stylus's own `min()` and
+  `max()` would evaluate the CSS functions, so `unquote()` passes them through.
+- **F003, focus.** The bar's items are floats, painted in turn, so a later item's pill
+  covered part of a focused item's ring. A focused item in the bar is now
+  `position: relative; z-index: 1`, and draws above its neighbours.
+- **Checks** (development instance rebuilt; headless Chrome; standard font size set with
+  `Page.setFontSizes`; the built CSS keeps `min()`, `max()` and the focus rule):
+  - On the homepage, Home current. Room is the pill plus its side margins, against the
+    pre-T-052 sizes injected:
+
+    | Font | Pill | Wordmark | Gap to the outline | Room, new − old |
+    |---|---|---|---|---|
+    | 10 px | 91.4 × 23 | 18 | 0.5 px | −10 px |
+    | 16 px | 155.3 × 36.8 | 31.2 | 0.8 px | −6.9 px |
+    | 24 px | 240.7 × 55.2 | 48.8 | 1.19 px | −2.7 px |
+    | 27 px | 272.5 × 62.1 | 55.3 | 1.38 px | −1.35 px |
+    | 32 px | 323 × 73.6 | 65.6 | 2 px | −1.6 px |
+    | 48 px | 484.5 × 110.4 | 98.4 | 4 px | −2.45 px |
+
+    The pill is 2.3em tall at every size from 10 to 48 px, the ends match the radius,
+    and the corners clear the outline by the same gap.
+  - The narrowest window with a one-row bar on `/posts`, as administrator, found by
+    resizing in place, with the old sizes injected for comparison:
+
+    | Font | Old | New |
+    |---|---|---|
+    | 12 px | 1002 px | 1002 px |
+    | 16 px | 1291 px | 1285 px |
+    | 20 px | 1614 px | 1609 px |
+    | 24 px | 1937 px | 1934 px |
+    | 32 px | 2582 px | 2581 px |
+    | 48 px | 3873 px | 3871 px |
+
+    The bar's height there is the same for both. At 12 px the bar is one row down to the
+    1000 px mobile layout.
+  - Keyboard focus, 16 px, `/posts` (Posts current), Home reached by a real Tab: the ring
+    is 3 px at a 2 px offset, and with the new rule it is whole and draws over the edge
+    of Posts' outline in both themes. Captured at 4×, with the rule and with it disabled.
+    The gap from Home to Posts is 1.6 px.
+  - 375 px: the bar is 46 px tall; Home keeps its text and margins; the wordmark is
+    hidden.
+
+Review round 3 approved T-052 ([record](reviews/T-052.md#round-3)). F001, F002 and F003
+are resolved; F002's correction was made under the maintainer's delegation rather than
+recorded as a limit. Firefox keyboard focus passed in the reviewer's check; production is
+unverified until the release. T-052 ships in the next release, with T-049 and T-051.

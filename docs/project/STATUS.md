@@ -55,6 +55,10 @@ packages are public ([OPS-003](DECISIONS.md#ops-003)).
   update that replaces all three containers, the database first and alone. Release
   1.2.0 is next. [T-051](TASKS.md#t-051), ready, low priority, holds its two
   non-blocking items.
+- [T-052](COMPLETED_TASKS.md#t-052), complete (review round 3 approved): the wordmark
+  sits inside the Home pill, clear of its outline at every font size, and the bar takes
+  no more room than before. A focused item's ring draws above its neighbours. It ships
+  in the next release.
 - [T-049](TASKS.md#t-049), ready, medium priority: a signed-in homepage sometimes gets
   the anonymous `/api/info` and shows no featured post until a reload. First seen in
   headless Firefox, then in production after the update.
@@ -224,8 +228,8 @@ packages are public ([OPS-003](DECISIONS.md#ops-003)).
 
 1. A backup of the instance: the host's nightly backup covers its appdata, and the
    instance lives outside it, in its own directory on the array.
-2. For the next release: T-052, in its final review (the wordmark kept inside the
-   Home pill); T-049 (the homepage that sometimes shows no featured post); and T-051.
+2. For the next release: T-052, complete (the wordmark kept inside the Home pill);
+   T-049 (the homepage that sometimes shows no featured post); and T-051.
 3. T-045 (deferred until after the first deployment); the importer's signed release
    (its Phase 5).
 
