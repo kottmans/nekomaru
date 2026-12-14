@@ -615,3 +615,43 @@ T-050 is complete: [its record](COMPLETED_TASKS.md#t-050).
   instead of a pipeline taking the read error for an empty result; tested by
   injecting read errors at each call.
 - Reviewed, then released with the next release.
+
+<a id="t-052"></a>
+
+## T-052 — Keep the wordmark inside the Home pill
+
+**Status:** In Review (built 2026-12-14)
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Maintainer's report after release 1.2.0: minor
+**Relevant context:** [WEB_SPEC §5](../WEB_SPEC.md#components), [T-046](COMPLETED_TASKS.md#t-046)
+
+On the homepage, where Home is the current page, the pill's 2 px outline crossed the
+wordmark's first and last letters (maintainer's screenshot, 2026-12-14).
+
+### Acceptance criteria
+
+- The wordmark sits wholly inside the Home pill, clear of the current page's outline and
+  of the rounded ends, in both themes. The navigation bar keeps its height.
+
+### Built — 2026-12-14
+
+- **Cause:** the wordmark filled the link's full 2.3em height, and sat only 0.6em from
+  each end of a pill whose ends are semicircles of half that height. The outline ran
+  along its top and bottom and across its corners.
+- `client/css/nekomaru-theme.styl`: the wordmark is 2em tall, and the Home link pads it
+  0.15em above and below, so the pill stays 2.3em tall. It pads 1.25em at each end,
+  more than the ends' 1.15em radius.
+- WEB_SPEC §5 states the rule.
+- **Checks** (development instance rebuilt from this tree, headless Chrome, signed in):
+  - On the homepage at 1280 px, the pill is 162 × 37 px (159 × 37 before). The wordmark
+    is 121.7 × 32 px at 20 px from each end and 2.4 px from the top and bottom (before:
+    139.9 × 36.8 at 9.6 px, touching both). Light and dark were captured at 3× and
+    compared by eye with the before capture.
+  - On the posts page, where Home has no outline, the sizes are the same.
+  - At 375 px the wordmark stays hidden and the Home text keeps its padding.
+  - The bar's height is unchanged at 1280, 1366 and 1440 px, measured with the old sizes
+    injected for comparison.
+- **Observation, not changed:** signed in as an administrator, at 1280 px the settings
+  gear wraps onto a second row of the bar. The old sizes wrap the same way; at 1366 px
+  and wider the bar is one row.

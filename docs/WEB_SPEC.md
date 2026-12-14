@@ -162,7 +162,8 @@ list each such element they find; the 2026-12-10 checks found none in the checke
 
 - **Top navigation:** a surface-coloured bar with a 3 px outline along its bottom.
   - The Home item shows the wordmark ("Nekomaru" without the cat, which is too intricate at
-    that size), with "Home" kept as its accessible name.
+    that size), with "Home" kept as its accessible name. The wordmark sits wholly inside
+    its pill, clear of the current page's outline and of the rounded ends.
   - Links are rounded pills. The current page has the active fill and a 2 px inset outline,
     and its link carries `aria-current="page"`.
   - Account, Register and Log in are outlined pills on the pink chip fill. On its own page
