@@ -53,4 +53,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-044 | Require a verified handover before reopening the client | [T-044 review](reviews/T-044.md) · [Round 2](reviews/T-044.md#round-2) · [Round 3](reviews/T-044.md#round-3) |
 | T-046 | Navigation wordmark | [T-046 review](reviews/T-046.md) |
 | T-047 | Featured artwork sizing and post link | [T-047 review](reviews/T-047.md) · [Round 2](reviews/T-047.md#round-2) |
-| T-048 | First deployment lessons and the release update procedure | [T-048 review](reviews/T-048.md) · [Round 2](reviews/T-048.md#round-2) |
+| T-048 | First deployment lessons and the release update procedure | [T-048 review](reviews/T-048.md) · [Round 2](reviews/T-048.md#round-2) · [Round 3](reviews/T-048.md#round-3) |
