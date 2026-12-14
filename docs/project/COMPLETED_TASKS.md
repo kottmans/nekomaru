@@ -4846,3 +4846,79 @@ the rotation's one-off container. Its follow-up is [T-045](TASKS.md#t-045).
 Review round 1 approved T-046 ([record](reviews/T-046.md)): the asset is the wordmark
 alone, 365 × 96 RGBA, and the Home link keeps its accessible name and the narrow-window
 fallback. It ships in release 1.1.0.
+
+<a id="t-047"></a>
+
+## T-047 — Fit the featured frame to the artwork, and link it to its post
+
+**Status:** Complete; approved in review round 2 (2026-12-14)
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Maintainer's request after launch
+**Relevant context:** [PRD-001, after the first deployment](DECISIONS.md#prd-001-after-launch), [WEB_SPEC §6](../WEB_SPEC.md#homepage)
+
+### Acceptance criteria
+
+- The featured artwork keeps its own shape: no box or bars behind an image that is not
+  4:3, nothing cropped, at most as wide as the card and no taller than two thirds of the
+  window.
+- For a viewer who may view posts, a featured image or animation links to its post; video
+  and Flash keep their controls. The link's name is the artwork's alternative text, and
+  keyboard focus shows a ring around the artwork.
+
+### Built — 2026-12-14
+
+- `home_view.js`: the content control is given the card's width and two thirds of the
+  window's height (at least 200 px), so its fit keeps the image's shape. A viewer with
+  `posts:view` gets `featuredPostUrl` for an image or animation, and the template renders
+  the container as a link (`a.post-container.home-featured-link`). A linked image skips
+  the notes overlay, since notes can hold links.
+- `home-view.styl`: the container has no background; the artwork has the 18 px corners;
+  a focused link draws the focus ring on the artwork.
+- **Checks** (development instance, signed in as an administrator; a 900 × 1500 and an
+  1800 × 700 test post, tagged, each featured in turn):
+  - Chrome, both themes, 1280 and 375 px: the tall image 396 × 660 centred in an 828 px
+    card at 1280, 296 × 493 at 375; the wide one 828 × 322 and 296 × 115; the container
+    background transparent; no horizontal scrolling. Link `post/<id>`, named
+    "Post #<id>, tagged …"; no notes overlay; clicking opens `/post/<id>`.
+  - Chrome, keyboard: 17 Tab presses reach the link; the artwork shows a 3 px solid ring,
+    offset 3 px, in the focus colour (light `#0b6fc2`, dark `#f7a8b0`).
+  - Firefox, wide image, both themes and widths: the same measurements, link, name and
+    navigation. Two of eight Firefox loads showed no featured card at all: see T-049.
+  - prettier and eslint pass on `home_view.js`.
+- **Not verified:** a featured video or Flash post (not linked by design); Firefox's
+  keyboard focus ring (the style is the same rule Chrome showed).
+
+### Review round 1 corrections — 2026-12-14
+
+- **F001, the link's privilege.** `api.hasPrivilege` matches by prefix, so `posts:view`
+  also counted `posts:view:featured`. New `api.hasExactPrivilege(name)` checks the one
+  named privilege, as the server does; the homepage uses it for both the artwork's link
+  and the caption's post link, which the template now writes itself instead of
+  `makePostLink`. A viewer with `posts:view:featured` but not `posts:view` gets the
+  artwork unlinked, with its notes, and a plain post number.
+- **F002, the height cap.** The 200 px floor is gone: the frame's limits are the card's
+  width and `floor(innerHeight × 2 / 3)`, in any window.
+- **F003, the specification.** WEB_SPEC §6 says video and Flash show no notes on the
+  homepage, as before; it describes the card width as a maximum, small images at their
+  own size with upscaling off (the default), and the featured-only viewer. §9's check
+  covers that viewer.
+- **Checks** (development instance rebuilt from this tree; post 572, 900 × 1500, with a
+  note, featured; the instance's policy split for the run, `posts:view` regular and
+  `posts:view:featured` anonymous, then restored; headless Chrome):
+  - signed out, 1280 × 900 and 375 × 800: the featured card shows, its container a
+    `div`, six notes nodes, caption "… · @572" with no link; the server answers
+    `/api/post/572` with 403 for the same viewer;
+  - signed in as administrator, 1280 × 900: a link to `post/572`, no notes, the caption
+    linking to `user/…` and `post/572`;
+  - short windows: 375 × 250 gives a 100 × 166 frame (cap 166), 1280 × 300 gives
+    120 × 200 (cap 200), 375 × 251 gives 100 × 167 (cap 167); no horizontal scrolling;
+  - each load signed out logs two unhandled "Insufficient privileges" rejections, from
+    startup's tag- and pool-category requests under this policy (upstream's
+    `main.js`), not from the homepage;
+  - prettier and eslint pass on `api.js` and `home_view.js`.
+
+Review round 2 approved T-047 ([record](reviews/T-047.md#round-2)): the artwork and the
+caption use the exact `posts:view` decision, a featured-only viewer keeps the notes and
+gets no post link, and the frame keeps the two-thirds cap in short windows. Firefox's
+featured-only case is unverified. It ships in release 1.1.0.
