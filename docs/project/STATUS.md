@@ -13,9 +13,9 @@ links refused with a pointer to the extension.
 **Last updated:** 2026-12-14
 **Release:** 1.2.0, tagged on `322a23c3` (2026-12-14), published by the release workflow
 (run 49377848501) with both images checked by digest: version 1.2.0, commit `322a23c3`,
-`linux/amd64`. Its GitHub release lists the digests to deploy. Production runs 1.1.0
-(tagged on `21d2b420`, run 49321763705) until the maintainer's update. The packages are
-public ([OPS-003](DECISIONS.md#ops-003)).
+`linux/amd64`. Its GitHub release lists the digests to deploy. Production runs it since
+2026-12-14, updated from 1.1.0 by the maintainer with DEPLOYMENT's update procedure. The
+packages are public ([OPS-003](DECISIONS.md#ops-003)).
 **Last verified against repository:** 2026-12-14 (`origin/main` at `322a23c3`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
@@ -31,7 +31,8 @@ public ([OPS-003](DECISIONS.md#ops-003)).
 
 ## In progress
 
-- **Production runs Nekomaru 1.1.0** since 2026-12-14, on PostgreSQL 19.0. 1.0.0 was
+- **Production runs Nekomaru 1.2.0** since 2026-12-14, on PostgreSQL 19.0, in containers
+  named `nekomaru`, `nekomaru-api` and `nekomaru-db`. 1.0.0 was
   deployed that night with DEPLOYMENT (server secret rotated, both migrations applied),
   and the maintainer updated it to 1.1.0 the same day with DEPLOYMENT's update
   procedure, its first use; every check passed and the way back was not needed. The
@@ -221,10 +222,11 @@ public ([OPS-003](DECISIONS.md#ops-003)).
 
 ## Next
 
-1. The maintainer's update of production from 1.1.0 to 1.2.0.
-   Then T-049, and a backup of the instance: the host's nightly backup covers its appdata,
-   and the instance lives outside it.
-2. T-045 (deferred until after the first deployment); the importer's signed release
+1. A backup of the instance: the host's nightly backup covers its appdata, and the
+   instance lives outside it, in its own directory on the array.
+2. T-049 (the homepage that sometimes shows no featured post) and T-051, for the next
+   release.
+3. T-045 (deferred until after the first deployment); the importer's signed release
    (its Phase 5).
 
 ## Current risks

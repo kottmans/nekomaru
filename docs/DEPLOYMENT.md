@@ -1673,6 +1673,17 @@ backup took a 12.5 MB dump. `update` recreated the server and the client in abou
 8 seconds, and every check after it passed: the same database container, the same
 schema, `ready`, and both containers on 1.1.0. The way back was not needed.
 
+**Updating in production to 1.2.0, 2026-12-14.** The maintainer updated production from
+1.1.0 to 1.2.0 with [Updating to a later release](#updating) as T-050 left it, on Docker
+Engine 29 and Compose v5.8.1. Prepare passed: the compose file in place was v1.1.0's,
+`.env` was in the plain form, the schema `9c3f6a1e2d47` was the head of both releases,
+and the new compose file changed only names and Unraid labels. Before the change, the
+database alone used its directory and cluster. `switchto` stopped the three containers
+in about 1.5 s and removed them. It started `nekomaru-db` alone, which was ready
+at once with the same schema, then `nekomaru-api` and `nekomaru`. Every check after it
+passed: the same database directory and cluster, `ready`, and both containers on 1.2.0.
+The way back was not needed.
+
 **Afterwards, 2026-12-14.** The maintainer chose no retention period and did step 10
 the same day, after the update to 1.1.0. The old instance's three containers, its images
 and network, the closed window's two containers, the old media and database
