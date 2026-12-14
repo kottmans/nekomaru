@@ -563,7 +563,7 @@ T-047 is complete: [its record](COMPLETED_TASKS.md#t-047).
 
 ## T-048 — Fold the first deployment's lessons into the procedure, and document updates
 
-**Status:** In Review, round 3 (round 2 corrections made 2026-12-14)
+**Status:** In Review, round 4: a focused check of F003 and F004 (maintainer, 2026-12-14)
 **Owner:** Planner
 **Phase:** post-launch (after Phase 5)
 
@@ -748,6 +748,52 @@ in four steps: prepare, back up, `update`, `back`.
     - refused until 20 s, then 200, answers at 20 s.
   - Every `sh` block in DEPLOYMENT (35) and OPERATIONS (21) parses with `bash -n`.
 - **Not verified:** Docker Engine and its daemon ID; Unraid itself.
+
+### Review round 3 and the maintainer's decision — 2026-12-14
+
+Review round 3, the final pass under the cap, resolved F001, F002, F005 and F006 and left
+F003 and F004 High ([record](reviews/T-048.md#round-3)). **The maintainer decided**
+(2026-12-14): correct both. Codex then makes one focused check of F003 and F004 only.
+Any non-Critical finding left after it is recorded as a known limit, with no further
+round.
+
+### Round 3 corrections — 2026-12-14
+
+- **F003: a path written another way.** `apart` requires each new folder to be written
+  in its plain form (`readlink -m` of it is itself: no `//`, `.` or `..` part, no
+  trailing `/`), before any comparison and before anything is written. A share root
+  spelled with `//` is refused.
+- **F004: what the hash leaves out.**
+  - `pinned`: `<new>/docker-compose.yml` must be the new release's own, byte for byte,
+    downloaded from its tag in step 1. Compose's service hash does not cover the
+    project's networks, dependencies or scaling, but these come from that file alone.
+    The settings can then change services only through `.env`'s variables, which the
+    hash covers. A release that changes its compose file needs a window.
+  - `current` runs `pinned`, and requires each container to be attached to
+    `nekomaru_default` alone, the one network that file gives every service.
+  - `update` no longer compares the resolved configuration with image references
+    replaced across the whole text. Each line by which the new settings differ from the
+    backed-up ones must be `SERVER_IMAGE=` or `CLIENT_IMAGE=`, and the compose file is
+    pinned, so the new settings can change only the services' images.
+  - `back` runs `pinned`. A server or client container that exists must carry
+    `<new>`'s compose file and the configuration hash of the saved settings or of this
+    update's; a missing or stopped one is still accepted.
+  - `ours` and `back` capture each command's status before comparing its output
+    (`ours`: the record and the database's state; `back`: `config`). The new `samedb`
+    does the same for the after-check.
+- **Checks:**
+  - **Update rehearsal** (same engine, CLI, Compose and daemon stand-in as round 2;
+    `<tag>` was `v1.0.0`, whose compose file is this tree's): 47 checks passed.
+  - The new cases. `current` refuses when the compose file renames the default network,
+    and when the server is also on a second network. `update` is refused, with nothing
+    changed, when an image variable is added to another setting. `back` is refused, with
+    nothing changed, when a lone server container was not made by Compose. `back` then
+    runs with the server missing and the client stopped.
+  - **`apart`**: 22 cases, as written. Added: a share root written with `//`, a
+    trailing `/`, a `/./` part, and `//` in the backup's path, all refused.
+  - Every `sh` block in DEPLOYMENT (35) and OPERATIONS (21) parses with `bash -n`.
+- **Not verified:** Docker Engine and its daemon ID; Unraid itself; the download of a
+  tag's compose file on the production host.
 
 <a id="t-049"></a>
 

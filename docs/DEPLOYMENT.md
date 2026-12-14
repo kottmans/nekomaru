@@ -206,6 +206,9 @@ apart() (
       || { echo "apart: $target exists already" >&2; exit 1; }
     [ "$(readlink -e "$parent")" = "$parent" ] \
       || { echo "apart: $parent is not an existing path without links" >&2; exit 1; }
+    # Written in its plain form: no //, no . or .. part, no / at the end.
+    [ "$(readlink -m "$target")" = "$target" ] \
+      || { echo "apart: write $target in its plain form, as $(readlink -m "$target")" >&2; exit 1; }
     # statfs of the file system the path is on: 65735546 is FUSE's type.
     fstype=$(stat -f -c %t "$parent") && [ -n "$fstype" ] \
       || { echo "apart: the file system of $parent could not be read" >&2; exit 1; }
@@ -1163,16 +1166,21 @@ image's newest revision whenever it starts, and putting the old images back cann
 a migration. Release notes describe the changes since the release before, so a skipped
 release can bring a migration they do not mention. So the database's revision must be
 the one head of each server image that will start, read from the image without starting
-it. And the settings Compose applies must be the ones the containers were created from,
-as Compose's configuration hash of each service shows, so that the update changes the
-two images and nothing else: no mount, no published address. `update` and `back` check
-these, and that the backup is this instance's, immediately before they change anything;
-every command stops at the first failure. If a check fails, nothing has changed.
+it. And the update changes the two images and nothing else: no mount, no published
+address, no network. So the compose file must be the new release's own, byte for byte,
+which also means the release did not change it; `.env` may differ from the backed-up
+settings only in the two image lines; and each container must run as the settings in
+place describe it, as Compose's configuration hash of each service shows, on the one
+network that file gives every service. `update` and `back` check these, and that the
+backup is this instance's, immediately before they change anything; every command
+stops at the first failure. If a check fails, nothing has changed. A release that
+changes its compose file needs a window, planned from this document's steps.
 
 `<new>` is the instance's directory (its `docker-compose.yml` and `.env`), `<backups>` a
 private directory for update backups, `<client address>` the address in `.env`'s `PORT`,
-and `<user>` and `<database name>` `.env`'s `POSTGRES_USER` and `POSTGRES_DB`. The
-release's digests come from its GitHub release.
+`<user>` and `<database name>` `.env`'s `POSTGRES_USER` and `POSTGRES_DB`, and `<tag>`
+the new release's tag, such as `v1.1.0`. The release's digests come from its GitHub
+release; step 1 downloads its compose file.
 
 Run the blocks one at a time, in one root bash session. Every command reaches Docker
 through `dk`, without the shell's `DOCKER_` variables, as the deployment's Compose did;
@@ -1200,6 +1208,11 @@ way back; an interrupted way back is run again.
      v=$(sed -n "s/^$2=//p" "$1") && [ -n "$v" ] \
        && [ "$(printf '%s\n' "$v" | wc -l)" = 1 ] && printf '%s\n' "$v"
    }
+   # <new>'s compose file is the new release's own, byte for byte.
+   pinned() {
+     cmp -s <new>/docker-compose.yml <backups>/docker-compose-<tag>.yml \
+       || { echo "pinned: <new>/docker-compose.yml is not release <tag>'s" >&2; return 1; }
+   }
    # The full ID of a service's one container of the project, running or not.
    oneid() {
      local ids
@@ -1209,19 +1222,21 @@ way back; an interrupted way back is run again.
        || { echo "oneid: $1 has not exactly one container" >&2; return 1; }
      printf '%s\n' "$ids"
    }
-   # The instance runs as the settings file given (.env by default) describes it: each
-   # service is one container, running, created by Compose from <new>'s file, with the
-   # configuration hash these settings give it, images, mounts and ports included.
+   # The instance runs as the settings file given (.env by default) describes it, from
+   # the release's compose file: each service is one container, running, created by
+   # Compose from <new>'s file with the configuration hash these settings give it
+   # (images, mounts, ports and environment), and attached to nekomaru_default alone,
+   # the network that file gives every service.
    current() (
      settings=${1:-<new>/.env}
-     hashes=$(nkw "$settings" config --hash='*') || exit 1
+     pinned && hashes=$(nkw "$settings" config --hash='*') || exit 1
      for s in sql server client; do
        id=$(oneid "$s") || exit 1
        info=$(dk inspect --format \
-         '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.config-hash"}}' \
+         '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.config-hash"}}{{range $k, $v := .NetworkSettings.Networks}} {{$k}}{{end}}' \
          "$id") || exit 1
        want=$(printf '%s\n' "$hashes" | sed -n "s/^$s //p")
-       [ -n "$want" ] && [ "$info" = "true <new>/docker-compose.yml $want" ] \
+       [ -n "$want" ] && [ "$info" = "true <new>/docker-compose.yml $want nekomaru_default" ] \
          || { echo "current: $s is not running as the settings describe it" >&2; exit 1; }
      done
      echo "current: the instance in <new>, running as its settings describe it"
@@ -1273,7 +1288,9 @@ way back; an interrupted way back is run again.
          "$server" "$client"
    }
    dk compose version
-   dk pull -q <server image> && dk pull -q <client image> \
+   mkdir -p <backups> && curl -fsSL -o <backups>/docker-compose-<tag>.yml \
+     https://raw.githubusercontent.com/kottmans/nekomaru/<tag>/deploy/docker-compose.yml \
+     && dk pull -q <server image> && dk pull -q <client image> \
      && dk inspect --format \
        '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
        <server image> <client image> \
@@ -1282,7 +1299,9 @@ way back; an interrupted way back is run again.
    ```
 
    Check: a Compose version; both images name the new version and the tagged commit;
-   `current: …`; `schema <revision>, the head of each image`.
+   `current: …`; `schema <revision>, the head of each image`. If `pinned` refuses, the
+   compose file was changed or the release changes it: compare the two files, and plan a
+   window for a release that changes it.
 
 2. **Back up**, into a new private folder of `<backups>` made for this attempt: a retry
    makes another one and never replaces a recovery point. It records the instance, the
@@ -1311,14 +1330,20 @@ way back; an interrupted way back is run again.
    # $u is a complete backup of this instance, on this daemon, and its database
    # container is the one recorded, running.
    ours() {
-     local daemon sql
+     local daemon sql record running
      [ -n "${u:-}" ] && [ -f "$u/complete" ] \
        || { echo "ours: \$u is not a complete backup" >&2; return 1; }
-     daemon=$(dk info --format '{{.ID}}') && sql=$(oneid sql) || return 1
-     [ "$(cat "$u/record")" = "$(printf 'new %s\ndaemon %s\nsql %s' <new> "$daemon" "$sql")" ] \
+     daemon=$(dk info --format '{{.ID}}') && sql=$(oneid sql) && record=$(cat "$u/record") \
+       && running=$(dk inspect --format '{{.State.Running}}' "$sql") || return 1
+     [ "$record" = "$(printf 'new %s\ndaemon %s\nsql %s' <new> "$daemon" "$sql")" ] \
        || { echo "ours: \$u is not this instance's backup, on this daemon and database container" >&2; return 1; }
-     [ "$(dk inspect --format '{{.State.Running}}' "$sql")" = true ] \
-       || { echo "ours: the database is not running" >&2; return 1; }
+     [ "$running" = true ] || { echo "ours: the database is not running" >&2; return 1; }
+   }
+   # The database container is still the one the backup recorded.
+   samedb() {
+     local sql
+     sql=$(oneid sql) && [ "$sql" = "$(sed -n 's/^sql //p' "$u/record")" ] \
+       && echo "the same database container"
    }
    # Puts a settings file in place of .env by renaming, so .env is always one whole file.
    publish() {
@@ -1330,31 +1355,29 @@ way back; an interrupted way back is run again.
    ```
 
 3. **Update.** `update` checks first, then changes: `$u` is this instance's backup, the
-   settings in place are its own and the containers run as they describe; the new
-   settings are those with only the two images changed, and Compose resolves them to
-   the backed-up configuration but for the images; the database is at the head of both
-   server images. Then it puts the new settings in place, recreates the server and the
+   settings in place are its own and the containers run as they describe, from the
+   release's compose file; the new settings are those with only the two image lines
+   changed; the database is at the head of both server images. Then it puts the new settings in place, recreates the server and the
    client, leaving the database as it is, and checks the result.
 
    ```sh
    update() {
-     local old_server old_client cfg
+     local old_server changed
      ours && current && cmp -s "$u/env" <new>/.env \
        || { echo "update: the settings in place are not \$u's, or the instance does not run as they describe" >&2; return 1; }
-     old_server=$(envval "$u/env" SERVER_IMAGE) && old_client=$(envval "$u/env" CLIENT_IMAGE) \
-       || return 1
-     sed 's|^SERVER_IMAGE=.*|SERVER_IMAGE=<server image>|; s|^CLIENT_IMAGE=.*|CLIENT_IMAGE=<client image>|' \
-       "$u/env" > "$u/env.next" \
-       && [ "$(envval "$u/env.next" SERVER_IMAGE)" = '<server image>' ] \
+     old_server=$(envval "$u/env" SERVER_IMAGE) \
+       && sed 's|^SERVER_IMAGE=.*|SERVER_IMAGE=<server image>|; s|^CLIENT_IMAGE=.*|CLIENT_IMAGE=<client image>|' \
+         "$u/env" > "$u/env.next" || return 1
+     # With the compose file the release's, settings that differ only in these two lines
+     # change only the services' images.
+     changed=$(diff "$u/env" "$u/env.next" | grep '^[<>]' | grep -Ev '^[<>] (SERVER|CLIENT)_IMAGE=')
+     [ -z "$changed" ] && [ "$(envval "$u/env.next" SERVER_IMAGE)" = '<server image>' ] \
        && [ "$(envval "$u/env.next" CLIENT_IMAGE)" = '<client image>' ] \
-       && cfg=$(nkw "$u/env.next" config) \
-       && cfg=${cfg//'<server image>'/$old_server} && cfg=${cfg//'<client image>'/$old_client} \
-       && [ "$cfg" = "$(cat "$u/config.yml")" ] \
+       && nkw "$u/env.next" config --quiet \
        || { echo "update: the new settings change more than the two images" >&2; return 1; }
      sameschema "$old_server" '<server image>' || return 1
      publish "$u/env.next" && nk up -d --no-deps server client || return 1
-     current && [ "$(oneid sql)" = "$(sed -n 's/^sql //p' "$u/record")" ] \
-       && echo "the same database container" && sameschema '<server image>' && ready && versions
+     current && samedb && sameschema '<server image>' && ready && versions
    }
    update
    ```
@@ -1365,29 +1388,42 @@ way back; an interrupted way back is run again.
    anything fails after the settings were put in place, take the way back.
 
 4. **The way back.** `back` checks first, then changes: `$u` is this instance's backup;
-   the settings in place are its own or this update's; its saved settings still resolve
-   to the backed-up configuration; its server image would not migrate the database; the
-   server and the client have at most one container each, in any state. Then it puts
-   the saved settings back, recreates the two containers, and checks the result.
+   the compose file is the release's; the settings in place are its own or this
+   update's; its saved settings still resolve to the backed-up configuration; its server
+   image would not migrate the database; the server and the client have at most one
+   container each, in any state, and one that exists was made by Compose from `<new>`'s
+   file with the saved settings or this update's. Then it puts the saved settings back,
+   recreates the two containers, and checks the result.
 
    ```sh
    back() {
-     local old_server s ids
-     ours || return 1
+     local old_server s ids info saved tried cfg
+     ours && pinned || return 1
      cmp -s "$u/env" <new>/.env || cmp -s "$u/env.next" <new>/.env \
        || { echo "back: the settings in place are neither \$u's nor this update's" >&2; return 1; }
-     [ "$(nkw "$u/env" config)" = "$(cat "$u/config.yml")" ] \
+     cfg=$(nkw "$u/env" config) || return 1
+     [ "$cfg" = "$(cat "$u/config.yml")" ] \
        || { echo "back: the saved settings no longer resolve as at the backup" >&2; return 1; }
      old_server=$(envval "$u/env" SERVER_IMAGE) && sameschema "$old_server" || return 1
+     # A server or client container may be missing or stopped, but one that exists was
+     # made by Compose from <new>'s file, with the saved settings or this update's.
      for s in server client; do
-       ids=$(dk ps -aq --filter label=com.docker.compose.project=nekomaru \
+       ids=$(dk ps -aq --no-trunc --filter label=com.docker.compose.project=nekomaru \
          --filter "label=com.docker.compose.service=$s") || return 1
        [ "$(printf '%s' "$ids" | grep -c .)" -le 1 ] \
          || { echo "back: $s has more than one container" >&2; return 1; }
+       [ -n "$ids" ] || continue
+       info=$(dk inspect --format \
+         '{{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.config-hash"}}' \
+         "$ids") && saved=$(nkw "$u/env" config --hash="$s") || return 1
+       tried=none
+       if [ -f "$u/env.next" ]; then tried=$(nkw "$u/env.next" config --hash="$s") || return 1; fi
+       [ "$info" = "<new>/docker-compose.yml ${saved#"$s "}" ] \
+         || [ "$info" = "<new>/docker-compose.yml ${tried#"$s "}" ] \
+         || { echo "back: the $s container is not one Compose made from <new> with \$u's settings" >&2; return 1; }
      done
      publish "$u/env" && nk up -d --no-deps server client || return 1
-     current && [ "$(oneid sql)" = "$(sed -n 's/^sql //p' "$u/record")" ] \
-       && echo "the same database container" && sameschema "$old_server" && ready && versions
+     current && samedb && sameschema "$old_server" && ready && versions
    }
    back
    ```
@@ -1415,9 +1451,11 @@ driven by Docker CLI 29.5.3 and Compose v5.8.1. The update went from release 1.0
 published images to a candidate pushed by digest to a local registry, then back, and
 again after a failed attempt. Every refusal of `update` and `back` was tried and left
 the settings and the three containers as they were. The cases: the database off the
-images' head, settings or compose file changed after the backup, a backup of another
-database container or daemon, the database stopped, an interrupted dump, a stopped
-duplicate container, and a stray `DOCKER_HOST`. The way back ran from a stopped client
+images' head, settings or compose file changed after the backup (a mount, the default
+network's name, an image variable in another setting), a container on a second network,
+a backup of another database container or daemon, the database stopped, an interrupted
+dump, a stopped duplicate container, a replacement container Compose did not make, and a
+stray `DOCKER_HOST`. The way back ran with the server missing and the client stopped,
 and from a failed update. It restored `.env` exactly, and the database container and its
 revision stayed the same throughout ([T-048](project/TASKS.md#t-048) lists the checks).
 
