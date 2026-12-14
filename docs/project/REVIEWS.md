@@ -2,7 +2,7 @@
 
 **Purpose:** Navigation to canonical independent review records.
 **Owner:** Reviewer
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Update when:** A task receives its first formal review or its canonical record moves.
 
 Review policy is in [TESTING §7](TESTING.md#review-policy). Each linked record holds its
@@ -51,3 +51,6 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-042 | Versioned media names during secret rotation | [T-042 review](reviews/T-042.md) |
 | T-043 | Administrator release tag ruleset gate | [T-043 review](reviews/T-043.md) · [Round 2](reviews/T-043.md#round-2) |
 | T-044 | Require a verified handover before reopening the client | [T-044 review](reviews/T-044.md) · [Round 2](reviews/T-044.md#round-2) · [Round 3](reviews/T-044.md#round-3) |
+| T-046 | Navigation wordmark | [T-046 review](reviews/T-046.md) |
+| T-047 | Featured artwork sizing and post link | [T-047 review](reviews/T-047.md) |
+| T-048 | First deployment lessons and the release update procedure | [T-048 review](reviews/T-048.md) |
