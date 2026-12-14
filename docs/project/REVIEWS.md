@@ -55,4 +55,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-047 | Featured artwork sizing and post link | [T-047 review](reviews/T-047.md) · [Round 2](reviews/T-047.md#round-2) |
 | T-048 | First deployment lessons and the release update procedure | [T-048 review](reviews/T-048.md) · [Round 2](reviews/T-048.md#round-2) · [Round 3](reviews/T-048.md#round-3) · [Round 4](reviews/T-048.md#round-4) |
 | T-050 | Production container names, Unraid icon and names-only updates | [T-050 review](reviews/T-050.md) · [Round 2](reviews/T-050.md#round-2) · [Round 3](reviews/T-050.md#round-3) · [Round 4](reviews/T-050.md#round-4) |
-| T-052 | Keep the wordmark inside the Home pill | [T-052 review](reviews/T-052.md) · [Round 2](reviews/T-052.md#round-2) |
+| T-052 | Keep the wordmark inside the Home pill | [T-052 review](reviews/T-052.md) · [Round 2](reviews/T-052.md#round-2) · [Round 3](reviews/T-052.md#round-3) |
