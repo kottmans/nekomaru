@@ -10,7 +10,7 @@ Zerochan imports end to end with the maintainer's username; Gelbooru is extensio
 and its resolver is retired by T-033. Phase 4's server work is complete: implied tags on
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Release:** 1.0.0, tagged on `a02745c1` (2026-12-14), published by the release workflow
 (run 49211573263) with both images checked by digest: version 1.0.0, commit `a02745c1`,
 `linux/amd64`. The packages are public ([OPS-003](DECISIONS.md#ops-003)). Its GitHub
@@ -23,9 +23,10 @@ release lists the digests to deploy.
 - Fork `kottmans/nekomaru` of `rr-/szurubooru`, public; Issues disabled; Actions enabled
   for the tests-only workflow, with only GitHub-owned actions allowed and commit pinning
   required.
-- `main` started at `2c4686b8`, the commit both production images were built from; the
-  production database is at the matching migration head `5b5c940b4e78`
-  ([DEC-002](DECISIONS.md#dec-002)).
+- `main` started at `2c4686b8`, the commit the old production images were built from;
+  the production database was at the matching migration head `5b5c940b4e78`
+  ([DEC-002](DECISIONS.md#dec-002)) until the first deployment. Since 2026-12-14 it is at
+  release 1.0.0's head, `9c3f6a1e2d47`.
 
 ## In progress
 
@@ -34,17 +35,21 @@ release lists the digests to deploy.
   DEPLOYMENT. Operating notes from that window are T-048. Still to do by the
   maintainer: other users' passwords (rotation step 16), and removing the old instance's
   containers and stores after a retention period (DEPLOYMENT step 10).
-- [T-046](TASKS.md#t-046) and [T-047](TASKS.md#t-047), built 2026-12-14 at the maintainer's
-  request after launch: the navigation shows the wordmark alone; the featured artwork
-  keeps its own shape and links to its post. Wait for review, then release 1.1.0.
-- [T-048](TASKS.md#t-048), in progress: the first deployment's lessons in DEPLOYMENT and
-  OPERATIONS, and a procedure for updating to a later release.
+- Release 1.1.0 in preparation, from the maintainer's requests after launch:
+  - [T-046](COMPLETED_TASKS.md#t-046), complete (review round 1 approved): the navigation
+    shows the wordmark alone.
+  - [T-047](TASKS.md#t-047), round 1 corrections made, awaiting review round 2: the
+    featured artwork keeps its own shape and links to its post for viewers with
+    `posts:view` itself.
+  - [T-048](TASKS.md#t-048), round 1 corrections made, awaiting review round 2: the first
+    deployment's lessons in DEPLOYMENT and OPERATIONS, and a procedure for updating to a
+    later release, rehearsed on an isolated engine.
 - [T-049](TASKS.md#t-049), ready, low priority: a signed-in homepage sometimes got the
   anonymous `/api/info` in headless Firefox.
-- [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012)'s preparation: approved in review
-  round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window: T-010's migration
-  runs on the window's restored copy of the production database and is checked before
-  acceptance, and T-012 is performed on PostgreSQL 19.0 ([OPS-003](DECISIONS.md#ops-003)).
+- [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012): their production steps ran in the
+  window on 2026-12-14 (T-010's migration on the restored copy, checked before
+  acceptance; T-012's upgrade to PostgreSQL 19.0). Their closing records are still to be
+  written.
 - [T-045](TASKS.md#t-045), deferred until after the first deployment (maintainer,
   2026-12-13): after an interrupted deployment block, confirm that Docker's outstanding
   work has ended, or stop, before resuming.
@@ -205,8 +210,8 @@ release lists the digests to deploy.
 
 ## Next
 
-1. Review of T-046 to T-048; then release 1.1.0 and the maintainer's update of production
-   with T-048's update procedure.
+1. Review round 2 of T-047 and T-048; then release 1.1.0 and the maintainer's update of
+   production with T-048's update procedure.
 2. T-049; T-045 (deferred until after the first deployment); the importer's signed
    release (its Phase 5).
 

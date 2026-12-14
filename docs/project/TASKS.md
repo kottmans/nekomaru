@@ -745,6 +745,8 @@ While checking T-047, two of eight Firefox page loads showed a signed-in header 
 featured card. The server log showed the homepage's `GET /info` sent without
 credentials after the sign-in request, where good loads send it as the user. Chrome
 showed it in none of twelve loads. Only startup's configuration read and the homepage
-fetch `/info`, and sign-in clears the client's cache between them; the browser's HTTP
-cache answering the homepage's request with the anonymous response is the leading
-suspect. Reproduce against the released client, then fix or close.
+fetch `/info`, and sign-in clears the client's cache between them. A credential-free
+request in the server log is a request sent without the login, so the order in which
+the client sends it and attaches credentials is the first thing to check; a browser
+cache hit would leave no request in the log. Reproduce against the released client,
+then fix or close.
