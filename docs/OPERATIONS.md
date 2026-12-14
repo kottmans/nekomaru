@@ -3,7 +3,7 @@
 **Purpose:** Procedures for operating a running instance: maintenance that changes its
 configuration, files or accounts.
 **Owner:** Planner
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-14
 **Update when:** A procedure is added, rehearsed again, or changed by an upstream sync or a
 Nekomaru release.
 
@@ -240,6 +240,9 @@ Stop at any step whose check fails, and follow the rollback section.
 5. **Prepare the secrets** as files: a new value, and the old one taken from the saved
    configuration. A `config.yaml` without a `secret:` line uses the built-in default,
    `change` (`server/config.yaml.dist`), which then is the old value; step 6 confirms it.
+   Then prepare the new configuration, which step 11 installs: the saved one without its
+   `secret:` lines, ending in a line break, then `secret:` with the new value. Step 6
+   checks it before anything is renamed.
 
    ```sh
    openssl rand -hex 32 > <backup>/new-secret
@@ -250,9 +253,12 @@ Stop at any step whose check fails, and follow the rollback section.
      printf '%s\n' change > <backup>/old-secret
      echo 'no secret line: the old value is the built-in default'
    fi
+   sed '/^secret:/d' <backup>/config.yaml.old > <backup>/config.yaml.new \
+     && { [ -z "$(tail -c 1 <backup>/config.yaml.new)" ] || echo >> <backup>/config.yaml.new; } \
+     && printf 'secret: %s\n' "$(cat <backup>/new-secret)" >> <backup>/config.yaml.new
    ```
 
-6. **Preflight.** Check four things before anything is renamed:
+6. **Preflight.** Check five things before anything is renamed:
    - the saved old value is the one the application uses: the first line of the first
      command must say `True` (if it says `False`, the configuration quotes or otherwise
      writes the value differently; correct `<backup>/old-secret` until it says `True`);
@@ -260,13 +266,27 @@ Stop at any step whose check fails, and follow the rollback section.
    - the one-off container sees the store you backed up: its media store identity equals
      the host's `stat` of the path behind `/data`;
    - the right tool runs as the right user: its sha256 equals the host copy's, and it runs
-     as the server image's user, which owns the media files.
+     as the server image's user, which owns the media files;
+   - the new configuration is the old one with only the secret changed: read by the
+     server's own YAML loader, every other setting is equal, and `secret` holds the new
+     value. The last command must print `new configuration checked`; if it does not,
+     write `<backup>/config.yaml.new` by hand until it does.
 
    ```sh
    rotate status --expect-stdin < <backup>/old-secret
    rotate status --expect-stdin < <backup>/new-secret
    stat -c '%d:%i' <host path behind /data>
    sha256sum <host copy of the tool>
+   docker run --rm -i --network none --log-driver none --user 0 \
+     -v <backup>/config.yaml.old:/old.yaml:ro -v <backup>/config.yaml.new:/new.yaml:ro \
+     --entrypoint python3 <server image ID> -c '
+   import sys, yaml
+   load = lambda n: yaml.load(open(n).read(), Loader=yaml.SafeLoader) or {}
+   old, new, value = load("/old.yaml"), load("/new.yaml"), sys.stdin.read().strip()
+   rest = lambda d: {k: v for k, v in d.items() if k != "secret"}
+   ok = isinstance(old, dict) and isinstance(new, dict) and rest(old) == rest(new)
+   print("new configuration checked" if ok and new.get("secret") == value else "differs")
+   ' < <backup>/new-secret
    ```
 
 7. **Inventory the media store.** This reads every file, so it takes a while on a large
@@ -296,13 +316,11 @@ Stop at any step whose check fails, and follow the rollback section.
     cmp <backup>/inventory-before.txt <backup>/inventory-after.txt
     ```
 
-11. **Change the configuration.** Replace only the value after `secret:` in `config.yaml`
-    with the contents of `<backup>/new-secret`, unquoted, and nothing else. If it has no
-    `secret:` line (step 5), add one at the end instead, without printing the value:
-    `printf 'secret: %s\n' "$(cat <backup>/new-secret)" >> <config.yaml>`. Then confirm:
-    the first line must now say `True`.
+11. **Change the configuration** to the one step 6 checked. Writing into the file keeps
+    its owner and permissions. Then confirm: the first line must now say `True`.
 
     ```sh
+    cat <backup>/config.yaml.new > <config.yaml> && cmp <backup>/config.yaml.new <config.yaml>
     rotate status --expect-stdin < <backup>/new-secret
     ```
 

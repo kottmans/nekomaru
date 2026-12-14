@@ -2,7 +2,7 @@
 
 **Purpose:** Deploying a Nekomaru release to production, with its backup and rollback.
 **Owner:** Planner
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Update when:** A release changes how it is deployed, or the procedure is rehearsed again.
 
 This is the Phase 5 maintenance window ([T-010's plan](project/TASKS.md#t-010)): production
@@ -53,15 +53,22 @@ going back would discard what was written to it.
   `ops/secret-rotation.py` from this repository, in `<tools>` on the host, readable by
   everyone (mode 644): containers read them as their own users.
 - Docker with Compose v2 or later (v5.8.1 was used in production), bash, and GNU
-  `readlink`, `find`, `stat`, `awk` and `findmnt`. On a host whose root file system lives
+  `readlink`, `find`, `stat` and `awk`. On a host whose root file system lives
   in memory, such as Unraid, a Compose plugin installed by hand is gone after a reboot:
   check `docker compose version` at the start of the window.
 - A place for `<new>` and `<backup>` on a file system with stable inode numbers: every
-  check compares the device and inode that Prepare recorded. A FUSE union file system
-  does not qualify: Unraid's user shares (`/mnt/user`, type `fuse.shfs`) can report a new
-  inode for the same directory minutes later. Use the underlying disk's own path there
-  (for example `/mnt/diskN/<share>`, which is the same share and disk); `apart` refuses a
-  FUSE parent.
+  check compares the device and inode that Prepare recorded. A FUSE file system does not
+  qualify: Unraid's user shares (`/mnt/user`, type `fuse.shfs`) can report a new inode
+  for the same directory minutes later. `apart` refuses a FUSE parent.
+- **On Unraid**, put `<new>` and `<backup>` in a share by a disk's or pool's own path
+  (`/mnt/<disk or pool>/<share>/…`, such as `/mnt/disk1/nekomaru/new`), and write the old
+  stores as the old containers mount them. A share appears in several views:
+  `/mnt/user/<share>` and `/mnt/user0/<share>` across its disks, and
+  `/mnt/<disk or pool>/<share>` for its part on one device. Paths and inodes differ from
+  view to view, so `apart` also compares each path's part after `/mnt/<view>/`: a new
+  folder whose share path lies in an old store's, or holds one, is refused, whatever the
+  views. A new folder on one disk joins its share's folder of the same name on the
+  others.
 - An x86-64 host: releases are built for `linux/amd64` only. `docker info --format
   '{{.Architecture}}'` must print `x86_64`.
 - Room for a copy of the old database directory and its dump, a copy of the media store,
@@ -78,15 +85,16 @@ project the containers belong to, if any. A server that sets no `POSTGRES_DB` us
 database named after its user. Note also where your access proxy sends its traffic,
 from the proxy's own configuration: it must be the client's published address.
 
-Two settings of the old instance must be right before the window, or a check refuses
-partway through it, with the instance already closed:
+Two settings of the old instance must be right before the window, or a check refuses:
+Prepare's `old-binding` checks the client, and step 1's `oldclosed`, with the instance
+already closed, the database:
 - **The old database publishes no port.** `docker port <database>` must print nothing;
   `oldclosed` (step 1) refuses a published port, which is a way to the stores it cannot
   close. The server reaches the database over their network, so remove the publication
   (on Unraid: the container's template, then Apply) and check that the site still works.
 - **The old client publishes on one IPv4 address**, the one the access proxy uses, and
   nothing else: `docker port <client>` prints exactly one line, not `0.0.0.0` or `[::]`.
-  Prepare's `old-binding` refuses any other binding. A proxy on the same host reaches
+  `old-binding` refuses any other binding. A proxy on the same host reaches
   `127.0.0.1`; on Unraid, remove the port from the template and add
   `-p 127.0.0.1:<port>:80` to Extra Parameters.
 
@@ -155,11 +163,16 @@ step again or roll back.
 
 ```sh
 # Before anything is written: <new> and <backup> do not exist yet, and the directory each
-# will be made in exists without links, lies in no old store by path, and is no
-# directory of an old store under another name, a bind mount for instance: find
-# compares devices and inodes. So nothing this window writes can land in an old store.
+# will be made in exists without links, is on no FUSE file system, lies in no old store
+# by path, and is no directory of an old store under another name, a bind mount for
+# instance: find compares devices and inodes. On Unraid, where /mnt/user is FUSE, paths
+# are also compared within their shares, across the share's views. So nothing this
+# window writes can land in an old store.
 apart() (
   media=$(readlink -e <old media path>) && data=$(readlink -e <old database path>) || exit 1
+  # The path within its Unraid share: /mnt/<view>/<share>/<rest> gives /<share>/<rest>.
+  inshare() { case "$1" in /mnt/?*/?*) r=${1#/mnt/}; echo "/${r#*/}" ;; *) echo "" ;; esac; }
+  unraid=; [ "$(stat -f -c %t /mnt/user 2>/dev/null)" = 65735546 ] && unraid=1
   for p in <new> <backup> <tools> "$media" "$data"; do
     case "$p" in /*) ;; *) echo "apart: $p is not an absolute path" >&2; exit 1 ;; esac
     case "$p" in *[!A-Za-z0-9._/-]*)
@@ -172,15 +185,21 @@ apart() (
       || { echo "apart: $target exists already" >&2; exit 1; }
     [ "$(readlink -e "$parent")" = "$parent" ] \
       || { echo "apart: $parent is not an existing path without links" >&2; exit 1; }
-    # The last line is the mount in effect where mounts are stacked (autofs, then ext4).
-    fstype=$(findmnt -n -o FSTYPE --target "$parent" | tail -n 1) && [ -n "$fstype" ] \
+    # statfs of the file system the path is on: 65735546 is FUSE's type.
+    fstype=$(stat -f -c %t "$parent") && [ -n "$fstype" ] \
       || { echo "apart: the file system of $parent could not be read" >&2; exit 1; }
-    case "$fstype" in fuse*)
-      echo "apart: $parent is on $fstype, whose inode numbers are not stable: use the disk's own path" >&2
-      exit 1 ;;
-    esac
+    [ "$fstype" != 65735546 ] || {
+      echo "apart: $parent is on a FUSE file system, whose inode numbers are not stable: use the disk's own path" >&2
+      exit 1; }
     for store in "$media" "$data"; do
       case "$parent/" in "$store/"*) echo "apart: $target would lie in an old store" >&2; exit 1 ;; esac
+      # In another view, <new> could also hold an old store: a new folder on one disk
+      # joins its share's folder of the same name on the others.
+      [ -n "$unraid" ] || continue
+      st=$(inshare "$target"); ss=$(inshare "$store")
+      [ -n "$st" ] && [ -n "$ss" ] || continue
+      case "$st/" in "$ss/"*) echo "apart: $target would lie in an old store's share path" >&2; exit 1 ;; esac
+      case "$ss/" in "$st/"*) echo "apart: $target would hold an old store's share path" >&2; exit 1 ;; esac
     done
     found=$(find "$media" "$data" -samefile "$parent" -print -quit 2>&1) \
       || { echo "apart: the old stores could not be searched" >&2; exit 1; }
@@ -909,11 +928,13 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    Then, through it:
 
    ```sh
+   # One request, given 15 s at most, its reading 5 s.
    status() {
-     docker exec nekomaru-check wget -q -S -O /dev/null "http://127.0.0.1/$1" < /dev/null 2>&1 \
-       | awk '$1 ~ /^HTTP\// { print $2; exit }'
+     timeout 15 docker exec nekomaru-check wget -q -T 5 -S -O /dev/null "http://127.0.0.1/$1" \
+       < /dev/null 2>&1 | awk '$1 ~ /^HTTP\// { print $2; exit }'
    }
-   for i in $(seq 1 30); do [ "$(status '')" = 200 ] && break; sleep 1; done
+   end=$((SECONDS + 30))
+   while [ "$SECONDS" -lt "$end" ]; do [ "$(status '')" = 200 ] && break; sleep 1; done
    echo "page: $(status '')"
    while read -r path; do status "$path"; done < <backup>/rotation/urls-new.txt | sort | uniq -c
    while read -r path; do status "$path"; done < <backup>/rotation/urls-old.txt | sort | uniq -c
@@ -921,13 +942,13 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    docker rm -f nekomaru-check
    ```
 
-   Check: `check client running, without network`; `page: 200`, after waiting up to 30 s for
-   the check client to answer (without the wait, its first requests can get no answer); every new link answers
-   `200` and every old one `404`, as the rotation's step 15 expects; the server's log
-   shows no error. Then decide: accept (step 9), or [roll back](#rolling-back), which
-   still loses nothing. Signing in through a browser
-   waits for step 9: before then nothing of the new instance can be reached from
-   outside.
+   Check: `check client running, without network`; `page: 200`, after waiting about 30 s
+   at most for the check client to answer (without the wait, its first requests can get
+   no answer); every new link answers `200` and every old one `404`, as the rotation's
+   step 15 expects; the server's log shows no error. A request that gets no answer in
+   time prints no status. Then decide: accept (step 9), or [roll back](#rolling-back),
+   which still loses nothing. Signing in through a browser waits for step 9: before then
+   nothing of the new instance can be reached from outside.
 
 9. **Accept and reopen.** First check that nothing wrote to the old media store during the
    window, and stop the closed window's server and database. Then create the production
@@ -1094,78 +1115,193 @@ written to the new instance since: decide that first.
 
 ## Updating to a later release
 
-For an instance already deployed with this procedure, and a release whose notes name no
-schema migration and no new required setting. A release with a migration needs a window
-with a backup of the media store as well; plan it from this document's steps instead.
-The update replaces the server and client containers; the database keeps running and
-the media store is not touched. The site is unavailable for the seconds the two
-containers take to restart.
+For an instance deployed with this procedure, and a later release that changes only the
+server and client images: the same database schema, and no new setting or change to
+stored data in its notes. The update replaces the server and client containers; the
+database keeps running and the media store is not touched. The site is unavailable for
+the seconds the two containers take to restart.
+
+**The schema decides.** The server migrates its database to its image's newest revision
+whenever it starts, and putting the old images back cannot undo a migration. So before
+anything changes, `sameschema` requires the database's revision to be the one head of
+both the running server image and the new one, read from each image without starting
+it. Release notes describe the changes since the release before, so a skipped release
+can bring a migration the notes do not mention; the check covers that. If it refuses,
+the release needs a window with a backup of the media store as well: plan it from this
+document's steps.
 
 `<new>` is the instance's directory (its `docker-compose.yml` and `.env`), `<backups>` a
-private directory for update backups, and `<client address>` the address in `.env`'s
-`PORT`. The release's digests come from its GitHub release.
+private directory for update backups, `<client address>` the address in `.env`'s `PORT`,
+and `<user>` and `<database name>` `.env`'s `POSTGRES_USER` and `POSTGRES_DB`. The
+release's digests come from its GitHub release.
 
-1. **Prepare**, in bash as root: Compose is present, the release's images are pulled by
-   digest and name the release's version and commit.
+Run the blocks one at a time, in one root bash session. Every command reaches Docker
+through `dk`, without the shell's `DOCKER_` variables, as the deployment's Compose did,
+so the inspections, the backup and the change all concern one daemon, and `current`
+proves that it runs this instance. Keep the old images until the update is accepted: the
+way back starts them again.
+
+1. **Define the helpers, and prepare.** Nothing changes yet.
 
    ```sh
    umask 077
+   dk() { env -i PATH="$PATH" HOME="$HOME" docker "$@"; }
    nk() {
-     env -i PATH="$PATH" HOME="$HOME" docker compose --project-name nekomaru \
-       --file <new>/docker-compose.yml --env-file <new>/.env "$@"
+     dk compose --project-name nekomaru --file <new>/docker-compose.yml \
+       --env-file <new>/.env "$@"
    }
-   docker compose version
-   docker pull -q <server image> && docker pull -q <client image>
-   docker inspect --format \
-     '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
-     <server image> <client image>
-   nk ps
+   # One setting's value, from .env or the file given: exactly one line.
+   envval() {
+     local v
+     v=$(sed -n "s/^$1=//p" "${2:-<new>/.env}") && [ -n "$v" ] \
+       && [ "$(printf '%s\n' "$v" | wc -l)" = 1 ] && printf '%s\n' "$v"
+   }
+   # The instance in <new>, on this daemon: each service is one running container that
+   # Compose created from <new>'s file, and the server and client run the images .env
+   # names.
+   current() (
+     for s in sql server client; do
+       id=$(nk ps -q "$s") && [ -n "$id" ] && [ "$(printf '%s\n' "$id" | wc -l)" = 1 ] \
+         || { echo "current: $s is not one running container" >&2; exit 1; }
+       set -- $(dk inspect --format \
+         '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.config_files"}} {{.Config.Image}}' \
+         "$id") || exit 1
+       [ "$1 $2" = "true <new>/docker-compose.yml" ] \
+         || { echo "current: $s is not running from <new>" >&2; exit 1; }
+       case $s in
+         server) want=$(envval SERVER_IMAGE) ;;
+         client) want=$(envval CLIENT_IMAGE) ;;
+         *) want=$3 ;;
+       esac
+       [ "$3" = "$want" ] || { echo "current: $s runs another image than .env names" >&2; exit 1; }
+     done
+     echo "current: the instance in <new>, running what .env names"
+   )
+   # The head revision of a server image, read without its entrypoint, which migrates,
+   # and without network. The settings it needs to load are placeholders.
+   imagehead() {
+     dk run --rm --network none --log-driver none -e PYTHONPATH=/opt/app \
+       -e POSTGRES_USER=none -e POSTGRES_PASSWORD=none -e POSTGRES_HOST=none \
+       --entrypoint alembic "$1" heads | sed -n 's/ (head)$//p'
+   }
+   # The database's revision is the one head of the running server's image and of the
+   # new release's, so neither migrates it.
+   sameschema() (
+     set -o pipefail
+     db=$(nk exec -T sql psql -U <user> -d <database name> -Atc \
+         'SELECT version_num FROM alembic_version') \
+       && running=$(imagehead "$(dk inspect --format '{{.Image}}' "$(nk ps -q server)")") \
+       && next=$(imagehead <server image>) || exit 1
+     for v in "$db" "$running" "$next"; do
+       case "$v" in ''|*[!0-9a-f]*) echo "sameschema: a revision could not be read" >&2; exit 1 ;; esac
+     done
+     [ "$db" = "$running" ] && [ "$db" = "$next" ] || {
+       echo "sameschema: database $db, running image $running, new image $next: plan a window" >&2
+       exit 1; }
+     echo "schema $db, the head of both releases"
+   )
+   # Two minutes at most for the client to serve the page and the API, each request
+   # 5 s at most.
+   ready() {
+     local end=$((SECONDS + 120)) page= api=
+     while [ "$SECONDS" -lt "$end" ]; do
+       page=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' http://<client address>/)
+       api=$(curl -s --max-time 5 -H 'Accept: application/json' -o /dev/null \
+         -w '%{http_code}' http://<client address>/api/info)
+       [ "$page $api" = "200 200" ] && { echo "ready: frontend 200, api 200"; return 0; }
+       sleep 2
+     done
+     echo "ready: frontend $page, api $api after two minutes" >&2; return 1
+   }
+   # The server and client containers, with the version their images name.
+   versions() {
+     dk inspect --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.version"}}' \
+       $(nk ps -q server client)
+   }
+   dk compose version
+   dk pull -q <server image> && dk pull -q <client image> \
+     && dk inspect --format \
+       '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
+       <server image> <client image> \
+     && current && sameschema
    ```
 
    Check: a Compose version; both images name the new version and the tagged commit;
-   `nk ps` lists `sql`, `server` and `client` running.
+   `current: …`; `schema <revision>, the head of both releases`.
 
-2. **Back up** the settings and the database, from the running database.
-
-   ```sh
-   mkdir -p <backups>
-   cp -p <new>/.env <backups>/env-<current version>
-   nk exec -T sql pg_dump -U <user> -Fc <database name> > <backups>/database-<current version>.dump \
-     && [ -s <backups>/database-<current version>.dump ] && echo 'dump complete'
-   ```
-
-3. **Switch the images** in `.env`, and check the settings.
+2. **Back up** the settings and the database, into a new folder of `<backups>` made for
+   this attempt: a retry makes another one and never replaces a recovery point. `backup`
+   refuses unless `.env` still names the running release, and the folder is complete only
+   when it holds both the settings and a dump `pg_restore` can read. The next steps use
+   the folder it prints as `$u`, and `backup` refuses to replace it in the same session.
+   If the session is lost, define the helpers again and set `u` to that folder.
 
    ```sh
-   sed -i "s|^SERVER_IMAGE=.*|SERVER_IMAGE=<server image>|; s|^CLIENT_IMAGE=.*|CLIENT_IMAGE=<client image>|" <new>/.env
-   grep -E '^(SERVER|CLIENT)_IMAGE=' <new>/.env
-   nk config --quiet && echo 'settings complete'
+   backup() {
+     local d
+     [ -z "${u:-}" ] || { echo "backup: this session's backup is $u; the way back uses it" >&2; return 1; }
+     current || return 1
+     mkdir -p <backups> && d=$(mktemp -d <backups>/update.XXXXXX) || return 1
+     cp -p <new>/.env "$d/env" \
+       && nk ps -q sql > "$d/sql.txt" \
+       && nk exec -T sql pg_dump -U <user> -Fc <database name> > "$d/database.part" \
+       && nk exec -T sql pg_restore --list < "$d/database.part" > "$d/database.list" \
+       && mv "$d/database.part" "$d/database.dump" && touch "$d/complete" \
+       || { echo "backup: incomplete, in $d" >&2; return 1; }
+     u=$d
+     echo "backup complete: $u"
+   }
+   backup
    ```
 
-4. **Recreate the server and the client**, leaving the database as it is.
+3. **Switch the images** in `.env`. The new settings are the backed-up ones with only the
+   two image lines changed, and Compose checks them before they replace `.env`.
 
    ```sh
-   nk up -d --no-deps server client
-   nk ps
-   for i in $(seq 1 60); do
-     [ "$(curl -s -H 'Accept: application/json' -o /dev/null -w '%{http_code}' http://<client address>/api/info)" = 200 ] && break
-     sleep 2
-   done
-   curl -sS -o /dev/null -w 'frontend %{http_code}\n' http://<client address>/
-   curl -sS -H 'Accept: application/json' -o /dev/null -w 'api %{http_code}\n' http://<client address>/api/info
-   docker inspect --format '{{.Name}} {{index .Config.Labels "org.opencontainers.image.version"}}' $(nk ps -q server client)
+   switch() {
+     [ -n "$u" ] && [ -f "$u/complete" ] && cmp -s "$u/env" <new>/.env \
+       || { echo "switch: \$u is not a complete backup of the settings in place" >&2; return 1; }
+     sed 's|^SERVER_IMAGE=.*|SERVER_IMAGE=<server image>|; s|^CLIENT_IMAGE=.*|CLIENT_IMAGE=<client image>|' \
+       "$u/env" > "$u/env.next" \
+       && [ "$(envval SERVER_IMAGE "$u/env.next")" = '<server image>' ] \
+       && [ "$(envval CLIENT_IMAGE "$u/env.next")" = '<client image>' ] \
+       && [ -z "$(diff "$u/env" "$u/env.next" | grep '^[<>]' | grep -Ev '^[<>] (SERVER|CLIENT)_IMAGE=')" ] \
+       && dk compose --project-name nekomaru --file <new>/docker-compose.yml \
+         --env-file "$u/env.next" config --quiet \
+       || { echo "switch: the new settings did not check" >&2; return 1; }
+     cat "$u/env.next" > <new>/.env && cmp -s "$u/env.next" <new>/.env \
+       && echo "settings switched"
+   }
+   switch
    ```
 
-   Check: three services running; `frontend 200` and `api 200`; both containers name the
-   new version. Then, in a fresh private window through the access proxy, sign in and
-   open the homepage and a post.
-
-5. **The way back**, for a release without a migration: put the saved settings back and
-   recreate the two containers again.
+4. **Recreate the server and the client**, leaving the database as it is, then check.
+   Each command runs only if the one before succeeded.
 
    ```sh
-   cp -p <backups>/env-<current version> <new>/.env && nk up -d --no-deps server client
+   nk up -d --no-deps server client && current \
+     && [ "$(nk ps -q sql)" = "$(cat "$u/sql.txt")" ] && echo "the same database container" \
+     && sameschema && ready && versions
    ```
+
+   Check: `current: …`, `the same database container`, `schema …`, `ready: frontend
+   200, api 200`, and both containers naming the new version. Then, in a fresh private
+   window through the access proxy, sign in and open the homepage and a post. If anything
+   fails, take the way back.
+
+5. **The way back**: the saved settings, and the two containers recreated from them.
+
+   ```sh
+   [ -n "$u" ] && [ -f "$u/complete" ] && cat "$u/env" > <new>/.env && cmp -s "$u/env" <new>/.env \
+     && nk up -d --no-deps server client && current \
+     && [ "$(nk ps -q sql)" = "$(cat "$u/sql.txt")" ] && echo "the same database container" \
+     && sameschema && ready && versions
+   ```
+
+   Check the same lines, now naming the version before, and the site through the access
+   proxy. Nothing in this procedure writes to the database, so the dump in `$u` is needed
+   only if the database itself was damaged: then keep the instance closed, and plan its
+   restore.
 
 <a id="rehearsal"></a>
 
@@ -1180,6 +1316,16 @@ them into the procedure above: stable-inode paths for `<new>` and `<backup>`, th
 database's published port and the old client's every-interface binding removed before
 the window, step 8's wait for the check client, and a `config.yaml` without a `secret:`
 line.
+
+**Updating, rehearsed 2026-12-14.** The five blocks of
+[Updating to a later release](#updating) ran as written on an isolated Podman engine
+driven by Docker CLI 29.5.3 and Compose v5.8.1. The update went from release 1.0.0's
+published images to a candidate pushed by digest to a local registry, then back, and
+again after a failed attempt. The refusals were checked as well: a database behind the
+images' head, an interrupted dump, a second backup, a retry's backup after the switch,
+another spelling of `<new>`, and a stray `DOCKER_HOST`. The way back restored `.env`
+exactly, and the database container and its revision stayed the same throughout
+([T-048](project/TASKS.md#t-048) lists the checks).
 
 Rehearsed end to end twice on 2026-12-11 (T-041), forward and back. The first run used
 a throwaway instance set up as production is: upstream's published images
@@ -1532,6 +1678,12 @@ run on podman.
   store is compared again after the copy and before reopening. A process inside a
   container shows the container's paths, so containers are found by their mounts
   instead. The old database is stopped for the whole window, so nothing reaches it.
+- `apart`'s share comparison knows Unraid's layout, `/mnt/<view>/<share>/…`, recognised
+  by a FUSE `/mnt/user`; it was tested on a simulated tree, not on Unraid. On another
+  host with a union file system, put the new folders on a different disk from the old
+  stores. A bind mount that shows an Unraid share outside `/mnt` is not recognised.
+- The update procedure was rehearsed on Podman's Docker-compatible API, not on Docker
+  Engine.
 - Docker does not show requests it is still carrying out. `settled` relies on each
   finishing, with an event, within five minutes of the interruption; a start or stop
   Docker takes longer over, with no event in that time, is not covered, nor are the old

@@ -630,7 +630,7 @@ T-046 is complete: [its record](COMPLETED_TASKS.md#t-046).
 
 ## T-048 — Fold the first deployment's lessons into the procedure, and document updates
 
-**Status:** In Review (written 2026-12-14)
+**Status:** In Review, round 2 (round 1 corrections made 2026-12-14)
 **Owner:** Planner
 **Phase:** post-launch (after Phase 5)
 
@@ -669,6 +669,68 @@ changes, made by hand during the window. They go into the procedure:
   `--no-deps`, check, and the way back. Its blocks parse (`bash -n`); it has not run
   yet: release 1.1.0 is its first use.
 - DEPLOYMENT's rehearsal record notes the production deployment and the five changes.
+
+### Review round 1 corrections — 2026-12-14
+
+- **F001, schema.** *Updating* now requires, before anything changes, that the
+  database's Alembic revision is the one head of both the running server image and the
+  new one (`sameschema`). Each head is read with `alembic heads` from the image, with its
+  entrypoint replaced, no network and placeholder database settings. Otherwise it says
+  to plan a window.
+- **F002, recovery point.** `backup` makes a new private folder per attempt
+  (`mktemp -d`), refuses unless `.env` names the running images, refuses a second backup
+  in one session, and marks the folder `complete` only after the settings and a dump
+  that `pg_restore --list` reads. `switch` and the way back need a complete folder;
+  `switch` also needs `.env` unchanged since the backup.
+- **F003, Unraid views.** `apart` reads the file system type with `stat -f`, whose
+  status is kept and which reports the file system the path is on: FUSE is type
+  `65735546`. On a host whose `/mnt/user` is FUSE, it also compares paths within their
+  shares (the part after `/mnt/<view>/`), so a new folder that lies in, or would hold, an
+  old store's share path is refused whatever the views. The prerequisites say where to
+  put the new folders on Unraid; `findmnt` is no longer needed.
+- **F004, one daemon.** Every update command goes through `dk` (`env -i` Docker), and
+  `current` proves the three services are single running containers created from
+  `<new>`'s compose file, with the server and client on the images `.env` names.
+- **F005, configuration.** Rotation step 5 now prepares the new `config.yaml` (the old
+  one without `secret:` lines, a final line break, then the new `secret:`); step 6 checks
+  it with the server's own loader (`yaml.SafeLoader`) before anything is renamed: every
+  other setting equal and the new secret in effect. Step 11 installs that file with
+  `cat >`, keeping the file's owner and mode.
+- **F006, bounds.** Step 8's requests are bounded (`timeout 15`, `wget -T 5`, a 30 s
+  deadline). The update's `ready` gives each request 5 s and gives up after two minutes;
+  steps 4 and 5 chain every command with `&&`, and the way back runs the same checks.
+- **Notes.** The old-instance settings paragraph says which check refuses each
+  (`old-binding` in Prepare, `oldclosed` at step 1). STATUS gives the production
+  database's revision after the deployment.
+- **Checks:**
+  - **Update rehearsal**, on an isolated Podman 5.8.9 engine driven by Docker CLI 29.5.3
+    and Compose v5.8.1, the versions on the production host. Its five blocks ran as
+    written, placeholders substituted, from release 1.0.0's published images to a
+    candidate built from this tree and pushed by digest to a local registry; 31 checks
+    passed. They cover refusals and recovery:
+    - refusals: `sameschema` with the database set back to `a26be277dcfd`; `current`
+      through a symbolic link to `<new>`; `switch` without a complete backup; a second
+      `backup` in the session; a retry's `backup` after `switch`;
+    - one daemon: `current` with a stray `DOCKER_HOST` in the shell;
+    - an interrupted dump: no `complete`, `u` unset;
+    - forward: same database container, `schema 9c3f6a1e2d47`, `ready`, both containers
+      `1.1.0-rehearsal`;
+    - the way back: 1.0.0 again, `.env` identical to the original;
+    - an unpullable image: step 4 stopped at `up` with no check after it, then the way
+      back; `ready` with the client stopped gave up at 121 s.
+  - **`apart`**, as written: a real FUSE parent (`fuse.portal`, type `65735546`) refused.
+    In a simulated Unraid tree (`/mnt` rewritten to a test root, `/mnt/user`'s probe
+    pointed at a FUSE mount), separate shares passed and a new folder or backup inside
+    a store, or holding one, through the other view was refused; 8 cases.
+  - **Rotation config**, steps 5 and 6 as written on 11 YAML fixtures with the server
+    image's PyYAML:
+    - checked: plain, no final newline, no secret, comment last, empty, quoted key,
+      two `secret:` lines, a nested `secret`;
+    - not checked: flow mapping and a document end marker (parse errors), a block-scalar
+      secret (`differs`).
+  - Every `sh` block in DEPLOYMENT (36) and OPERATIONS (21) parses with `bash -n`.
+- **Not verified:** Unraid itself (its views were simulated); the rehearsal used Podman's
+  Docker-compatible API, not Docker Engine.
 
 <a id="t-049"></a>
 
