@@ -35,7 +35,7 @@ Current navigation, maintained by the Planner.
 | [SEC-001](#sec-001) | Every download goes through one guarded fetch; yt-dlp inside an isolated network namespace | Accepted | [Review round 1: enforced boundary, credentials, deadlines](#sec-001-review-1); [review round 2: full sandbox, no fetch URL as source](#sec-001-review-2); [verification: fetch URLs in automatic sources](#sec-001-verification); [per-upload tokens, whole fetch chain](#sec-001-verification-2) |
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 | [OPS-002](#ops-002) | Released images: semantic versions, GitHub's registry, pinned by digest | Accepted | [Who may write a version](#ops-002-writers) |
-| [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
+| [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility); [after the first deployment](#prd-001-after-launch) |
 | [OPS-003](#ops-003) | First deployment: migrated inside the window, on PostgreSQL 19.0, from public packages | Accepted | — |
 | [PRD-002](#prd-002) | First deployment keeps today's privacy behavior | Accepted | — |
 
@@ -1174,6 +1174,20 @@ The maintainer accepted WCAG 2.2 level AA as the accessibility target (REQ-046),
 dark theme and phone layout shown with the concept, by asking for all three Phase 3 tasks
 to be built. The light theme's focus ring uses the link blue instead of the
 concept's pink, which measures 2.34:1 on white ([WEB_SPEC §3](../WEB_SPEC.md#contrast)).
+
+<a id="prd-001-after-launch"></a>
+
+### Amendment — after the first deployment, 2026-12-14
+
+**Source:** Maintainer, looking at the live site and choosing among the Planner's options.
+
+- **Header wordmark.** The navigation's Home item shows the wordmark alone: the full
+  lockup's cat and picture are too intricate at about 37 px high. The wordmark is cut
+  from the maintainer's logo with its white sticker outline redrawn around the letters.
+- **Featured frame.** The featured artwork keeps its own shape, with no box behind it,
+  instead of sitting in a 4:3 box that showed bars around images of other shapes.
+  Options declined: a blurred copy of the image behind it, and cropping to fill the box.
+- **Featured link.** Clicking the featured image opens its post.
 
 <a id="ops-003"></a>
 

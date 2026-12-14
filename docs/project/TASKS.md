@@ -550,3 +550,114 @@ T-044 is complete: [its record](COMPLETED_TASKS.md#t-044).
   interrupted start or stop and after a long-running one-off write. Verify that a
   delayed or unavailable event cannot let the operator proceed while work may still be
   in flight, and that a completed or reconciled command permits recovery.
+
+<a id="t-046"></a>
+
+## T-046 — Show the wordmark alone in the navigation
+
+**Status:** In Review (built 2026-12-14)
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Maintainer's request after launch
+**Relevant context:** [PRD-001, after the first deployment](DECISIONS.md#prd-001-after-launch), [WEB_SPEC §5, §8](../WEB_SPEC.md#components)
+
+### Acceptance criteria
+
+- The navigation's Home item shows the wordmark ("Nekomaru" with the paw-print "o")
+  without the cat, legible at its rendered height, in both themes.
+- "Home" stays the item's accessible name; the logo stays hidden below 1001 px as before.
+
+### Built — 2026-12-14
+
+- `client/img/logo-small.png` (365 × 96, RGBA) is the wordmark cut from
+  `client/img/logo.png`. The letters are taken by colour right of the cat; pieces smaller
+  than 2000 px (whisker tips) are dropped; the white sticker outline is redrawn as a
+  12 px dilation of the letters. A palette PNG left a rough edge on the dark theme, so it
+  stays full colour (about 20 KB).
+- The template and styles are unchanged: the image keeps `height: 2.3em`.
+- **Checks** (development instance, signed in, headless Chrome and Firefox): at 1280 px
+  the wordmark renders 139 × 36 in both themes; at 375 px it is hidden, as before.
+
+<a id="t-047"></a>
+
+## T-047 — Fit the featured frame to the artwork, and link it to its post
+
+**Status:** In Review (built 2026-12-14)
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Maintainer's request after launch
+**Relevant context:** [PRD-001, after the first deployment](DECISIONS.md#prd-001-after-launch), [WEB_SPEC §6](../WEB_SPEC.md#homepage)
+
+### Acceptance criteria
+
+- The featured artwork keeps its own shape: no box or bars behind an image that is not
+  4:3, nothing cropped, as wide as the card and no taller than two thirds of the window.
+- For a viewer who may view posts, a featured image or animation links to its post; video
+  and Flash keep their controls. The link's name is the artwork's alternative text, and
+  keyboard focus shows a ring around the artwork.
+
+### Built — 2026-12-14
+
+- `home_view.js`: the content control is given the card's width and two thirds of the
+  window's height (at least 200 px), so its fit keeps the image's shape. A viewer with
+  `posts:view` gets `featuredPostUrl` for an image or animation, and the template renders
+  the container as a link (`a.post-container.home-featured-link`). A linked image skips
+  the notes overlay, since notes can hold links.
+- `home-view.styl`: the container has no background; the artwork has the 18 px corners;
+  a focused link draws the focus ring on the artwork.
+- **Checks** (development instance, signed in as an administrator; a 900 × 1500 and an
+  1800 × 700 test post, tagged, each featured in turn):
+  - Chrome, both themes, 1280 and 375 px: the tall image 396 × 660 centred in an 828 px
+    card at 1280, 296 × 493 at 375; the wide one 828 × 322 and 296 × 115; the container
+    background transparent; no horizontal scrolling. Link `post/<id>`, named
+    "Post #<id>, tagged …"; no notes overlay; clicking opens `/post/<id>`.
+  - Chrome, keyboard: 17 Tab presses reach the link; the artwork shows a 3 px solid ring,
+    offset 3 px, in the focus colour (light `#0b6fc2`, dark `#f7a8b0`).
+  - Firefox, wide image, both themes and widths: the same measurements, link, name and
+    navigation. Two of eight Firefox loads showed no featured card at all: see T-049.
+  - prettier and eslint pass on `home_view.js`.
+- **Not verified:** a featured video or Flash post (not linked by design); Firefox's
+  keyboard focus ring (the style is the same rule Chrome showed).
+
+<a id="t-048"></a>
+
+## T-048 — Fold the first deployment's lessons into the procedure, and document updates
+
+**Status:** In Progress
+**Owner:** Planner
+**Phase:** post-launch (after Phase 5)
+
+The first production deployment (2026-12-14) followed DEPLOYMENT and needed these
+changes, made by hand during the window. They go into the procedure:
+- **Unstable inode numbers.** On a union filesystem such as Unraid's user shares, the
+  device and inode a path reports can change between lookups, so `ourdirs` would refuse
+  later in the window. The new and backup directories go on a filesystem with stable
+  inodes (there, the disk's own path). Add a check before Prepare.
+- **The old database publishes a port.** `oldclosed` refuses while the old database
+  publishes one; remove the publication before the window.
+- **The old client publishes on every interface.** `old-binding` refuses; publish the old
+  client on the one address the access proxy uses before the window.
+- **Step 8 starts its requests before the check client answers.** Wait for it first.
+- **No `secret:` line in `config.yaml`.** The old value is then the built-in default;
+  OPERATIONS' rotation steps 5 and 11 handle it (step 11 adds the line).
+- **Rotation step 14 takes the account name**, not a password; say so.
+- **Compose v5** rendered the plan in a form `compose-config` accepted.
+- **Updating to a later release** is not documented: add a short procedure for releases
+  without a migration (image digests in `.env`, recreate, check, way back).
+
+<a id="t-049"></a>
+
+## T-049 — Find why a signed-in homepage sometimes gets the anonymous `/api/info`
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Low: seen only in headless Firefox with scripted reloads
+
+While checking T-047, two of eight Firefox page loads showed a signed-in header but no
+featured card. The server log showed the homepage's `GET /info` sent without
+credentials after the sign-in request, where good loads send it as the user. Chrome
+showed it in none of twelve loads. Only startup's configuration read and the homepage
+fetch `/info`, and sign-in clears the client's cache between them; the browser's HTTP
+cache answering the homepage's request with the anonymous response is the leading
+suspect. Reproduce against the released client, then fix or close.

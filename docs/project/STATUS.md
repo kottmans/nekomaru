@@ -1,9 +1,8 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 5 — Release and deployment: its preparation (T-040 to T-044) is
-reviewed and pushed (`2ae9e381`, 2026-12-13, CI passing); the first release and the
-maintenance window follow ([OPS-003](DECISIONS.md#ops-003)). Phases 1, 3 and 4 are
-complete and pushed
+**Current phase:** Phase 5 — Release and deployment: exit criteria met on 2026-12-14. The
+maintainer performed the first production deployment of release 1.0.0 with DEPLOYMENT,
+and its checks passed. Post-launch changes follow (T-046 to T-049), for release 1.1.0
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision.
@@ -30,6 +29,18 @@ release lists the digests to deploy.
 
 ## In progress
 
+- **Production runs Nekomaru 1.0.0** since 2026-12-14, on PostgreSQL 19.0, with the server
+  secret rotated and the two migrations applied, deployed by the maintainer with
+  DEPLOYMENT. Operating notes from that window are T-048. Still to do by the
+  maintainer: other users' passwords (rotation step 16), and removing the old instance's
+  containers and stores after a retention period (DEPLOYMENT step 10).
+- [T-046](TASKS.md#t-046) and [T-047](TASKS.md#t-047), built 2026-12-14 at the maintainer's
+  request after launch: the navigation shows the wordmark alone; the featured artwork
+  keeps its own shape and links to its post. Wait for review, then release 1.1.0.
+- [T-048](TASKS.md#t-048), in progress: the first deployment's lessons in DEPLOYMENT and
+  OPERATIONS, and a procedure for updating to a later release.
+- [T-049](TASKS.md#t-049), ready, low priority: a signed-in homepage sometimes got the
+  anonymous `/api/info` in headless Firefox.
 - [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012)'s preparation: approved in review
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window: T-010's migration
   runs on the window's restored copy of the production database and is checked before
@@ -194,39 +205,23 @@ release lists the digests to deploy.
 
 ## Next
 
-1. The maintainer's read-only checks before the window, on the production host
-   ([DEPLOYMENT](../DEPLOYMENT.md#before)).
-2. One maintenance window, run by the maintainer, deploying release 1.0.0 by the digests
-   in its GitHub release: PostgreSQL 19.0
-   ([T-012](TASKS.md#t-012)), the new images with T-010's index, and the secret rotation.
-   Production's configuration then also sets `name: Nekomaru`, which the page titles,
-   the home page and the help page show (now `szurubooru`), and the Zerochan username.
+1. Review of T-046 to T-048; then release 1.1.0 and the maintainer's update of production
+   with T-048's update procedure.
+2. T-049; T-045 (deferred until after the first deployment); the importer's signed
+   release (its Phase 5).
 
 ## Current risks
 
-- **Private votes reachable through the search cache** in the code production runs
-  (inherited from upstream; [T-038](TASKS.md#t-038)): once a user has searched
-  `special:liked` or `special:disliked`, anyone searching `liked:<that user>` or
-  `disliked:<that user>` gets that user's results until the cache is next cleared, which
-  any request other than GET does. Concurrent requests can also search one user's votes
-  for another, and a negated search of one's own votes, such as `-special:liked`, shows
-  whether others have voted on a post. Limited to the invited users behind the access
-  proxy. Fixed in the fork by T-038 (pushed); production keeps the risk
-  until the Phase 5 deployment.
-- **Server-side request forgery** through URL uploads exists in the code production runs
-  (upstream #792; `SECURITY.md`): every route that fetches a `…Url` parameter, under its
-  own privilege. Temporary uploads and custom post thumbnails keep fetched bytes
-  unchecked, so an account allowed to use either that can reach `/data/` can read the
-  fetched data back, including local files the server can read.
-  Mitigated only by trusted accounts and the access proxy, whose route coverage is
-  unverified. Fixed in the fork by T-008; production keeps the risk until the Phase 5
-  deployment.
-- **Server secret.** On 2026-12-09 the maintainer deferred the rotation (T-013) to the
-  Phase 5 deployment window, to avoid a separate manual session. Until then the secret's
-  protection of media URLs and password hashes cannot be relied on (`SECURITY.md`), so
-  the access proxy is the only barrier in front of `/data/`, and whether it covers that
-  path is unconfirmed.
+- **Resolved in production on 2026-12-14** by deploying 1.0.0: private votes through the
+  search cache (T-038), server-side request forgery through URL uploads (upstream #792,
+  T-008), the example server secret (rotated, T-013), and PostgreSQL 11 (now 19.0, T-012).
+  The maintainer reports that the access proxy requires sign-in on every path, `/data/`
+  included.
 - **Automatic migrations** at container start make any schema change a production change
-  on deploy.
-- **PostgreSQL 11** in production is past end of life (upgrade planned as
-  [T-012](TASKS.md#t-012)).
+  on deploy; T-048's update procedure takes a database backup first.
+- **The video downloader is off in production**: Docker's default seccomp profile refuses
+  the sandbox it starts. Links that need it are refused with a clear message; allowing it
+  (a profile that permits user namespaces) widens what the container may do and is a
+  separate decision ([SEC-001](DECISIONS.md#sec-001)).
+- **The first deployment's old instance and window records** stay on the host, stopped,
+  until the maintainer removes them (DEPLOYMENT step 10).

@@ -161,7 +161,8 @@ list each such element they find; the 2026-12-10 checks found none in the checke
 ## 5. Shared components
 
 - **Top navigation:** a surface-coloured bar with a 3 px outline along its bottom.
-  - The Home item shows the small logo, with "Home" kept as its accessible name.
+  - The Home item shows the wordmark ("Nekomaru" without the cat, which is too intricate at
+    that size), with "Home" kept as its accessible name.
   - Links are rounded pills. The current page has the active fill and a 2 px inset outline,
     and its link carries `aria-current="page"`.
   - Account, Register and Log in are outlined pills on the pink chip fill. On its own page
@@ -212,7 +213,7 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
 |---|---|---|
 | Logo as the page's `h1` | always | `client/img/logo.png`; alternative text is the instance's name |
 | Search: a visible label, a search field with tag completion, a Search button, then links to all posts and to the search syntax help | the viewer may list posts | the existing search syntax; submitting opens the post list |
-| Featured post: a card with the post, then who featured it and when | the instance has a featured post, and it has a descriptive tag | `GET /api/info` (`featuredPost`, `featuringUser`, `featuringTime`), through upstream's post content control |
+| Featured post: a card with the post in its own shape, then who featured it and when | the instance has a featured post, and it has a descriptive tag | `GET /api/info` (`featuredPost`, `featuringUser`, `featuringTime`), through upstream's post content control |
 | Statistics: post count, and disk usage when reported | always, once `/api/info` answers | `GET /api/info` (`postCount`, `diskUsage`) |
 | Quick links: upload, tags, pools, comments | each only with its privilege (`posts:create`, `tags:list`, `pools:list`, `comments:list`) | none |
 | Recent uploads: the 12 newest posts as square thumbnails that link to their posts | the viewer may list posts | the existing post search, with the viewer's safety settings applied as on the post list |
@@ -249,8 +250,18 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
   - If the featured post has no descriptive tag, the homepage does not show the featured
     card. That happens if its tags were changed later or it was featured through the API.
     The statistics and quick links then share the row.
-- The featured post keeps upstream's content and notes behaviour, including video. Its
-  resize handling ends when the homepage is left.
+- **The featured frame is the artwork's own shape** (maintainer, 2026-12-14). There is no
+  box behind it, so an image that is not 4:3 shows no bars. It is as wide as the card and
+  no taller than two thirds of the window; a taller image is centred on the card. Nothing
+  is cropped. The artwork has the card's 18 px rounded corners.
+- **A featured image opens its post** (maintainer, 2026-12-14). For a viewer who may view
+  posts (`posts:view`), an image or animation is a link to its post, named by its
+  alternative text; the caption keeps its own link. Its keyboard focus ring (3 px, offset
+  3 px, the theme's focus colour) is drawn around the artwork, not the whole row. A linked
+  image does not show its notes on the homepage, because notes can hold links of their own;
+  they show on the post. Video and Flash are not linked: they keep upstream's playback
+  controls and notes.
+- Its resize handling ends when the homepage is left.
 - If `/api/info` fails, the existing error message appears. If the recent-uploads search
   fails, that section says so in one line and the rest of the page stays.
 - **Display sizes:** the logo is up to 560 px wide; statistics figures are Fredoka at
@@ -278,7 +289,7 @@ raised to fully opaque.
 | File | Use |
 |---|---|
 | `client/img/logo.png` (1120 × 421) | Homepage `h1` |
-| `client/img/logo-small.png` (256 × 96) | Navigation Home item |
+| `client/img/logo-small.png` (365 × 96) | Navigation Home item: the wordmark alone, cut from `logo.png` with its white sticker outline redrawn around the letters |
 | `client/img/favicon.png` (64 × 64) | Favicon: the cat's face and paws in a rounded square |
 | `client/img/app.png` (512 × 512) | Source of the web-app icons the build generates |
 | `client/img/splash.png` (1024 × 385) | Source of the web-app splash screens |
@@ -349,6 +360,11 @@ The NEKO-001 browser matrix, which [TESTING §5](project/TESTING.md#manual) refe
   - Widths: 320, 375, 800, 1000, 1001, 1024, 1050, 1100, 1150, 1200, 1280 and 1440 px, in
     both browsers.
   - No header control may end outside the viewport.
+- **Featured frame and link:** in both themes and at 375 and 1280 px, with a tall and a
+  wide image featured: the frame takes the image's shape with no background behind it; a
+  viewer who may view posts gets a link to the post, whose name is the alternative text;
+  activating it opens the post; reaching it with Tab shows the focus ring around the
+  artwork.
 - **Accessible names:** the homepage logo, the Home and Settings links, the featured
   artwork, and `aria-current` on the current page's link.
 - **Homepage lifecycle:** open Home with a featured post, leave through the navigation and
