@@ -620,7 +620,7 @@ T-050 is complete: [its record](COMPLETED_TASKS.md#t-050).
 
 ## T-052 — Keep the wordmark inside the Home pill
 
-**Status:** In Review (built 2026-12-14)
+**Status:** In Review, round 2 (round 1 corrections made 2026-12-14)
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
 **Priority:** Maintainer's report after release 1.2.0: minor
@@ -655,3 +655,38 @@ wordmark's first and last letters (maintainer's screenshot, 2026-12-14).
 - **Observation, not changed:** signed in as an administrator, at 1280 px the settings
   gear wraps onto a second row of the bar. The old sizes wrap the same way; at 1366 px
   and wider the bar is one row.
+
+### Review round 1 corrections — 2026-12-14
+
+- **F001, small font sizes.** The outline is a fixed 2 px, so em padding alone thins
+  below it. The padding above and below is now `calc(2px + 0.05em)`, and the wordmark is
+  `calc(2.2em - 4px)` tall, so the pill stays exactly 2.3em at every size. The ends pad
+  1.15em, the ends' radius: the image's corners stay inside the rounded ends.
+- **F002, width.** The Home link drops its 0.1em side margins while it shows the
+  wordmark (restored at 1000 px and below). Pill and margins together take
+  `10.66em - 15.2 px`, against `10.14em` before: no more room up to a font size of
+  about 29 px.
+- **Checks** (development instance rebuilt; headless Chrome; standard font size set
+  with `Page.setFontSizes`; the built CSS keeps both `calc()` expressions):
+
+  | Font | Pill | Gap to the outline (top, bottom, corners) | Ends vs radius |
+  |---|---|---|---|
+  | 10 px | 91.4 × 23 (2.3em) | 0.5 px | 0 |
+  | 12 px | 112.7 × 27.6 (2.3em) | 0.59 px | 0 |
+  | 16 px | 155.3 × 36.8 (2.3em) | 0.8 px | 0 |
+  | 20 px | 198.1 × 46 (2.3em) | 1 px | 0 |
+  | 24 px | 240.7 × 55.2 (2.3em) | 1.19 px | 0 |
+
+  - The narrowest window with a one-row bar on `/posts`, as administrator, with the
+    old sizes injected for comparison:
+
+    | Font | Old | New |
+    |---|---|---|
+    | 12 px | 901 px | 901 px |
+    | 16 px | 1291 px | 1285 px |
+    | 20 px | 1614 px | 1609 px |
+    | 24 px | 1937 px | 1934 px |
+
+    The bar's height there is the same for both.
+  - Captured by eye: 12 px at 4×; 16 px in both themes at 3×.
+  - 375 px: the bar is 46 px tall, and Home keeps its text, padding and margins.

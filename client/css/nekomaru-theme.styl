@@ -91,11 +91,14 @@ nav#top-navigation
             border-radius: 999px
             margin: 0.15em 0.1em
             font-weight: 700
-        // The wordmark sits inside its pill: 0.15em above and below keeps it off the
-        // current page's 2px outline, and 1.25em at each end, more than half the
-        // pill's 2.3em height, keeps it clear of the rounded ends.
+        // The wordmark sits inside its pill, which stays 2.3em tall: 2px + 0.05em above
+        // and below keeps it off the current page's 2px outline at any font size,
+        // and 1.15em at each end, the ends' radius, keeps it clear of them. Without
+        // side margins the pill takes no more room than before at default sizes.
         li[data-name=home] a
-            padding: 0.15em 1.25em
+            margin-left: 0
+            margin-right: 0
+            padding: calc(2px + 0.05em) 1.15em
             .text
                 position: absolute
                 width: 1px
@@ -105,7 +108,7 @@ nav#top-navigation
                 white-space: nowrap
         .nekomaru-logo
             display: block
-            height: 2em
+            height: calc(2.2em - 4px)
             width: auto
         li[data-name=settings] .nav-label
             position: absolute
@@ -139,6 +142,8 @@ nav#top-navigation
         @media (max-width: 1000px)
             padding: 0.25em 0.5em
             li[data-name=home] a
+                margin-left: 0.1em
+                margin-right: 0.1em
                 padding: 0 1em
                 .text
                     position: static
