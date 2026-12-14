@@ -1272,6 +1272,22 @@ requires to stay the same from release to release.
 - Unraid fetches the icon from GitHub; until the file is on `main`, the tab keeps the
   blank icon.
 
+<a id="ops-004-exclusive-database"></a>
+
+### Amendment — 2026-12-14: the host keeps the database's files to its own server
+
+**Source:** Maintainer, after T-050's third review round found further ways another
+PostgreSQL server could reach the cluster while the update restarts the database.
+
+That only the instance's own database container runs a server on its files is a rule
+the host keeps. Nothing in a release can enforce it, and the host already depends on
+it at every reboot, when Docker restarts the database with no check at all. The
+update's checks for another server (`mounting`, `servers`, `onlyours`) are a best
+effort that refuses what it sees. They are not hardened further against what they
+cannot see: a process they cannot read, or a server started while the update runs.
+What the update must still prevent is a lasting change it did not intend, such as a
+setting that changes with the images.
+
 <a id="prd-002"></a>
 
 ## PRD-002 — First deployment keeps today's privacy behavior
