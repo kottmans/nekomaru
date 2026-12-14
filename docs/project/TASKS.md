@@ -668,3 +668,27 @@ under the review cap.
 - **Not verified:** no Docker or podman rehearsal of the changed steps; no live `sudo`
   or `su` disconnect; Docker's own `events` query was not run (taken from its
   documentation; podman's was).
+
+<a id="t-045"></a>
+
+## T-045 — Confirm interrupted deployment work has ended before resuming
+
+**Status:** Ready
+**Owner:** Implementer
+**Phase:** 5 follow-up
+**Priority:** Non-blocking for Phase 5
+**Depends on:** T-044
+**Relevant context:** [T-044-F003, final disposition](reviews/T-044.md#round-3-f003)
+
+### Acceptance criteria
+
+- After a canceled block or lost session, the deployment procedure tells the operator
+  how to confirm completion of the interrupted work or stop if it cannot be confirmed.
+  An empty Docker event window alone does not authorize a retry or rollback. Cover the
+  old services, the new project's services and one-off commands that can write the
+  copies, including secret rotation. Give a recovery path before daemon identity has
+  been recorded that leaves the old instance untouched.
+- On an isolated Docker Engine and Compose instance, exercise recovery after an
+  interrupted start or stop and after a long-running one-off write. Verify that a
+  delayed or unavailable event cannot let the operator proceed while work may still be
+  in flight, and that a completed or reconciled command permits recovery.
