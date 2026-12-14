@@ -11,13 +11,12 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-14
-**Release:** 1.1.0, tagged on `21d2b420` (2026-12-14), published by the release workflow
-(run 49321763705) with both images checked by digest: version 1.1.0, commit `21d2b420`,
-`linux/amd64`. Its GitHub release lists the digests to deploy. Production runs it since
-2026-12-14, updated from 1.0.0 (tagged on `a02745c1`, run 49211573263) by the maintainer
-with DEPLOYMENT's update procedure. The packages are public
-([OPS-003](DECISIONS.md#ops-003)).
-**Last verified against repository:** 2026-12-14 (`origin/main` at `21d2b420`; CI passing)
+**Release:** 1.2.0, tagged on `322a23c3` (2026-12-14), published by the release workflow
+(run 49377848501) with both images checked by digest: version 1.2.0, commit `322a23c3`,
+`linux/amd64`. Its GitHub release lists the digests to deploy. Production runs 1.1.0
+(tagged on `21d2b420`, run 49321763705) until the maintainer's update. The packages are
+public ([OPS-003](DECISIONS.md#ops-003)).
+**Last verified against repository:** 2026-12-14 (`origin/main` at `322a23c3`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -222,7 +221,7 @@ with DEPLOYMENT's update procedure. The packages are public
 
 ## Next
 
-1. Release 1.2.0, then the maintainer's update of production.
+1. The maintainer's update of production from 1.1.0 to 1.2.0.
    Then T-049, and a backup of the instance: the host's nightly backup covers its appdata,
    and the instance lives outside it.
 2. T-045 (deferred until after the first deployment); the importer's signed release
