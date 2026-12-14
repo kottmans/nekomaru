@@ -1232,17 +1232,22 @@ either, take the way back: it starts from whatever containers are left, none inc
      v=$(sed -n "s/^$2=//p" "$1") && [ -n "$v" ] \
        && [ "$(printf '%s\n' "$v" | wc -l)" = 1 ] && printf '%s\n' "$v"
    }
-   # A settings file in a form this check reads as Compose does: each line blank, a
-   # comment, or NAME=value with a value of letters, digits and @:/._+- only (no quote,
-   # space, $, backslash or other byte). And no Compose or Docker option among the names
-   # but the project's, so the settings select no profile and change nothing about how
-   # Compose runs.
+   # A settings file in a form this check reads as Compose does: a readable file of
+   # printable ASCII, tabs and line ends only (no NUL or other byte, which would turn
+   # grep's binary mode on); each line blank, a comment, or NAME=value with a value of
+   # letters, digits and @:/._+- only (no quote, space, $ or backslash). And no Compose
+   # or Docker option among the names but the project's, so the settings select no
+   # profile and change nothing about how Compose runs.
    plainenv() {
-     if LC_ALL=C grep -Evx '[[:blank:]]*|#.*|[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9@:/._+-]*' "$1" \
-       | grep -q .; then
+     local bad
+     [ -f "$1" ] && [ -r "$1" ] || { echo "plainenv: $1 cannot be read" >&2; return 1; }
+     bad=$(LC_ALL=C tr -d '\t\n -~' < "$1" | wc -c) && [ "$bad" = 0 ] \
+       || { echo "plainenv: $1 holds a byte outside printable ASCII" >&2; return 1; }
+     if LC_ALL=C grep -aEvx '[[:blank:]]*|#.*|[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9@:/._+-]*' "$1" \
+       | grep -aq .; then
        echo "plainenv: $1 has a line outside the plain form" >&2; return 1
      fi
-     if LC_ALL=C grep -E '^(COMPOSE|DOCKER)_' "$1" | grep -qvx 'COMPOSE_PROJECT_NAME=nekomaru'; then
+     if LC_ALL=C grep -aE '^(COMPOSE|DOCKER)_' "$1" | grep -aqvx 'COMPOSE_PROJECT_NAME=nekomaru'; then
        echo "plainenv: $1 sets a Compose or Docker option" >&2; return 1
      fi
    }
@@ -1552,18 +1557,18 @@ either, take the way back: it starts from whatever containers are left, none inc
      ours && current <backups>/docker-compose-<old tag>.yml && samedb \
        && cmp -s "$u/env" <new>/.env && cmp -s "$u/docker-compose.yml" <new>/docker-compose.yml \
        || { echo "update: what is in place is not \$u's, or the instance does not run as it describes" >&2; return 1; }
-     old_server=$(envval "$u/env" SERVER_IMAGE) \
+     plainenv "$u/env" && old_server=$(envval "$u/env" SERVER_IMAGE) \
        && sed 's|^SERVER_IMAGE=.*|SERVER_IMAGE=<server image>|; s|^CLIENT_IMAGE=.*|CLIENT_IMAGE=<client image>|' \
-         "$u/env" > "$u/env.next" || return 1
+         "$u/env" > "$u/env.next" && plainenv "$u/env.next" || return 1
      # Settings that differ only in these two lines, which no other line names, change
      # only the services' images.
-     changed=$(diff "$u/env" "$u/env.next" | grep '^[<>]' | grep -Ev '^[<>] (SERVER|CLIENT)_IMAGE=')
+     changed=$(diff "$u/env" "$u/env.next" | grep -a '^[<>]' | grep -aEv '^[<>] (SERVER|CLIENT)_IMAGE=')
      [ -z "$changed" ] \
-       && ! grep -Ev '^(SERVER|CLIENT)_IMAGE=' "$u/env" | grep -Eq '(SERVER|CLIENT)_IMAGE' \
+       && ! grep -aEv '^(SERVER|CLIENT)_IMAGE=' "$u/env" | grep -aEq '(SERVER|CLIENT)_IMAGE' \
        && [ "$(envval "$u/env.next" SERVER_IMAGE)" = '<server image>' ] \
        && [ "$(envval "$u/env.next" CLIENT_IMAGE)" = '<client image>' ] \
        || { echo "update: the new settings change more than the two images" >&2; return 1; }
-     plainenv "$u/env" && plainenv "$u/env.next" && onlynames "$u/env.next" \
+     onlynames "$u/env.next" \
        && sameschema "$old_server" '<server image>' || return 1
      switchto <backups>/docker-compose-<tag>.yml "$u/env.next" '<server image>' || return 1
      current <backups>/docker-compose-<tag>.yml && samedb && sameschema '<server image>' \
@@ -2058,10 +2063,14 @@ run on podman.
   so it relies on Compose to resolve both alike. [T-048](project/TASKS.md#t-048)
   accepted two limits that T-050 closed: other lines of `.env` were not checked, and the
   compose file in place was compared only with the new release's.
-- The update finds a PostgreSQL server by the working directory every server process
-  keeps in its cluster's data directory, as root. A server started by someone else
-  between that check and the database's start is not seen, and a stopped container that
-  could reach the files through another path runs no server, so it is not refused.
+- That only the instance's database container runs a server on its files is a rule the
+  host keeps ([OPS-004](project/DECISIONS.md#ops-004-exclusive-database)), as it must at
+  every reboot, when Docker restarts the database unchecked. The update's checks for
+  another server are a best effort: `servers` finds a server by the working directory
+  every server process keeps in its cluster's data directory, as root, and refuses what
+  it sees. It does not see a process whose directory it cannot read, nor a server
+  started after it looked; a stopped container that could reach the files through
+  another path runs no server, so it is not refused.
 - The update procedure was rehearsed on Podman's Docker-compatible API, not on Docker
   Engine. Podman reports a new daemon ID at every call, so a fixed stand-in replaced it;
   Docker Engine's is fixed, as the deployment's `samedaemon` relies on.

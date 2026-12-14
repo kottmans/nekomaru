@@ -593,7 +593,7 @@ the update. The server log of that moment was not read.
 
 ## T-050 — Name the production containers, give them an icon, and let the update apply that
 
-**Status:** In Review, round 3 (round 2 corrections made 2026-12-14)
+**Status:** In Review, round 4 (round 3 corrections made 2026-12-14)
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
 **Priority:** Maintainer's request after launch
@@ -807,3 +807,27 @@ it, and the site is down for about half a minute.
   - Every earlier check passes as before: the gates, the update to the new names, the
     way back from the updated state and from each interruption point, after a failed
     update, and a second update.
+
+### Review round 3 corrections and the maintainer's decision — 2026-12-14
+
+- **F001 (Critical), what the scan cannot see.** The maintainer decided that only the
+  instance's database container runs a server on its files is a rule the host keeps
+  ([OPS-004, amendment](DECISIONS.md#ops-004-exclusive-database)). The host already
+  depends on it at every reboot, when Docker restarts the database unchecked. The
+  update's checks for another server stay as they are, a best effort that refuses what
+  it sees, and are not hardened further. DEPLOYMENT's known limits say what they do
+  not see: a process they cannot read, or a server started after they looked.
+- **F007 (High), a NUL byte.**
+  - `plainenv` refuses a file it cannot read, and any byte outside printable ASCII,
+    tab and line end (counted with `tr`). Its greps read text (`grep -a`).
+  - `update` runs `plainenv` on the backed-up settings, and on the new ones, before its
+    other checks of them, whose greps also read text.
+- **Checks:**
+  - `plainenv`, as written: it refuses a NUL in a comment followed by
+    `COMPOSE_PROFILES=closed`, a NUL in a comment followed by `BASE_URL` naming the
+    server image, a missing file, a control byte in a value, and a file of one NUL. It
+    accepts the stock settings.
+  - **Rehearsal** as in round 2, as root in the sandbox engine's user namespace:
+    83 checks passed. Added: `update` refuses, with nothing changed, backed-up
+    settings with a NUL in a comment hiding `COMPOSE_PROFILES`, or hiding a line that
+    names an image variable.
