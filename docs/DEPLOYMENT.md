@@ -1453,6 +1453,12 @@ backup took a 12.5 MB dump. `update` recreated the server and the client in abou
 8 seconds, and every check after it passed: the same database container, the same
 schema, `ready`, and both containers on 1.1.0. The way back was not needed.
 
+**Afterwards, 2026-12-14.** The maintainer chose no retention period and did step 10
+the same day, after the update to 1.1.0. The old instance's three containers, its images
+and network, the closed window's two containers, the old media and database
+directories, `<backup>` and `<tools>` were removed. Each deletion first checked that no
+container used the directory and that the new instance answered.
+
 **Updating, rehearsed 2026-12-14.** The four blocks of
 [Updating to a later release](#updating) ran as written on an isolated Podman engine
 driven by Docker CLI 29.5.3 and Compose v5.8.1. The update went from release 1.0.0's
