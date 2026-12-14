@@ -114,14 +114,22 @@ use them.
 returned to the prompt. Nothing else creates, removes or records the new project's
 containers during the window: no second session, and no Compose command outside these
 blocks. The helpers rely on this and do not detect overlapping work. First note the
-session's ID, which the first command prints. If the session is lost while a block runs,
-go on only from a new session, and only when the second command, run there, prints
-nothing but its header line: no process of the lost session remains.
+session's ID, which the first command prints, in the root bash that will run the blocks,
+after any `sudo` or `su`. If the session is lost while a block runs, go on only from a
+new session, and only when the second command, run there, prints nothing but its header
+line: no process of the lost session remains.
 
 ```sh
 ps -o sid= -p $$
 ps -s <session ID> -o pid,etime,args
 ```
+
+**After an interrupted block**, stopped by Ctrl-C, killed, or with its session lost,
+Docker may still be carrying out a start, stop or command it had accepted: it does not
+cancel them when the command that asked goes away. Before anything else, run `settled`
+(defined below). It waits until none of the window's containers has had an event for
+five whole minutes after it started. Then read where the window stands, and run the
+step again or roll back.
 
 ```sh
 # Before anything is written: <new> and <backup> do not exist yet, and the directory each
@@ -306,6 +314,27 @@ newgate() {
     --old "$(readlink -e <old media path>)" --old "$(readlink -e <old database path>)" \
     --old-ports /backup/ports-old.txt --publish old --services "$1"
 }
+# After an interrupted block: Docker carries on with what it had accepted. Waits until
+# five whole minutes, all after this started, pass without an event of the window's
+# containers: the project's, the copy's and the check client's. Each start, stop, exit
+# or command in a container is an event, so work still under way shows.
+settled() (
+  samedaemon || exit 1
+  start=$(date +%s)
+  while :; do
+    sleep 30
+    now=$(date +%s)
+    [ $((now - start)) -ge 300 ] || continue
+    events=$(docker events --since $((now - 300)) --until "$now" \
+        --filter label=com.docker.compose.project=nekomaru \
+      && docker events --since $((now - 300)) --until "$now" \
+        --filter container=nekomaru-old-copy --filter container=nekomaru-check) \
+      || { echo "settled: Docker's events could not be read" >&2; exit 1; }
+    [ -z "$events" ] && break
+    printf '%s\n' "$events"
+  done
+  echo "no event of the window's containers for five minutes"
+)
 # Stops the containers this window recorded as its own, on the recorded daemon, and no
 # others; ends with "the window's containers are stopped" only when each one could be
 # read and is stopped, or no longer exists. It first withdraws step 9's handover record,
@@ -824,6 +853,14 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    says (*Finish*), and `ourdirs` passes again. A rollback of the whole window is not
    held up by such a pair: it checks only `<backup>`.
 
+   Within this window the rotation takes only its own steps, or that same operation's
+   *Finish*: both leave its step 13 report in `<backup>/rotation`, the report step 9's
+   `handover` compares with. If its rollback section calls for anything else, do not
+   follow it here: a new recovery point in a new backup folder, a new operation, or
+   restoring its recovery point. Roll the whole window back instead
+   ([Rolling back](#rolling-back)), which leaves the old instance as it was, and plan a
+   new window.
+
 8. **Check the new instance, still closed**, through a throwaway copy of the client with
    no network at all: it serves the media and the pages from `<new>/data` like the real
    client, and only this shell reaches it, with `docker exec`. Create it, check that it
@@ -890,7 +927,8 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
    services stopped` twice, `database ready`, the server ready, and `verify`'s report,
    which `handover` itself compares with the rotation's step 13 report
    (`<backup>/rotation/verify-after.txt`). Only one database runs on the data. If it
-   stopped earlier, find out why, then run it again or roll back. A run leaves a record
+   stopped earlier, find out why (after `settled`, if it was interrupted), then run it
+   again or roll back. A run leaves a record
    only once it renames it into place, its last action before `handover complete`, so
    the client cannot start until a run has got that far. Then start the client, which
    reopens through the access proxy:
@@ -917,7 +955,8 @@ when complete. To repeat a step that made a copy, remove it only with `removecop
 ## Rolling back
 
 Before step 9's `handover` starts the production database, from wherever the window
-stopped, an interrupted step included. Each step below looks at what the window had
+stopped, an interrupted step included: after an interrupted block, first `settled`, as
+[*One block at a time*](#before) says. Each step below looks at what the window had
 recorded, so the same steps apply from every point; a record exists only when it was
 written whole. Do them in order, and stop at a check that fails. Once the production
 database has started, the same steps apply, but going back then discards everything
@@ -1333,8 +1372,10 @@ T-044 later made the stop check require each inspection to succeed, and the clie
 start require a recorded completed handover. The handover now compares its `verify`
 report with the rotation's step 13 report, and records only the containers it started
 with. The client also requires the handed-over database and server to be running, and
-`stopwindow` withdraws the record. These checks were tested on the published blocks
-with a stand-in for Docker, not in a further rehearsal.
+`stopwindow` withdraws the record. After an interrupted block, `settled` waits for
+Docker's outstanding work. These checks were tested on the published blocks with a
+stand-in for Docker, not in a further rehearsal; `settled`'s `docker events` query was
+run on podman.
 
 ### Known limits
 
@@ -1372,3 +1413,7 @@ with a stand-in for Docker, not in a further rehearsal.
   store is compared again after the copy and before reopening. A process inside a
   container shows the container's paths, so containers are found by their mounts
   instead. The old database is stopped for the whole window, so nothing reaches it.
+- Docker does not show requests it is still carrying out. `settled` relies on each
+  finishing, with an event, within five minutes of the interruption; a start or stop
+  Docker takes longer over, with no event in that time, is not covered. The window's
+  helpers do not detect overlapping work: one block at a time is the operator's rule.

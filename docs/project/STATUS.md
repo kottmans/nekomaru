@@ -32,8 +32,9 @@ links refused with a pointer to the extension.
 - [T-044](TASKS.md#t-044), built 2026-12-13, committed locally, not pushed: step 9's stop
   check requires each inspection to succeed, and the client starts only after a
   handover that completed, recorded for the window's containers. T-041's final review
-  left it as a non-blocking follow-up. Review round 1 asked for changes (three Medium,
-  one Low); the corrections are committed and wait for round 2.
+  left it as a non-blocking follow-up. Rounds 1 and 2 asked for changes (no Critical);
+  round 2's corrections, the last under the review cap, are committed and wait for
+  round 3, the final pass.
 
 ## Completed
 
@@ -182,7 +183,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Round 2 of [T-044](TASKS.md#t-044)'s review; then the maintainer's approval to push.
+1. Round 3, the final pass, of [T-044](TASKS.md#t-044)'s review; then the maintainer's
+   approval to push.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with

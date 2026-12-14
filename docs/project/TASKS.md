@@ -521,7 +521,7 @@ T-043 is complete: [its record](COMPLETED_TASKS.md#t-043).
 
 ## T-044 — Require explicit handover success before reopening the client
 
-**Status:** In Review (built 2026-12-13; round 1 corrections 2026-12-13)
+**Status:** In Review (built 2026-12-13; round 1 and 2 corrections 2026-12-13)
 **Owner:** Implementer
 **Phase:** 5 follow-up
 **Priority:** Non-blocking for Phase 5
@@ -620,3 +620,51 @@ and one Low. Each is corrected in DEPLOYMENT's shell and prose; the tool is unch
   - `mv` without `-T` (1).
 - **Not verified:** no podman or Docker rehearsal of the changed steps; `newgate` and
   `samedaemon`, which T-044 does not change, were stubs that pass.
+
+### Review round 2 corrections — 2026-12-13
+
+[Round 2](reviews/T-044.md#round-2) resolved T-044-F001 and T-044-F004 and kept F002
+and F003 open as Medium, with no Critical finding. This is the last correction round
+under the review cap.
+- **[T-044-F002](reviews/T-044.md#t-044-f002), the rotation's other branches.** Step 7
+  now allows the rotation only its own steps, or that same operation's *Finish*. Both
+  leave the step 13 report in `<backup>/rotation`, the report `handover` compares with.
+  Any other branch of its rollback section is not followed inside the window: a new
+  recovery point in a new backup folder, a new operation, or a restore of its recovery
+  point. The whole window is rolled back instead, which the window's copies always
+  allow before the handover, and a new window planned. The comparison stays against a
+  report accepted while closed.
+- **[T-044-F003](reviews/T-044.md#t-044-f003), Docker's outstanding work.**
+  - The rule now applies after every interrupted block, not only a lost session:
+    Ctrl-C, a kill, or a lost session. Before anything else the operator runs a new
+    helper, `settled`. It requires the recorded daemon, then queries `docker events`
+    over fixed time bounds for the project's containers and for the copy and the check
+    client. It returns only after five whole minutes, all after its own start, with no
+    event from any of them. A start, stop, exit or command in a container that Docker
+    finishes later shows as an event and holds it. The rollback's opening and step 9's
+    retry point to it.
+  - The session ID is noted in the root bash that runs the blocks, after any `sudo` or
+    `su`.
+  - DEPLOYMENT's known limits say that Docker does not show requests still under way.
+    `settled` covers a request that finishes within five minutes of the interruption,
+    and the helpers do not detect overlapping work.
+- **Checks:** the harness has 70 controls, all passed. The nine new ones cover
+  `settled`:
+  - no event: it returns, not before five minutes after it started, and its first
+    query starts no earlier than its own start;
+  - an event before it started does not hold it;
+  - a start finishing 100 s in holds it to 400 s or more, and it shows that event;
+  - a check-client event holds it to 500 s or more;
+  - it refuses when the events cannot be read, or on another daemon.
+
+  All eleven mutations made controls fail. The nine of round 1 gave 5, 8, 20, 2, 2,
+  2, 3, 3 and 1. The two new ones: querying before five minutes had passed (5), and
+  leaving out the copy's and check client's events (1). `docker events` with these
+  time bounds and filters was run on podman: it exited 0, printed nothing with no
+  event, and listed a probe container's events. The published `settled` also ran live
+  on podman (`docker` as podman, `samedaemon` stubbed). A container labelled as the
+  project ran 61 s in. `settled` printed its events while they were within five
+  minutes, and returned at 391 s, the first 30 s check after five minutes had passed.
+- **Not verified:** no Docker or podman rehearsal of the changed steps; no live `sudo`
+  or `su` disconnect; Docker's own `events` query was not run (taken from its
+  documentation; podman's was).
