@@ -9,7 +9,7 @@
         <p class='home-featured-caption'>
             Featured<% if (ctx.featuringTime) { %> <%= ctx.makeRelativeTime(ctx.featuringTime) %><% } %>
             by <%= ctx.makeUserLink(ctx.featuringUser) %> ·
-            <%= ctx.makePostLink(ctx.featuredPost.id, true) %>
+            <% if (ctx.captionPostUrl) { %><a href='<%- ctx.captionPostUrl %>'>@<%- ctx.featuredPost.id %></a><% } else { %>@<%- ctx.featuredPost.id %><% } %>
         </p>
     </section>
 <% } %>

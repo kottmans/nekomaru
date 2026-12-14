@@ -559,7 +559,7 @@ T-046 is complete: [its record](COMPLETED_TASKS.md#t-046).
 
 ## T-047 — Fit the featured frame to the artwork, and link it to its post
 
-**Status:** In Review (built 2026-12-14)
+**Status:** In Review, round 2 (round 1 corrections made 2026-12-14)
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
 **Priority:** Maintainer's request after launch
@@ -568,7 +568,8 @@ T-046 is complete: [its record](COMPLETED_TASKS.md#t-046).
 ### Acceptance criteria
 
 - The featured artwork keeps its own shape: no box or bars behind an image that is not
-  4:3, nothing cropped, as wide as the card and no taller than two thirds of the window.
+  4:3, nothing cropped, at most as wide as the card and no taller than two thirds of the
+  window.
 - For a viewer who may view posts, a featured image or animation links to its post; video
   and Flash keep their controls. The link's name is the artwork's alternative text, and
   keyboard focus shows a ring around the artwork.
@@ -595,6 +596,35 @@ T-046 is complete: [its record](COMPLETED_TASKS.md#t-046).
   - prettier and eslint pass on `home_view.js`.
 - **Not verified:** a featured video or Flash post (not linked by design); Firefox's
   keyboard focus ring (the style is the same rule Chrome showed).
+
+### Review round 1 corrections — 2026-12-14
+
+- **F001, the link's privilege.** `api.hasPrivilege` matches by prefix, so `posts:view`
+  also counted `posts:view:featured`. New `api.hasExactPrivilege(name)` checks the one
+  named privilege, as the server does; the homepage uses it for both the artwork's link
+  and the caption's post link, which the template now writes itself instead of
+  `makePostLink`. A viewer with `posts:view:featured` but not `posts:view` gets the
+  artwork unlinked, with its notes, and a plain post number.
+- **F002, the height cap.** The 200 px floor is gone: the frame's limits are the card's
+  width and `floor(innerHeight × 2 / 3)`, in any window.
+- **F003, the specification.** WEB_SPEC §6 says video and Flash show no notes on the
+  homepage, as before; it describes the card width as a maximum, small images at their
+  own size with upscaling off (the default), and the featured-only viewer. §9's check
+  covers that viewer.
+- **Checks** (development instance rebuilt from this tree; post 572, 900 × 1500, with a
+  note, featured; the instance's policy split for the run, `posts:view` regular and
+  `posts:view:featured` anonymous, then restored; headless Chrome):
+  - signed out, 1280 × 900 and 375 × 800: the featured card shows, its container a
+    `div`, six notes nodes, caption "… · @572" with no link; the server answers
+    `/api/post/572` with 403 for the same viewer;
+  - signed in as administrator, 1280 × 900: a link to `post/572`, no notes, the caption
+    linking to `user/…` and `post/572`;
+  - short windows: 375 × 250 gives a 100 × 166 frame (cap 166), 1280 × 300 gives
+    120 × 200 (cap 200), 375 × 251 gives 100 × 167 (cap 167); no horizontal scrolling;
+  - each load signed out logs two unhandled "Insufficient privileges" rejections, from
+    startup's tag- and pool-category requests under this policy (upstream's
+    `main.js`), not from the homepage;
+  - prettier and eslint pass on `api.js` and `home_view.js`.
 
 <a id="t-048"></a>
 

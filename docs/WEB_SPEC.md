@@ -3,7 +3,7 @@
 **Purpose:** Browser-visible behavior of the Nekomaru theme and homepage: tokens, components,
 page structure, responsive behavior, accessibility target and browser checks.
 **Owner:** Planner
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-14
 **Update when:** A theme token, shared component, homepage section, accessibility rule or
 browser check changes.
 
@@ -251,16 +251,24 @@ The homepage is the route `/` (`client/html/home.tpl`, `client/js/views/home_vie
     card. That happens if its tags were changed later or it was featured through the API.
     The statistics and quick links then share the row.
 - **The featured frame is the artwork's own shape** (maintainer, 2026-12-14). There is no
-  box behind it, so an image that is not 4:3 shows no bars. It is as wide as the card and
-  no taller than two thirds of the window; a taller image is centred on the card. Nothing
-  is cropped. The artwork has the card's 18 px rounded corners.
-- **A featured image opens its post** (maintainer, 2026-12-14). For a viewer who may view
-  posts (`posts:view`), an image or animation is a link to its post, named by its
-  alternative text; the caption keeps its own link. Its keyboard focus ring (3 px, offset
-  3 px, the theme's focus colour) is drawn around the artwork, not the whole row. A linked
-  image does not show its notes on the homepage, because notes can hold links of their own;
-  they show on the post. Video and Flash are not linked: they keep upstream's playback
-  controls and notes.
+  box behind it, so an image that is not 4:3 shows no bars. It is at most as wide as the
+  card and no taller than two thirds of the window, in any window; an image narrower than
+  the card is centred on it. Nothing is cropped. With the "upscale small posts" setting
+  off (the default), an image smaller than that keeps its own size. The artwork has the
+  card's 18 px rounded corners.
+- **A featured image opens its post** (maintainer, 2026-12-14), for a viewer who holds
+  `posts:view` itself: the privilege the post page checks. Seeing the featured post
+  (`posts:view:featured`) is not enough, so a deployment may show it to viewers it does
+  not let open posts.
+  - With `posts:view`, an image or animation is a link to its post, named by its
+    alternative text, and the caption's post number links to the post too. The link's
+    keyboard focus ring (3 px, offset 3 px, the theme's focus colour) is drawn around the
+    artwork, not the whole row. A linked image does not show its notes on the homepage,
+    because notes can hold links of their own; they show on the post.
+  - Without it, the artwork is not a link and shows its notes, and the caption's post
+    number is plain text.
+  - Video and Flash are not linked: they keep upstream's playback controls. As before,
+    the homepage shows no notes over them.
 - Its resize handling ends when the homepage is left.
 - If `/api/info` fails, the existing error message appears. If the recent-uploads search
   fails, that section says so in one line and the rest of the page stays.
@@ -361,10 +369,12 @@ The NEKO-001 browser matrix, which [TESTING §5](project/TESTING.md#manual) refe
     both browsers.
   - No header control may end outside the viewport.
 - **Featured frame and link:** in both themes and at 375 and 1280 px, with a tall and a
-  wide image featured: the frame takes the image's shape with no background behind it; a
-  viewer who may view posts gets a link to the post, whose name is the alternative text;
-  activating it opens the post; reaching it with Tab shows the focus ring around the
-  artwork.
+  wide image featured: the frame takes the image's shape with no background behind it,
+  within the card's width and two thirds of the window's height; a viewer with
+  `posts:view` gets a link to the post, whose name is the alternative text; activating it
+  opens the post; reaching it with Tab shows the focus ring around the artwork. A viewer
+  with `posts:view:featured` but not `posts:view` gets the artwork unlinked, with its
+  notes, and a caption without a post link.
 - **Accessible names:** the homepage logo, the Home and Settings links, the featured
   artwork, and `aria-current` on the current page's link.
 - **Homepage lifecycle:** open Home with a featured post, leave through the navigation and

@@ -136,6 +136,23 @@ class Api extends events.EventTarget {
         return myRank >= minViableRank;
     }
 
+    // hasPrivilege takes the least restrictive privilege whose name starts
+    // with the lookup, so "posts:view" also counts "posts:view:featured".
+    // This checks the one named privilege, as the server does for an action.
+    hasExactPrivilege(name) {
+        if (
+            !Object.prototype.hasOwnProperty.call(
+                remoteConfig.privileges,
+                name
+            )
+        ) {
+            throw `Bad privilege name: ${name}`;
+        }
+        const myRank =
+            this.user !== null ? this.allRanks.indexOf(this.user.rank) : 0;
+        return myRank >= this.allRanks.indexOf(remoteConfig.privileges[name]);
+    }
+
     loginFromCookies() {
         const auth = cookies.getJSON("auth");
         return auth && auth.user && auth.token

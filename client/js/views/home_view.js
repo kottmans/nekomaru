@@ -91,22 +91,23 @@ class HomeView {
         ) {
             postInfo = Object.assign({}, postInfo, { featuredPost: null });
         }
-        // A featured image opens its post (WEB_SPEC §6), for anyone who may
-        // view posts. Video and Flash keep their playback controls instead.
+        // A featured image opens its post (WEB_SPEC §6), for anyone the post
+        // page admits: the server checks posts:view itself, which a viewer
+        // of the featured post alone (posts:view:featured) may not hold.
+        // Video and Flash keep their playback controls instead.
+        const postUrl =
+            postInfo.featuredPost && api.hasExactPrivilege("posts:view")
+                ? uri.formatClientLink("post", postInfo.featuredPost.id)
+                : null;
         const linked =
-            !!postInfo.featuredPost &&
-            api.hasPrivilege("posts:view") &&
+            !!postUrl &&
             ["image", "animation"].includes(postInfo.featuredPost.type);
         views.replaceContent(
             this._postInfoContainerNode,
             featuredPostTemplate(
                 Object.assign({}, postInfo, {
-                    featuredPostUrl: linked
-                        ? uri.formatClientLink(
-                              "post",
-                              postInfo.featuredPost.id
-                          )
-                        : null,
+                    featuredPostUrl: linked ? postUrl : null,
+                    captionPostUrl: postUrl,
                 })
             )
         );
@@ -119,13 +120,13 @@ class HomeView {
                 postContainerNode,
                 postInfo.featuredPost,
                 () => {
-                    // The artwork keeps its own shape (WEB_SPEC §6): as wide
-                    // as the card, and no taller than two thirds of the
-                    // window, so a tall image is centred, not letterboxed.
-                    const width = postContainerNode.clientWidth;
+                    // The artwork keeps its own shape (WEB_SPEC §6): at
+                    // most as wide as the card and no taller than two
+                    // thirds of the window, so a tall image is centred,
+                    // not letterboxed.
                     return [
-                        width,
-                        Math.max(Math.round(window.innerHeight * 0.66), 200),
+                        postContainerNode.clientWidth,
+                        Math.floor((window.innerHeight * 2) / 3),
                     ];
                 },
                 "fit-both",
