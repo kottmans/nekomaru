@@ -593,7 +593,7 @@ the update. The server log of that moment was not read.
 
 ## T-050 — Name the production containers, give them an icon, and let the update apply that
 
-**Status:** In Review (built 2026-12-14)
+**Status:** In Review, round 2 (round 1 corrections made 2026-12-14)
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
 **Priority:** Maintainer's request after launch
@@ -681,3 +681,76 @@ the update. The server log of that moment was not read.
       unpullable image stopped the update at `up`. A second update passes.
   - `deployment-check.py compose-config` accepts the new compose file as it did v1.1.0's,
     with all five services `as expected`. Its 39 tests pass.
+
+### Review round 1 corrections — 2026-12-14
+
+The update now replaces the containers itself instead of letting Compose recreate
+them. `switchto` stops the three containers (`stop -t 60`), removes them, and checks
+that none is left and that no container at all uses the data directory. It then
+publishes the files and starts `sql` alone. It waits for the database (`dbready`),
+checks its schema against the server image that will start, and only then starts
+`server` and `client`. Every start names its services. `update` and `back` both end in
+it, and the site is down for about half a minute.
+- **F001 (Critical), two databases.**
+  - `nocompose` refuses settings that set any `COMPOSE_` or `DOCKER_` option but
+    `COMPOSE_PROJECT_NAME=nekomaru`. Prepare checks `.env`, `update` checks the new
+    settings, and `back` checks the saved ones.
+  - Every start names its services, so no profile's service is selected.
+  - `mounting` lists every container, in any state, that mounts the recorded data
+    directory. `samedb` requires it to be the database container alone; `update` checks
+    it before any change and after. `back` requires none but the database's.
+    `switchto` requires none at all before the database is created.
+- **F002 (High), an interrupted recreation.** Compose no longer recreates a container in
+  place: the containers are removed before new ones are created, so its temporary
+  replacement does not arise. `ours` accepts no database container, when the recorded
+  directory is still the same. `back` accepts every service missing, stopped, or made
+  from either release's files. It checks the schema before any change when the database
+  runs; otherwise `switchto` checks it after starting the database alone, before the
+  server. Duplicates of a service are still refused.
+- **F003 (High), other profiles.** `onlynames` resolves both files with `--profile '*'`,
+  every profile enabled; `--profile closed` left out a service of another profile.
+- **F004, database readiness.** `dbready` waits up to two minutes for `pg_isready`
+  after the database starts, before the schema check and the other services.
+- **F005, publication.** `publish` writes a fresh `mktemp` file beside the destination,
+  gives it the destination's owner and mode, and renames it over the destination. A
+  failure removes the temporary file.
+- **F006, names on the network.** `onlynames` refuses a container name that is another
+  service's name, container name or network alias.
+- **Checks:**
+  - **Rehearsal** as before (Docker CLI 29.5.3, Compose v5.8.1, isolated Podman engine,
+    fixed daemon ID stand-in), from released 1.1.0 to the 1.2.0 candidate and back:
+    65 checks passed:
+    - `onlynames` refuses a changed port, an added proxy label, a service added under a
+      `maintenance` profile, and the server named `sql`; it accepts other
+      `net.unraid.docker.*` labels. `nocompose` refuses `COMPOSE_PROFILES=closed` (with
+      or without `export`), `COMPOSE_REMOVE_ORPHANS` and `DOCKER_HOST`, and accepts the
+      stock settings.
+    - With nothing changed, `update` or `back` refuses:
+      - with the running database off the head;
+      - with `COMPOSE_PROFILES` in `.env` or in the backed-up settings;
+      - with another `.env` line naming an image variable;
+      - with a backup of another database directory or daemon;
+      - after `.env` or the compose file changed after the backup;
+      - with a new compose file that changes the port;
+      - with a stopped closed database container on the data directory (made with
+        `--profile closed create sql-closed`);
+      - with a second database container;
+      - with the server stopped (`update`), or a lone server container Compose did not
+        make (`back`).
+    - Forward: `database ready` before the server starts; the names `nekomaru`,
+      `nekomaru-api` and `nekomaru-db` with the icon label, on 1.2.0-rehearsal; the
+      database alone on its directory; `.env` changed only in its image lines.
+    - Back, with the server missing and the client stopped: the old names, 1.1.0, both
+      files byte-identical to the originals.
+    - Back after `switchto` was interrupted after the removal, after the publication,
+      and after the database started: each time the old names, `ready`. Also run again
+      when already back, and with the database stopped.
+    - An unpullable image stops `update` after the database started; `back` recovers. A
+      second update passes.
+  - `publish`: a symlink at `<destination>.next` is left alone and the destination
+    replaced; a failed rename leaves the live file and no temporary file; a failed
+    comparison is reported.
+  - Compose 5.8.1: `--profile closed` resolves five services, `--profile '*'` the
+    added one too.
+  - Every `sh` block in DEPLOYMENT parses with `bash -n`.
+
