@@ -13,9 +13,10 @@ links refused with a pointer to the extension.
 **Last updated:** 2026-12-14
 **Release:** 1.1.0, tagged on `21d2b420` (2026-12-14), published by the release workflow
 (run 49321763705) with both images checked by digest: version 1.1.0, commit `21d2b420`,
-`linux/amd64`. Its GitHub release lists the digests to deploy. Production still runs
-1.0.0 (tagged on `a02745c1`, run 49211573263) until the maintainer's update. The packages
-are public ([OPS-003](DECISIONS.md#ops-003)).
+`linux/amd64`. Its GitHub release lists the digests to deploy. Production runs it since
+2026-12-14, updated from 1.0.0 (tagged on `a02745c1`, run 49211573263) by the maintainer
+with DEPLOYMENT's update procedure. The packages are public
+([OPS-003](DECISIONS.md#ops-003)).
 **Last verified against repository:** 2026-12-14 (`origin/main` at `21d2b420`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
@@ -31,22 +32,19 @@ are public ([OPS-003](DECISIONS.md#ops-003)).
 
 ## In progress
 
-- **Production runs Nekomaru 1.0.0** since 2026-12-14, on PostgreSQL 19.0, with the server
-  secret rotated and the two migrations applied, deployed by the maintainer with
-  DEPLOYMENT. Operating notes from that window are T-048. Still to do by the
-  maintainer: other users' passwords (rotation step 16), and removing the old instance's
-  containers and stores after a retention period (DEPLOYMENT step 10).
-- Release 1.1.0 in preparation, from the maintainer's requests after launch:
-  - [T-046](COMPLETED_TASKS.md#t-046), complete (review round 1 approved): the navigation
-    shows the wordmark alone.
-  - [T-047](COMPLETED_TASKS.md#t-047), complete (review round 2 approved): the featured
-    artwork keeps its own shape and links to its post for viewers with `posts:view`
-    itself.
-  - [T-048](COMPLETED_TASKS.md#t-048), complete (review round 4 approved, under the
-    maintainer's decision after round 3): the first deployment's lessons in DEPLOYMENT
-    and OPERATIONS, and a procedure for updating to a later release that checks
-    everything immediately before it changes anything, rehearsed on an isolated engine.
-    Two Medium limits are accepted and recorded in DEPLOYMENT.
+- **Production runs Nekomaru 1.1.0** since 2026-12-14, on PostgreSQL 19.0. 1.0.0 was
+  deployed that night with DEPLOYMENT (server secret rotated, both migrations applied),
+  and the maintainer updated it to 1.1.0 the same day with DEPLOYMENT's update
+  procedure, its first use; every check passed and the way back was not needed. Still to
+  do by the maintainer: other users' passwords (rotation step 16), and removing the old
+  instance's containers and stores after a retention period (DEPLOYMENT step 10).
+- Release 1.1.0, from the maintainer's requests after launch, all approved and closed:
+  - [T-046](COMPLETED_TASKS.md#t-046): the navigation shows the wordmark alone.
+  - [T-047](COMPLETED_TASKS.md#t-047): the featured artwork keeps its own shape and
+    links to its post for viewers with `posts:view` itself.
+  - [T-048](COMPLETED_TASKS.md#t-048): the first deployment's lessons in DEPLOYMENT and
+    OPERATIONS, and the update procedure, approved in round 4 under the maintainer's
+    decision, with two Medium limits accepted and recorded in DEPLOYMENT.
 - [T-049](TASKS.md#t-049), ready, low priority: a signed-in homepage sometimes got the
   anonymous `/api/info` in headless Firefox.
 - [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012): their production steps ran in the
@@ -213,8 +211,7 @@ are public ([OPS-003](DECISIONS.md#ops-003)).
 
 ## Next
 
-1. The maintainer's update of production from 1.0.0 to 1.1.0, with DEPLOYMENT's update
-   procedure (its first use).
+1. T-049: the homepage that sometimes shows no featured post for a signed-in viewer.
 2. T-049; T-045 (deferred until after the first deployment); the importer's signed
    release (its Phase 5).
 

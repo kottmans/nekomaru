@@ -1445,6 +1445,14 @@ database's published port and the old client's every-interface binding removed b
 the window, step 8's wait for the check client, and a `config.yaml` without a `secret:`
 line.
 
+**Updating in production, 2026-12-14.** The maintainer updated production from 1.0.0 to
+1.1.0 with [Updating to a later release](#updating), its first use, on Docker Engine 29
+and Compose v5.8.1. Prepare passed: the compose file was 1.1.0's, the instance ran as its
+settings describe, and the schema `9c3f6a1e2d47` was the head of both releases. The
+backup took a 12.5 MB dump. `update` recreated the server and the client in about
+8 seconds, and every check after it passed: the same database container, the same
+schema, `ready`, and both containers on 1.1.0. The way back was not needed.
+
 **Updating, rehearsed 2026-12-14.** The four blocks of
 [Updating to a later release](#updating) ran as written on an isolated Podman engine
 driven by Docker CLI 29.5.3 and Compose v5.8.1. The update went from release 1.0.0's
