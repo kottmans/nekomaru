@@ -11,11 +11,12 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-14
-**Release:** 1.0.0, tagged on `a02745c1` (2026-12-14), published by the release workflow
-(run 49211573263) with both images checked by digest: version 1.0.0, commit `a02745c1`,
-`linux/amd64`. The packages are public ([OPS-003](DECISIONS.md#ops-003)). Its GitHub
-release lists the digests to deploy.
-**Last verified against repository:** 2026-12-13 (`origin/main` at `a02745c1`; CI passing)
+**Release:** 1.1.0, tagged on `21d2b420` (2026-12-14), published by the release workflow
+(run 49321763705) with both images checked by digest: version 1.1.0, commit `21d2b420`,
+`linux/amd64`. Its GitHub release lists the digests to deploy. Production still runs
+1.0.0 (tagged on `a02745c1`, run 49211573263) until the maintainer's update. The packages
+are public ([OPS-003](DECISIONS.md#ops-003)).
+**Last verified against repository:** 2026-12-14 (`origin/main` at `21d2b420`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -212,8 +213,8 @@ release lists the digests to deploy.
 
 ## Next
 
-1. Release 1.1.0 (T-046 to T-048, all approved), then the maintainer's update of
-   production with DEPLOYMENT's update procedure.
+1. The maintainer's update of production from 1.0.0 to 1.1.0, with DEPLOYMENT's update
+   procedure (its first use).
 2. T-049; T-045 (deferred until after the first deployment); the importer's signed
    release (its Phase 5).
 
