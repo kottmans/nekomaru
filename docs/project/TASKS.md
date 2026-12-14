@@ -591,243 +591,27 @@ the update. The server log of that moment was not read.
 
 <a id="t-050"></a>
 
-## T-050 — Name the production containers, give them an icon, and let the update apply that
+T-050 is complete: [its record](COMPLETED_TASKS.md#t-050).
 
-**Status:** In Review, round 4 (round 3 corrections made 2026-12-14)
+<a id="t-051"></a>
+
+## T-051 — Say what the second-server checks show, and make plainenv fail on read errors
+
+**Status:** Ready
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
-**Priority:** Maintainer's request after launch
-**Relevant context:** [OPS-004](DECISIONS.md#ops-004), [DEPLOYMENT, Updating](../DEPLOYMENT.md#updating)
+**Priority:** Low: T-050's review round 4, non-blocking
+**Relevant context:** [T-050-F008](reviews/T-050.md#t-050-f008),
+[OPS-004, amendment](DECISIONS.md#ops-004-exclusive-database),
+[DEPLOYMENT, Updating](../DEPLOYMENT.md#updating)
 
 ### Acceptance criteria
 
-- `deploy/docker-compose.yml` names the containers `nekomaru`, `nekomaru-api` and
-  `nekomaru-db`, and gives each the label `net.unraid.docker.icon` with the address of
-  `deploy/nekomaru-icon.png` on `main`. Nothing else in it changes.
-- `deploy/nekomaru-icon.png` is a square icon of the logo's cat with its picture,
-  legible at 48 px on light and dark backgrounds.
-- DEPLOYMENT's update applies a new release whose compose file differs from the running
-  release's only in `container_name` and `net.unraid.docker.*` labels. It checks that
-  difference, and that the running release's own compose file is in place, before
-  anything changes. Its way back restores both files. The recovery point names the
-  database by its data directory.
-- The update is rehearsed from 1.1.0 to a candidate with the new compose file and back,
-  with the earlier refusals still refusing before any change.
-
-### Built — 2026-12-14
-
-- **`deploy/docker-compose.yml`:** `container_name` `nekomaru-api`, `nekomaru` and
-  `nekomaru-db` on `server`, `client` and `sql`. Each also gets the label
-  `net.unraid.docker.icon`, the address of `deploy/nekomaru-icon.png` on `main`. The
-  closed services are unchanged, and so is everything else.
-- **`deploy/nekomaru-icon.png`** (256 × 256, RGBA): the logo's cat with its picture.
-  Each opaque pixel goes to the nearest art, the cat's or the N's; the N's share is
-  cleared, so the cat keeps its own white edge. Checked by eye at 256 and 48 px on light
-  and dark.
-- **DEPLOYMENT, Updating:**
-  - New placeholder `<old tag>`. Step 1 downloads both releases' compose files.
-  - `current <file> [settings]` pins the compose file in place to the file given: the
-    running release's before the update, the new release's after it, and the backup's
-    after the way back.
-  - `onlynames` resolves both compose files with the same settings, every profile
-    included, as JSON. It compares them in the new server image's Python without
-    network, after removing each service's `container_name` and `net.unraid.docker.*`
-    labels. It prints `compose: the same` or `compose: names and Unraid labels change,
-    nothing else`.
-  - The record names the database by its data directory (`dbdir`: the source of the
-    mount at `/var/lib/postgresql`, with its device and inode); `ours` and `samedb`
-    check that.
-  - `update` also requires `.env` and the compose file in place to be the backup's, and
-    refuses when another line of `.env` names an image variable. It then publishes the
-    new compose file and settings by rename, and runs `nk up -d`. Compose recreates what
-    changed, all three containers when the names change.
-  - `back` accepts the backup's compose file or the new release's, and the backup's
-    settings or this update's. The saved files must still resolve as at the backup.
-    Every existing container, the database's included, must carry `<new>`'s file and
-    the hash of the saved files or of this update's. Then it publishes both saved files
-    and runs `nk up -d`.
-  - `nkf` resolves paths from `<new>` (`--project-directory`), so the saved and
-    downloaded copies resolve as the file in place does. In the sandbox, this gave
-    identical `config` output and hashes.
-  - Known limits: the two limits T-048 accepted are closed.
-- **Checks:**
-  - **Rehearsal**, as before: Docker CLI 29.5.3 and Compose v5.8.1 on an isolated
-    Podman engine, with the fixed daemon ID stand-in. It went from released 1.1.0 (GHCR
-    digests, v1.1.0's compose file downloaded) to a 1.2.0 candidate (local registry, this
-    tree's compose file), and back. 53 checks passed:
-    - `onlynames` refuses a changed port, an added proxy label, a mount made writable,
-      and the closed database given a network. It accepts other `net.unraid.docker.*`
-      labels, and reports the same file as `the same`.
-    - `current` refuses: the new release's file before the update, an edited file in
-      place, a changed `PORT`, a second network, a stopped duplicate. It passes with a
-      stray `DOCKER_HOST`.
-    - With nothing changed, `update` or `back` refuses:
-      - without a backup;
-      - with the database off the head;
-      - after `.env` or the compose file changed after the backup;
-      - with another `.env` line naming an image variable;
-      - with a backup of another database directory or daemon;
-      - with a new compose file that changes the port;
-      - with the database stopped;
-      - with a lone server container Compose did not make;
-      - when run again after the update.
-    - Forward: the containers become `nekomaru`, `nekomaru-api` and `nekomaru-db`, each
-      with the icon label, on 1.2.0-rehearsal, with the same database directory; the
-      compose file in place is the new release's, and `.env` changed only in its image
-      lines.
-    - Back, with the server missing and the client stopped: the old names, 1.1.0, both
-      files byte-identical to the originals.
-    - The way back also recovers with only the new compose file in place, and after an
-      unpullable image stopped the update at `up`. A second update passes.
-  - `deployment-check.py compose-config` accepts the new compose file as it did v1.1.0's,
-    with all five services `as expected`. Its 39 tests pass.
-
-### Review round 1 corrections — 2026-12-14
-
-The update now replaces the containers itself instead of letting Compose recreate
-them. `switchto` stops the three containers (`stop -t 60`), removes them, and checks
-that none is left and that no container at all uses the data directory. It then
-publishes the files and starts `sql` alone. It waits for the database (`dbready`),
-checks its schema against the server image that will start, and only then starts
-`server` and `client`. Every start names its services. `update` and `back` both end in
-it, and the site is down for about half a minute.
-- **F001 (Critical), two databases.**
-  - `nocompose` refuses settings that set any `COMPOSE_` or `DOCKER_` option but
-    `COMPOSE_PROJECT_NAME=nekomaru`. Prepare checks `.env`, `update` checks the new
-    settings, and `back` checks the saved ones.
-  - Every start names its services, so no profile's service is selected.
-  - `mounting` lists every container, in any state, that mounts the recorded data
-    directory. `samedb` requires it to be the database container alone; `update` checks
-    it before any change and after. `back` requires none but the database's.
-    `switchto` requires none at all before the database is created.
-- **F002 (High), an interrupted recreation.** Compose no longer recreates a container in
-  place: the containers are removed before new ones are created, so its temporary
-  replacement does not arise. `ours` accepts no database container, when the recorded
-  directory is still the same. `back` accepts every service missing, stopped, or made
-  from either release's files. It checks the schema before any change when the database
-  runs; otherwise `switchto` checks it after starting the database alone, before the
-  server. Duplicates of a service are still refused.
-- **F003 (High), other profiles.** `onlynames` resolves both files with `--profile '*'`,
-  every profile enabled; `--profile closed` left out a service of another profile.
-- **F004, database readiness.** `dbready` waits up to two minutes for `pg_isready`
-  after the database starts, before the schema check and the other services.
-- **F005, publication.** `publish` writes a fresh `mktemp` file beside the destination,
-  gives it the destination's owner and mode, and renames it over the destination. A
-  failure removes the temporary file.
-- **F006, names on the network.** `onlynames` refuses a container name that is another
-  service's name, container name or network alias.
-- **Checks:**
-  - **Rehearsal** as before (Docker CLI 29.5.3, Compose v5.8.1, isolated Podman engine,
-    fixed daemon ID stand-in), from released 1.1.0 to the 1.2.0 candidate and back:
-    65 checks passed:
-    - `onlynames` refuses a changed port, an added proxy label, a service added under a
-      `maintenance` profile, and the server named `sql`; it accepts other
-      `net.unraid.docker.*` labels. `nocompose` refuses `COMPOSE_PROFILES=closed` (with
-      or without `export`), `COMPOSE_REMOVE_ORPHANS` and `DOCKER_HOST`, and accepts the
-      stock settings.
-    - With nothing changed, `update` or `back` refuses:
-      - with the running database off the head;
-      - with `COMPOSE_PROFILES` in `.env` or in the backed-up settings;
-      - with another `.env` line naming an image variable;
-      - with a backup of another database directory or daemon;
-      - after `.env` or the compose file changed after the backup;
-      - with a new compose file that changes the port;
-      - with a stopped closed database container on the data directory (made with
-        `--profile closed create sql-closed`);
-      - with a second database container;
-      - with the server stopped (`update`), or a lone server container Compose did not
-        make (`back`).
-    - Forward: `database ready` before the server starts; the names `nekomaru`,
-      `nekomaru-api` and `nekomaru-db` with the icon label, on 1.2.0-rehearsal; the
-      database alone on its directory; `.env` changed only in its image lines.
-    - Back, with the server missing and the client stopped: the old names, 1.1.0, both
-      files byte-identical to the originals.
-    - Back after `switchto` was interrupted after the removal, after the publication,
-      and after the database started: each time the old names, `ready`. Also run again
-      when already back, and with the database stopped.
-    - An unpullable image stops `update` after the database started; `back` recovers. A
-      second update passes.
-  - `publish`: a symlink at `<destination>.next` is left alone and the destination
-    replaced; a failed rename leaves the live file and no temporary file; a failed
-    comparison is reported.
-  - Compose 5.8.1: `--profile closed` resolves five services, `--profile '*'` the
-    added one too.
-  - Every `sh` block in DEPLOYMENT parses with `bash -n`.
-
-### Review round 2 corrections — 2026-12-14
-
-- **F001 (Critical), a server reaching the cluster another way.**
-  - `servers` (as root) lists every host process whose working directory holds the
-    recorded cluster. A cluster is known by the system identifier in
-    `global/pg_control`, the first eight bytes, read through `/proc/<pid>/cwd`. Every
-    PostgreSQL server process keeps its working directory in its data directory,
-    whatever container runs it and whatever bind, parent or subdirectory, or share view
-    reaches the files.
-  - `onlyours` requires each such process to be the database container's first process
-    (`.State.Pid`) or a child of it.
-  - `samedb` adds `onlyours`, so `update` checks it before any change and after.
-  - `back` runs `onlyours` when the database container runs; otherwise it requires
-    `servers` to be empty.
-  - `switchto` requires `servers` to be empty before it starts the database.
-  - The exact-mount check (`mounting`) stays, for containers that are stopped.
-- **F007 (High), settings Compose reads differently.** `plainenv` replaces `nocompose`.
-  - Every line of the settings must be blank, a full-line comment, or
-    `NAME=value` with a value of `[A-Za-z0-9@:/._+-]` only, checked bytewise
-    (`LC_ALL=C`). In that form a line means to Compose what it means to the check.
-  - Of those names, `COMPOSE_` and `DOCKER_` ones are refused but
-    `COMPOSE_PROJECT_NAME=nekomaru`.
-  - Every `up` passes `--remove-orphans=false`.
-  - `update` checks the backed-up settings and the new ones; `back` checks the saved
-    ones.
-- **F004, readiness on the way back.** With the database running, `back` waits for it
-  (`dbready`) before its schema check. The text now tells a different revision (plan a
-  restore) from a revision that could not be read, or a database that never became
-  ready (read its log, stop it if needed, run `back` again).
-- **F006, DNS names.** `onlynames` compares names and aliases without case.
-- TASKS no longer ends in an extra blank line.
-- **Checks:** the rehearsal as before, run as root in the sandbox engine's user
-  namespace (`podman unshare`) so `servers` reads every process: 79 checks passed.
-  The new ones:
-  - `servers` finds a foreign container's process whose working directory is the
-    cluster's, reached through a bind of the instance directory (a parent) or of
-    `19/docker` itself (a subdirectory). With either, `update` and `back` refuse with
-    nothing changed; so does `back` with no containers left.
-  - `plainenv` refuses each of these added to `.env`:
-    - `COMPOSE_PROFILES=closed`, with and without `export`, behind a UTF-8 byte order
-      mark, or behind a nonbreaking space;
-    - `COMPOSE_REMOVE_ORPHANS=true`, and the same after `A="x"` on one line;
-    - `DOCKER_HOST`;
-    - a quoted value;
-    - a line ending in CR.
-
-    It accepts the stock settings.
-  - `onlynames` refuses the server named `SQL`.
-  - A container of the project that no service owns survives the update (orphan
-    removal off).
-  - Every earlier check passes as before: the gates, the update to the new names, the
-    way back from the updated state and from each interruption point, after a failed
-    update, and a second update.
-
-### Review round 3 corrections and the maintainer's decision — 2026-12-14
-
-- **F001 (Critical), what the scan cannot see.** The maintainer decided that only the
-  instance's database container runs a server on its files is a rule the host keeps
-  ([OPS-004, amendment](DECISIONS.md#ops-004-exclusive-database)). The host already
-  depends on it at every reboot, when Docker restarts the database unchecked. The
-  update's checks for another server stay as they are, a best effort that refuses what
-  it sees, and are not hardened further. DEPLOYMENT's known limits say what they do
-  not see: a process they cannot read, or a server started after they looked.
-- **F007 (High), a NUL byte.**
-  - `plainenv` refuses a file it cannot read, and any byte outside printable ASCII,
-    tab and line end (counted with `tr`). Its greps read text (`grep -a`).
-  - `update` runs `plainenv` on the backed-up settings, and on the new ones, before its
-    other checks of them, whose greps also read text.
-- **Checks:**
-  - `plainenv`, as written: it refuses a NUL in a comment followed by
-    `COMPOSE_PROFILES=closed`, a NUL in a comment followed by `BASE_URL` naming the
-    server image, a missing file, a control byte in a value, and a file of one NUL. It
-    accepts the stock settings.
-  - **Rehearsal** as in round 2, as root in the sandbox engine's user namespace:
-    83 checks passed. Added: `update` refuses, with nothing changed, backed-up
-    settings with a NUL in a comment hiding `COMPOSE_PROFILES`, or hiding a line that
-    names an image variable.
+- At the point of use, DEPLOYMENT's update describes the second-server checks as
+  reporting what they saw, not as proof: the prerequisites, the `switchto` comment
+  ("never two databases at once") and `samedb`'s output ("used by the database
+  alone"). Its known limits already say so.
+- `plainenv` fails when `tr` or a `grep` cannot read the file after its precheck,
+  instead of a pipeline taking the read error for an empty result; tested by
+  injecting read errors at each call.
+- Reviewed, then released with the next release.
