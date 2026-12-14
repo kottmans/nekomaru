@@ -572,7 +572,7 @@ after review round 3.
 **Status:** Ready
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
-**Priority:** Low: seen only in headless Firefox with scripted reloads
+**Priority:** Medium: seen in production by the maintainer (2026-12-14); a reload clears it
 
 While checking T-047, two of eight Firefox page loads showed a signed-in header but no
 featured card. The server log showed the homepage's `GET /info` sent without
@@ -583,3 +583,8 @@ request in the server log is a request sent without the login, so the order in w
 the client sends it and attaches credentials is the first thing to check; a browser
 cache hit would leave no request in the log. Reproduce against the released client,
 then fix or close.
+
+**Seen in production, 2026-12-14.** Right after the update to 1.1.0, the maintainer
+signed in, in a private window, and the homepage showed no featured post; after a reload
+it did. The feature was never lost: `post_feature` still held its only row, made before
+the update. The server log of that moment was not read.

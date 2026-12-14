@@ -35,9 +35,10 @@ with DEPLOYMENT's update procedure. The packages are public
 - **Production runs Nekomaru 1.1.0** since 2026-12-14, on PostgreSQL 19.0. 1.0.0 was
   deployed that night with DEPLOYMENT (server secret rotated, both migrations applied),
   and the maintainer updated it to 1.1.0 the same day with DEPLOYMENT's update
-  procedure, its first use; every check passed and the way back was not needed. Still to
-  do by the maintainer: other users' passwords (rotation step 16), and removing the old
-  instance's containers and stores after a retention period (DEPLOYMENT step 10).
+  procedure, its first use; every check passed and the way back was not needed. The
+  instance has no other accounts, so the rotation's step 16 (other users' passwords) has
+  nothing to do. Still to do by the maintainer: removing the old instance's containers
+  and stores after a retention period (DEPLOYMENT step 10).
 - Release 1.1.0, from the maintainer's requests after launch, all approved and closed:
   - [T-046](COMPLETED_TASKS.md#t-046): the navigation shows the wordmark alone.
   - [T-047](COMPLETED_TASKS.md#t-047): the featured artwork keeps its own shape and
@@ -45,8 +46,9 @@ with DEPLOYMENT's update procedure. The packages are public
   - [T-048](COMPLETED_TASKS.md#t-048): the first deployment's lessons in DEPLOYMENT and
     OPERATIONS, and the update procedure, approved in round 4 under the maintainer's
     decision, with two Medium limits accepted and recorded in DEPLOYMENT.
-- [T-049](TASKS.md#t-049), ready, low priority: a signed-in homepage sometimes got the
-  anonymous `/api/info` in headless Firefox.
+- [T-049](TASKS.md#t-049), ready, medium priority: a signed-in homepage sometimes gets
+  the anonymous `/api/info` and shows no featured post until a reload. First seen in
+  headless Firefox, then in production after the update.
 - [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012): their production steps ran in the
   window on 2026-12-14 (T-010's migration on the restored copy, checked before
   acceptance; T-012's upgrade to PostgreSQL 19.0). Their closing records are still to be
