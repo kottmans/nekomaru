@@ -2,7 +2,7 @@
 
 **Purpose:** Unfinished work: ready, active, blocked or in review.
 **Owner:** Planner (definitions); Implementer and Researcher (status of their own tasks)
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Update when:** A task is added, starts, is blocked, changes scope, or closes.
 
 Closed tasks move to [COMPLETED_TASKS](COMPLETED_TASKS.md) in the same update that closes
@@ -553,30 +553,7 @@ T-044 is complete: [its record](COMPLETED_TASKS.md#t-044).
 
 <a id="t-046"></a>
 
-## T-046 — Show the wordmark alone in the navigation
-
-**Status:** In Review (built 2026-12-14)
-**Owner:** Implementer
-**Phase:** post-launch (after Phase 5)
-**Priority:** Maintainer's request after launch
-**Relevant context:** [PRD-001, after the first deployment](DECISIONS.md#prd-001-after-launch), [WEB_SPEC §5, §8](../WEB_SPEC.md#components)
-
-### Acceptance criteria
-
-- The navigation's Home item shows the wordmark ("Nekomaru" with the paw-print "o")
-  without the cat, legible at its rendered height, in both themes.
-- "Home" stays the item's accessible name; the logo stays hidden below 1001 px as before.
-
-### Built — 2026-12-14
-
-- `client/img/logo-small.png` (365 × 96, RGBA) is the wordmark cut from
-  `client/img/logo.png`. The letters are taken by colour right of the cat; pieces smaller
-  than 2000 px (whisker tips) are dropped; the white sticker outline is redrawn as a
-  12 px dilation of the letters. A palette PNG left a rough edge on the dark theme, so it
-  stays full colour (about 20 KB).
-- The template and styles are unchanged: the image keeps `height: 2.3em`.
-- **Checks** (development instance, signed in, headless Chrome and Firefox): at 1280 px
-  the wordmark renders 139 × 36 in both themes; at 375 px it is hidden, as before.
+T-046 is complete: [its record](COMPLETED_TASKS.md#t-046).
 
 <a id="t-047"></a>
 
