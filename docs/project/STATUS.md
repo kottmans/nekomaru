@@ -12,7 +12,11 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-13
-**Last verified against repository:** 2026-12-13 (`origin/main` at `2ae9e381`; CI passing)
+**Release:** 1.0.0, tagged on `a02745c1` (2026-12-14), published by the release workflow
+(run 49211573263) with both images checked by digest: version 1.0.0, commit `a02745c1`,
+`linux/amd64`. The packages are public ([OPS-003](DECISIONS.md#ops-003)). Its GitHub
+release lists the digests to deploy.
+**Last verified against repository:** 2026-12-13 (`origin/main` at `a02745c1`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -190,12 +194,10 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Release 1.0.0 ([RELEASE](../RELEASE.md)): the release-tag ruleset, the annotated tag,
-   the release workflow's images, then the packages made public by the maintainer
-   ([OPS-003](DECISIONS.md#ops-003)) and the GitHub release with the two digests.
-2. The maintainer's read-only checks before the window, on the production host
+1. The maintainer's read-only checks before the window, on the production host
    ([DEPLOYMENT](../DEPLOYMENT.md#before)).
-3. One maintenance window, run by the maintainer: PostgreSQL 19.0
+2. One maintenance window, run by the maintainer, deploying release 1.0.0 by the digests
+   in its GitHub release: PostgreSQL 19.0
    ([T-012](TASKS.md#t-012)), the new images with T-010's index, and the secret rotation.
    Production's configuration then also sets `name: Nekomaru`, which the page titles,
    the home page and the help page show (now `szurubooru`), and the Zerochan username.
