@@ -29,12 +29,9 @@ links refused with a pointer to the extension.
   round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
   T-010's migration is tested on a copy of the production database and then runs; T-012
   is rehearsed and performed.
-- [T-044](TASKS.md#t-044), built 2026-12-13, committed locally, not pushed: step 9's stop
-  check requires each inspection to succeed, and the client starts only after a
-  handover that completed, recorded for the window's containers. T-041's final review
-  left it as a non-blocking follow-up. Rounds 1 and 2 asked for changes (no Critical);
-  round 2's corrections, the last under the review cap, are committed and wait for
-  round 3, the final pass.
+- [T-045](TASKS.md#t-045), ready: after an interrupted deployment block, confirm that
+  Docker's outstanding work has ended, or stop, before resuming. T-044's final review left
+  it as a non-blocking follow-up.
 
 ## Completed
 
@@ -126,6 +123,15 @@ links refused with a pointer to the extension.
   starting the production database. Rehearsed eight times with podman. Approved in
   round 7 ([record](reviews/T-041.md)), with T-044 as its follow-up. Committed locally,
   not pushed.
+- [T-044](COMPLETED_TASKS.md#t-044) — step 9 reopens only after a verified handover:
+  - the stop check requires each inspection to succeed;
+  - the handover records the containers it started with, and only once `verify` reports
+    what the rotation's step 13 did;
+  - the client starts only with that record and the handed-over backends running;
+  - the rollback withdraws the record;
+  - after an interrupted block, `settled` waits for Docker's outstanding work;
+  - approved in round 3, the final pass ([record](reviews/T-044.md)), with one Medium
+    accepted and followed up by T-045. Committed locally, not pushed.
 - [T-043](COMPLETED_TASKS.md#t-043) — the administrator's check before tagging names the
   protecting ruleset by ID and requires an empty bypass list, and the tag is made only
   after it passes; approved in round 2 ([record](reviews/T-043.md)). Committed locally,
@@ -183,8 +189,8 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. Round 3, the final pass, of [T-044](TASKS.md#t-044)'s review; then the maintainer's
-   approval to push.
+1. The maintainer's approval to push the reviewed Phase 5 preparation (T-040 to T-044).
+   [T-045](TASKS.md#t-045) can follow; it does not block the window's preparation.
 2. Then the rest of Phase 5: the rehearsal on a copy
    of the production database (which needs the maintainer's recorded decision), and one
    maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with

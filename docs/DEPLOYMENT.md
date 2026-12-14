@@ -1415,5 +1415,7 @@ run on podman.
   instead. The old database is stopped for the whole window, so nothing reaches it.
 - Docker does not show requests it is still carrying out. `settled` relies on each
   finishing, with an event, within five minutes of the interruption; a start or stop
-  Docker takes longer over, with no event in that time, is not covered. The window's
-  helpers do not detect overlapping work: one block at a time is the operator's rule.
+  Docker takes longer over, with no event in that time, is not covered, nor are the old
+  services and the rotation's one-off container, which its filters do not select
+  ([T-045](project/TASKS.md#t-045) follows this up). The window's helpers do not detect
+  overlapping work: one block at a time is the operator's rule.

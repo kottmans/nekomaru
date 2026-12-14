@@ -4657,3 +4657,161 @@ limit it noted.
 - **Results:** the tool is unchanged; the document links resolve.
 
 Review round 7 approved T-041 ([record](reviews/T-041.md#round-7)). Its non-blocking finding [T-041-F006](reviews/T-041.md#t-041-f006), the stop check's exit status and the client start's dependence on a completed handover, is accepted under the review cap; its follow-up is [T-044](TASKS.md#t-044).
+
+<a id="t-044"></a>
+
+## T-044 — Require explicit handover success before reopening the client
+
+**Status:** Complete; approved in its own review (round 3, the final pass)
+**Owner:** Implementer
+**Phase:** 5 follow-up
+**Priority:** Non-blocking for Phase 5
+**Depends on:** T-041
+**Relevant context:** [T-041-F006](reviews/T-041.md#t-041-f006)
+
+### Acceptance criteria
+
+- The stopped-state gate requires a successful inspection and exactly
+  one stopped result per closed container. A synthetic inspection
+  that prints `false` and exits nonzero prevents startup.
+- The client start requires a successful handover for the current
+  window and its recorded containers. A failed or interrupted readiness
+  or media verification prevents the client start when its block is
+  run separately. A completed handover still permits the client to open.
+
+### Built — 2026-12-13
+
+All in [DEPLOYMENT](../DEPLOYMENT.md#steps)'s shell, step 9; the tool is unchanged.
+
+- **The stop check:** `closedstopped` keeps each closed container's inspection in a
+  variable and requires the command to succeed as well as answer `false`. A read that
+  fails is not a stop, whatever it printed.
+- **The handover's record:** each run of `handover` first withdraws an earlier run's
+  record. Only a run that ends with `verify` passing writes
+  `<backup>/handover.txt`, a copy of `new-containers.txt` written whole
+  (`.tmp` and `mv`), after `ourdir <backup>`.
+- **The client's start:** step 9's client block begins with `handedover`. It requires
+  `<backup>` as Prepare made it, and the record, identical to the containers the window
+  has recorded. A handover leaves a record only once it renames it into place, its last
+  action. A run that failed or was interrupted before then leaves no record, even one run
+  again after an earlier completion, so the client does not start. One interrupted after
+  the rename has verified the containers, and its record stands (round 1's checks).
+- **Checks:** 34 controls, run again just before the commit, ran the helper block and
+  step 9's client block as published, extracted from DEPLOYMENT, with a stand-in for
+  `docker`. `newgate`, which T-044 does not change, was a stub that passes. Everything
+  else ran for real: `ourdir`, `find`, `stat`, `cmp`, `cp`, `mv` and `rm` on real
+  directories. All 34 passed. The controls covered:
+  - the stop check: a read that prints `false` and fails, for either closed service;
+    a running, a missing and a duplicate closed container; a handover after a failed
+    read starting nothing;
+  - the client after a handover that stopped at the database's readiness, the server's
+    start, the tool's copy, the API's readiness or `verify`, or that was killed during
+    `verify`: no record, the client not started;
+  - a completed handover: the database, then the server started, the record naming
+    the recorded containers, and the client opening on the same address;
+  - a completed handover followed by a run that failed at the stop check, the
+    database's readiness, the API's readiness or `verify`; a record for other
+    containers; a record that is a link; no record at all: each refused.
+- **Mutations:** each of four changes made controls fail (5, 6, 14 and 1 of 34): the
+  earlier stop check, no withdrawal at the start, the record written before `verify`,
+  and `handedover` without the comparison.
+- **Not verified:** no podman rehearsal of the changed step: Docker and the
+  containers were a stand-in. The record and its check are plain files in `<backup>`,
+  and the commands around them are unchanged from the eighth run.
+
+### Review round 1 corrections — 2026-12-13
+
+[Round 1](reviews/T-044.md#round-1) passed the stop check and found three Medium findings
+and one Low. Each is corrected in DEPLOYMENT's shell and prose; the tool is unchanged.
+- **[T-044-F001](reviews/T-044.md#t-044-f001), rollback.** `stopwindow` withdraws
+  `handover.txt` before it stops anything, so after rollback step 1 the client cannot
+  start until a new `handover` completes. `handedover` also requires the handed-over
+  database and server to be running, one of each, each read succeeding.
+- **[T-044-F002](reviews/T-044.md#t-044-f002), the media check.** `handover` captures
+  `verify`'s report and prints it. It records only when `verify` exits zero and the
+  report is identical to the rotation's step 13 report,
+  `<backup>/rotation/verify-after.txt`, which must exist and not be empty. A report that
+  exits zero with a missing generated thumbnail no longer passes.
+- **[T-044-F003](reviews/T-044.md#t-044-f003), overlapping work.** DEPLOYMENT now states
+  the rule the helpers rely on: one block at a time, in one session, and nothing else
+  creating, removing or recording the project's containers. It also gives the check
+  before going on after a lost session: `ps -s <session ID>` lists no process of it.
+  Within `handover`, the record is the copy of `new-containers.txt` it took at its
+  start, renamed into place only if that file is unchanged at the end, so it names the
+  containers it gated and verified. A lock was considered and not adopted: under
+  podman, a lock held while starting a container stays held by the container's monitor
+  for the container's lifetime (shown on this machine).
+- **[T-044-F004](reviews/T-044.md#t-044-f004), the temporary name.** The copy is a new
+  file from `mktemp` in `<backup>`, renamed with `mv -T`, which refuses a directory at
+  `handover.txt`. Each run first removes `handover.txt` and any earlier run's copy, and a
+  directory at either name stops it before anything starts.
+- **Checks:** the harness now has 61 controls, run on the published blocks with
+  the same stand-ins, and all 61 passed. It covers the round 1 cases: rollback step 1
+  with the same IDs, including the backends started again by hand; either backend
+  stopped or unreadable, and two databases; a zero-exit report with a missing
+  thumbnail; no or an empty step 13 report; a re-record during `verify`; a directory
+  appearing at the record's name during `verify`, and one there before the start; a
+  directory at an earlier copy's name; and an earlier run's copy removed by the retry.
+  Nine mutations each made controls fail: the four above (5, 8, 20 and 2 failures), and
+  five more:
+  - `stopwindow` keeping the record (2);
+  - no running check (2);
+  - exit status without the report (3);
+  - the record copied from the current file at the end (3);
+  - `mv` without `-T` (1).
+- **Not verified:** no podman or Docker rehearsal of the changed steps; `newgate` and
+  `samedaemon`, which T-044 does not change, were stubs that pass.
+
+### Review round 2 corrections — 2026-12-13
+
+[Round 2](reviews/T-044.md#round-2) resolved T-044-F001 and T-044-F004 and kept F002
+and F003 open as Medium, with no Critical finding. This is the last correction round
+under the review cap.
+- **[T-044-F002](reviews/T-044.md#t-044-f002), the rotation's other branches.** Step 7
+  now allows the rotation only its own steps, or that same operation's *Finish*. Both
+  leave the step 13 report in `<backup>/rotation`, the report `handover` compares with.
+  Any other branch of its rollback section is not followed inside the window: a new
+  recovery point in a new backup folder, a new operation, or a restore of its recovery
+  point. The whole window is rolled back instead, which the window's copies always
+  allow before the handover, and a new window planned. The comparison stays against a
+  report accepted while closed.
+- **[T-044-F003](reviews/T-044.md#t-044-f003), Docker's outstanding work.**
+  - The rule now applies after every interrupted block, not only a lost session:
+    Ctrl-C, a kill, or a lost session. Before anything else the operator runs a new
+    helper, `settled`. It requires the recorded daemon, then queries `docker events`
+    over fixed time bounds for the project's containers and for the copy and the check
+    client. It returns only after five whole minutes, all after its own start, with no
+    event from any of them. A start, stop, exit or command in a container that Docker
+    finishes later shows as an event and holds it. The rollback's opening and step 9's
+    retry point to it.
+  - The session ID is noted in the root bash that runs the blocks, after any `sudo` or
+    `su`.
+  - DEPLOYMENT's known limits say that Docker does not show requests still under way.
+    `settled` covers a request that finishes within five minutes of the interruption,
+    and the helpers do not detect overlapping work.
+- **Checks:** the harness has 70 controls, all passed. The nine new ones cover
+  `settled`:
+  - no event: it returns, not before five minutes after it started, and its first
+    query starts no earlier than its own start;
+  - an event before it started does not hold it;
+  - a start finishing 100 s in holds it to 400 s or more, and it shows that event;
+  - a check-client event holds it to 500 s or more;
+  - it refuses when the events cannot be read, or on another daemon.
+
+  All eleven mutations made controls fail. The nine of round 1 gave 5, 8, 20, 2, 2,
+  2, 3, 3 and 1. The two new ones: querying before five minutes had passed (5), and
+  leaving out the copy's and check client's events (1). `docker events` with these
+  time bounds and filters was run on podman: it exited 0, printed nothing with no
+  event, and listed a probe container's events. The published `settled` also ran live
+  on podman (`docker` as podman, `samedaemon` stubbed). A container labelled as the
+  project ran 61 s in. `settled` printed its events while they were within five
+  minutes, and returned at 391 s, the first 30 s check after five minutes had passed.
+- **Not verified:** no Docker or podman rehearsal of the changed steps; no live `sudo`
+  or `su` disconnect; Docker's own `events` query was not run (taken from its
+  documentation; podman's was).
+
+Review round 3, the final pass, approved T-044 ([record](reviews/T-044.md#round-3)).
+Its finding [T-044-F003](reviews/T-044.md#round-3-f003), recovery after an interrupted
+block, is a Medium limit accepted under the review cap: `settled` cannot prove that
+Docker's outstanding work has ended, and its filters do not cover the old services or
+the rotation's one-off container. Its follow-up is [T-045](TASKS.md#t-045).
