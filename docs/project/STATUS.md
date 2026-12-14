@@ -49,6 +49,10 @@ with DEPLOYMENT's update procedure. The packages are public
   - [T-048](COMPLETED_TASKS.md#t-048): the first deployment's lessons in DEPLOYMENT and
     OPERATIONS, and the update procedure, approved in round 4 under the maintainer's
     decision, with two Medium limits accepted and recorded in DEPLOYMENT.
+- [T-050](TASKS.md#t-050), round 1 corrections made, awaiting review round 2: the
+  containers named `nekomaru`, `nekomaru-api` and `nekomaru-db` with Nekomaru's icon in
+  Unraid ([OPS-004](DECISIONS.md#ops-004)), and an update that replaces all three
+  containers, the database first and alone. Release 1.2.0 follows its approval.
 - [T-049](TASKS.md#t-049), ready, medium priority: a signed-in homepage sometimes gets
   the anonymous `/api/info` and shows no featured post until a reload. First seen in
   headless Firefox, then in production after the update.
@@ -216,9 +220,11 @@ with DEPLOYMENT's update procedure. The packages are public
 
 ## Next
 
-1. T-049: the homepage that sometimes shows no featured post for a signed-in viewer.
-2. T-049; T-045 (deferred until after the first deployment); the importer's signed
-   release (its Phase 5).
+1. T-050's review round 2; then release 1.2.0 and the maintainer's update of production.
+   Then T-049, and a backup of the instance: the host's nightly backup covers its appdata,
+   and the instance lives outside it.
+2. T-045 (deferred until after the first deployment); the importer's signed release
+   (its Phase 5).
 
 ## Current risks
 
