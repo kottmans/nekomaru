@@ -1178,14 +1178,19 @@ address, no network, no other setting. So:
   enabled, must equal it but for each service's `container_name` and
   `net.unraid.docker.*` labels, and no container name may be another service's name;
 - `.env` may differ from the backed-up settings only in the two image lines; no other
-  line may name either image variable, or set a `COMPOSE_` or `DOCKER_` option but the
-  project's name;
+  line may name either image variable. It must keep a plain form that this check reads
+  as Compose does: blank lines, comments, and `NAME=value` lines whose values hold only
+  letters, digits and `@:/._+-`. And it may set no `COMPOSE_` or `DOCKER_` option but
+  the project's name;
 - each container must run as the settings in place describe it, as Compose's
   configuration hash of each service shows, on the one network the file gives every
   service;
-- no container but the database's uses its data directory, and none at all when the
-  database is created;
-- every start names its services: the database alone, then the server and the client.
+- no PostgreSQL server but the instance's own works in its database's cluster, and none
+  at all when the database is started. A server is found by the cluster it works in,
+  known by its system identifier, whatever container runs it and whatever path or
+  mount reaches its files. No container but the database's mounts its data directory;
+- every start names its services, with orphan removal off: the database alone, then
+  the server and the client.
 
 `update` and `back` check these, and that the backup is this instance's, immediately
 before they change anything; every command stops at the first failure. If a check fails,
@@ -1199,7 +1204,8 @@ running release's tag and `<tag>` the new release's, such as `v1.1.0` and `v1.2.
 running release's version is the one `versions` prints. The new release's digests come
 from its GitHub release; step 1 downloads both releases' compose files.
 
-Run the blocks one at a time, in one root bash session. Every command reaches Docker
+Run the blocks one at a time, in one root bash session: finding PostgreSQL servers reads
+every process's working directory, which only root may. Every command reaches Docker
 through `dk`, without the shell's `DOCKER_` variables, as the deployment's Compose did;
 the backup records that daemon. Keep the old images until the update is accepted: the
 way back starts them again. **After an interruption**, in this session or a new one with
@@ -1226,12 +1232,19 @@ either, take the way back: it starts from whatever containers are left, none inc
      v=$(sed -n "s/^$2=//p" "$1") && [ -n "$v" ] \
        && [ "$(printf '%s\n' "$v" | wc -l)" = 1 ] && printf '%s\n' "$v"
    }
-   # A settings file sets no Compose or Docker option but the project's name, so it
-   # selects no profile and changes nothing about how Compose runs.
-   nocompose() {
-     ! grep -E '^[[:space:]]*(export[[:space:]]+)?(COMPOSE|DOCKER)_' "$1" \
-       | grep -qvx 'COMPOSE_PROJECT_NAME=nekomaru' \
-       || { echo "nocompose: $1 sets a Compose or Docker option" >&2; return 1; }
+   # A settings file in a form this check reads as Compose does: each line blank, a
+   # comment, or NAME=value with a value of letters, digits and @:/._+- only (no quote,
+   # space, $, backslash or other byte). And no Compose or Docker option among the names
+   # but the project's, so the settings select no profile and change nothing about how
+   # Compose runs.
+   plainenv() {
+     if LC_ALL=C grep -Evx '[[:blank:]]*|#.*|[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9@:/._+-]*' "$1" \
+       | grep -q .; then
+       echo "plainenv: $1 has a line outside the plain form" >&2; return 1
+     fi
+     if LC_ALL=C grep -E '^(COMPOSE|DOCKER)_' "$1" | grep -qvx 'COMPOSE_PROJECT_NAME=nekomaru'; then
+       echo "plainenv: $1 sets a Compose or Docker option" >&2; return 1
+     fi
    }
    # <new>'s compose file is, byte for byte, the file given.
    pinned() {
@@ -1274,8 +1287,8 @@ either, take the way back: it starts from whatever containers are left, none inc
    # The new release's compose file, resolved with the settings given and every profile
    # enabled, equals the one in place but for each service's container_name and
    # net.unraid.docker.* labels; and no container name is another service's name,
-   # container name or network alias. Compared by the new server image's Python,
-   # without network.
+   # container name or network alias, compared as DNS compares them, without case.
+   # Compared by the new server image's Python, without network.
    onlynames() (
      set -o pipefail
      a=$(nkf <new>/docker-compose.yml "$1" --profile '*' config --format json) \
@@ -1301,12 +1314,12 @@ either, take the way back: it starts from whatever containers are left, none inc
        sys.exit("onlynames: the new compose file changes more than names and Unraid labels")
    services = b.get("services", {})
    def names(name, service):
-       found = {name, service.get("container_name")}
+       found = {name, service.get("container_name") or ""}
        for network in (service.get("networks") or {}).values():
            found.update((network or {}).get("aliases") or [])
-       return found
+       return {n.lower() for n in found}
    for name, service in services.items():
-       own = service.get("container_name")
+       own = (service.get("container_name") or "").lower()
        if own and any(own in names(other, s) for other, s in services.items() if other != name):
            sys.exit("onlynames: the container name %s is another service'"'"'s name" % own)
    print("compose: " + ("the same" if a == b else "names and Unraid labels change, nothing else"))'
@@ -1389,7 +1402,7 @@ either, take the way back: it starts from whatever containers are left, none inc
      && dk inspect --format \
        '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
        <server image> <client image> \
-     && current <backups>/docker-compose-<old tag>.yml && versions && nocompose <new>/.env \
+     && current <backups>/docker-compose-<old tag>.yml && versions && plainenv <new>/.env \
      && running=$(envval <new>/.env SERVER_IMAGE) && sameschema "$running" <server image> \
      && onlynames <new>/.env
    ```
@@ -1400,7 +1413,8 @@ either, take the way back: it starts from whatever containers are left, none inc
    names and Unraid labels change, nothing else`. If `pinned` refuses, the compose file
    in place is not the running release's: compare the two, and find out why before going
    on. If `onlynames` refuses, the release changes its compose file in another way: plan
-   a window. If `nocompose` refuses, remove that line from `.env` first.
+   a window. If `plainenv` refuses, rewrite that line of `.env` in the plain form, or remove
+   it, first.
 
 2. **Back up**, into a new private folder of `<backups>` made for this attempt: a retry
    makes another one and never replaces a recovery point. It records the instance, the
@@ -1451,14 +1465,43 @@ either, take the way back: it starts from whatever containers are left, none inc
        if printf '%s\n' "$m" | grep -qxF "$src"; then printf '%s\n' "$id"; fi
      done
    )
-   # The database container uses the recorded data directory, and no other container
-   # does.
+   # The host's PostgreSQL server processes working in the recorded cluster, by process
+   # ID. Every server process keeps its working directory in its cluster's data
+   # directory; the cluster is known by the system identifier in global/pg_control,
+   # whatever container runs the server and whatever path or mount reaches the files.
+   servers() (
+     [ "$(id -u)" = 0 ] || { echo "servers: run as root, to see every process" >&2; exit 1; }
+     src=$(sed -n 's/^database \(.*\) [0-9]*:[0-9]*$/\1/p' "$u/record") && [ -n "$src" ] \
+       && pgdata=$(find "$src" -maxdepth 3 -name PG_VERSION -type f -printf '%h\n') || exit 1
+     [ -n "$pgdata" ] && [ "$(printf '%s\n' "$pgdata" | wc -l)" = 1 ] \
+       || { echo "servers: not one cluster in $src" >&2; exit 1; }
+     id=$(od -An -tx8 -N8 "$pgdata/global/pg_control" | tr -d ' ') && [ -n "$id" ] || exit 1
+     for p in /proc/[0-9]*; do
+       if [ "$(od -An -tx8 -N8 "$p/cwd/global/pg_control" 2>/dev/null | tr -d ' ')" = "$id" ]; then
+         echo "${p#/proc/}"
+       fi
+     done
+   )
+   # Every server process of the cluster is the database container's: its first
+   # process, or a child of it. A process that has ended meanwhile is passed over.
+   onlyours() (
+     main=$(dk inspect --format '{{.State.Pid}}' "$1") && [ "$main" -gt 0 ] \
+       && pids=$(servers) || exit 1
+     for pid in $pids; do
+       ppid=$(awk '/^PPid:/ { print $2 }' "/proc/$pid/status" 2>/dev/null)
+       [ ! -d "/proc/$pid" ] || [ "$pid" = "$main" ] || [ "$ppid" = "$main" ] \
+         || { echo "onlyours: process $pid works in the cluster outside the database container" >&2; exit 1; }
+     done
+   )
+   # The database container uses the recorded data directory; no other container
+   # mounts it, and no other PostgreSQL server works in its cluster.
    samedb() {
      local sql db users
      sql=$(oneid sql) && db=$(dbdir "$sql") && users=$(mounting) || return 1
      [ "database $db" = "$(sed -n '/^database /p' "$u/record")" ] && [ "$users" = "$sql" ] \
        || { echo "samedb: not the recorded directory, or another container uses it" >&2; return 1; }
-     echo "the same database directory, used by the database alone"
+     onlyours "$sql" || return 1
+     echo "the same database directory and cluster, used by the database alone"
    }
    # Puts a file in place of another: a fresh file beside it, given its owner and mode,
    # then renamed over it, so the file in place is always one whole file.
@@ -1470,9 +1513,10 @@ either, take the way back: it starts from whatever containers are left, none inc
    }
    # Replaces the three containers with ones made from the compose file and settings
    # given, never two databases at once: stops and removes them, checks that none is
-   # left and no container uses the data directory, puts the files in place, starts the
-   # database alone and waits for it, checks its schema against the server image given,
-   # and only then starts the server and the client.
+   # left, that no container mounts the data directory and that no PostgreSQL server
+   # works in the cluster, puts the files in place, starts the database alone and waits
+   # for it, checks its schema against the server image given, and only then starts the
+   # server and the client.
    switchto() {
      local s ids
      nk stop -t 60 client server sql && nk rm -f client server sql || return 1
@@ -1482,17 +1526,22 @@ either, take the way back: it starts from whatever containers are left, none inc
      done
      ids=$(mounting) && [ -z "$ids" ] \
        || { echo "switchto: a container still uses the database directory" >&2; return 1; }
+     ids=$(servers) && [ -z "$ids" ] \
+       || { echo "switchto: a PostgreSQL server still works in the cluster" >&2; return 1; }
      publish "$1" <new>/docker-compose.yml && publish "$2" <new>/.env \
-       && nk up -d sql && dbready && sameschema "$3" && nk up -d --no-deps server client
+       && nk up -d --remove-orphans=false sql && dbready && sameschema "$3" \
+       && nk up -d --remove-orphans=false --no-deps server client
    }
    backup
    ```
 
 3. **Update.** `update` checks first, then changes: `$u` is this instance's backup; the
    settings and compose file in place are its own, the running release's, the
-   containers run as they describe, and only the database uses its data directory; the
+   containers run as they describe, and only the database uses its data directory and
+   cluster; the
    new settings are those with only the two image lines changed, no other line names an
-   image variable, and they set no Compose or Docker option; the new release's compose
+   image variable, and they are in the plain form and set no Compose or Docker option;
+   the new release's compose
    file changes nothing but names and Unraid labels; the database is at the head of
    both server images. Then `switchto` replaces the containers, and `update` checks the
    result.
@@ -1514,7 +1563,7 @@ either, take the way back: it starts from whatever containers are left, none inc
        && [ "$(envval "$u/env.next" SERVER_IMAGE)" = '<server image>' ] \
        && [ "$(envval "$u/env.next" CLIENT_IMAGE)" = '<client image>' ] \
        || { echo "update: the new settings change more than the two images" >&2; return 1; }
-     nocompose "$u/env.next" && onlynames "$u/env.next" \
+     plainenv "$u/env" && plainenv "$u/env.next" && onlynames "$u/env.next" \
        && sameschema "$old_server" '<server image>' || return 1
      switchto <backups>/docker-compose-<tag>.yml "$u/env.next" '<server image>' || return 1
      current <backups>/docker-compose-<tag>.yml && samedb && sameschema '<server image>' \
@@ -1532,13 +1581,15 @@ either, take the way back: it starts from whatever containers are left, none inc
 
 4. **The way back.** `back` checks first, then changes: `$u` is this instance's backup;
    the compose file in place is its own or the new release's, and the settings its own
-   or this update's; its saved settings set no Compose or Docker option, and its saved
-   files still resolve to the backed-up configuration; each service has at most one
-   container, in any state or none, and one that exists was made by Compose from
-   `<new>`'s file with the saved files or this update's; no other container uses the
-   data directory; with the database running, its schema is the saved server image's
-   head. Then `switchto` replaces the containers with ones made from the saved files,
-   checking the schema again before it starts the server, and `back` checks the result.
+   or this update's; its saved settings are in the plain form and set no Compose or
+   Docker option, and its saved files still resolve to the backed-up configuration;
+   each service has at most one container, in any state or none, and one that exists
+   was made by Compose from `<new>`'s file with the saved files or this update's; no
+   other container mounts the data directory, and no PostgreSQL server but the database
+   container's works in the cluster; with the database running, it is ready and its
+   schema is the saved server image's head. Then `switchto` replaces the containers with
+   ones made from the saved files, checking the schema again before it starts the
+   server, and `back` checks the result.
 
    ```sh
    back() {
@@ -1549,7 +1600,7 @@ either, take the way back: it starts from whatever containers are left, none inc
        || { echo "back: the compose file in place is neither \$u's nor the new release's" >&2; return 1; }
      cmp -s "$u/env" <new>/.env || cmp -s "$u/env.next" <new>/.env \
        || { echo "back: the settings in place are neither \$u's nor this update's" >&2; return 1; }
-     nocompose "$u/env" && cfg=$(nkf "$u/docker-compose.yml" "$u/env" config) || return 1
+     plainenv "$u/env" && cfg=$(nkf "$u/docker-compose.yml" "$u/env" config) || return 1
      [ "$cfg" = "$(cat "$u/config.yml")" ] \
        || { echo "back: the saved files no longer resolve as at the backup" >&2; return 1; }
      old_server=$(envval "$u/env" SERVER_IMAGE) || return 1
@@ -1572,9 +1623,13 @@ either, take the way back: it starts from whatever containers are left, none inc
      users=$(mounting) && sql=$(svcids sql) || return 1
      [ -z "$users" ] || [ "$users" = "$sql" ] \
        || { echo "back: another container uses the database directory" >&2; return 1; }
-     # With the database running, its schema is checked before anything changes too.
+     # Only the database container may run a server in the cluster; with it running, the
+     # schema is checked, once the database is ready, before anything changes too.
      if [ -n "$sql" ] && [ "$(dk inspect --format '{{.State.Running}}' "$sql")" = true ]; then
-       sameschema "$old_server" || return 1
+       onlyours "$sql" && dbready && sameschema "$old_server" || return 1
+     else
+       ids=$(servers) && [ -z "$ids" ] \
+         || { echo "back: a PostgreSQL server works in the cluster outside the database container" >&2; return 1; }
      fi
      switchto "$u/docker-compose.yml" "$u/env" "$old_server" || return 1
      current "$u/docker-compose.yml" && samedb && sameschema "$old_server" && ready && versions
@@ -1583,9 +1638,13 @@ either, take the way back: it starts from whatever containers are left, none inc
    ```
 
    Check the same lines, now naming the version before, and the site through the access
-   proxy. If `sameschema` refuses inside `switchto`, the database is running alone, at a
-   revision the saved server image would migrate: leave it so, keep the site closed,
-   and plan a restore from the dump in `$u`.
+   proxy. If `sameschema` inside `switchto` reports a different revision (`plan a
+   window`), the database is running alone, at a revision the saved server image would
+   migrate: leave it so, keep the site closed, and plan a restore from the dump in
+   `$u`. If it could not read a revision, or `dbready` gave up, nothing is established
+   about the schema: read the database container's log (`nk logs sql`), and run `back`
+   again once it is ready. If the database runs but never becomes ready, stop it
+   (`nk stop sql`) and run `back` again.
 
 <a id="rehearsal"></a>
 
@@ -1618,7 +1677,7 @@ container used the directory and that the new instance answered.
 **Updating with new names, rehearsed 2026-12-14** ([T-050](project/TASKS.md#t-050)). The
 four blocks ran as written on the same isolated engine, from released 1.1.0 to a 1.2.0
 candidate whose compose file names the containers and adds Unraid's icon label, and back.
-`onlynames` refused every other change tried to the new compose file, `nocompose` every
+`onlynames` refused every other change tried to the new compose file, `plainenv` every
 Compose or Docker option in the settings, and both refused a closed database container
 on the data directory. The update replaced all three containers, the database first and
 alone, and kept its directory. The way back restored the old names and both files
@@ -1999,6 +2058,10 @@ run on podman.
   so it relies on Compose to resolve both alike. [T-048](project/TASKS.md#t-048)
   accepted two limits that T-050 closed: other lines of `.env` were not checked, and the
   compose file in place was compared only with the new release's.
+- The update finds a PostgreSQL server by the working directory every server process
+  keeps in its cluster's data directory, as root. A server started by someone else
+  between that check and the database's start is not seen, and a stopped container that
+  could reach the files through another path runs no server, so it is not refused.
 - The update procedure was rehearsed on Podman's Docker-compatible API, not on Docker
   Engine. Podman reports a new daemon ID at every call, so a fixed stand-in replaced it;
   Docker Engine's is fixed, as the deployment's `samedaemon` relies on.

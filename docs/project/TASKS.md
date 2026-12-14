@@ -593,7 +593,7 @@ the update. The server log of that moment was not read.
 
 ## T-050 — Name the production containers, give them an icon, and let the update apply that
 
-**Status:** In Review, round 2 (round 1 corrections made 2026-12-14)
+**Status:** In Review, round 3 (round 2 corrections made 2026-12-14)
 **Owner:** Implementer
 **Phase:** post-launch (after Phase 5)
 **Priority:** Maintainer's request after launch
@@ -754,3 +754,56 @@ it, and the site is down for about half a minute.
     added one too.
   - Every `sh` block in DEPLOYMENT parses with `bash -n`.
 
+### Review round 2 corrections — 2026-12-14
+
+- **F001 (Critical), a server reaching the cluster another way.**
+  - `servers` (as root) lists every host process whose working directory holds the
+    recorded cluster. A cluster is known by the system identifier in
+    `global/pg_control`, the first eight bytes, read through `/proc/<pid>/cwd`. Every
+    PostgreSQL server process keeps its working directory in its data directory,
+    whatever container runs it and whatever bind, parent or subdirectory, or share view
+    reaches the files.
+  - `onlyours` requires each such process to be the database container's first process
+    (`.State.Pid`) or a child of it.
+  - `samedb` adds `onlyours`, so `update` checks it before any change and after.
+  - `back` runs `onlyours` when the database container runs; otherwise it requires
+    `servers` to be empty.
+  - `switchto` requires `servers` to be empty before it starts the database.
+  - The exact-mount check (`mounting`) stays, for containers that are stopped.
+- **F007 (High), settings Compose reads differently.** `plainenv` replaces `nocompose`.
+  - Every line of the settings must be blank, a full-line comment, or
+    `NAME=value` with a value of `[A-Za-z0-9@:/._+-]` only, checked bytewise
+    (`LC_ALL=C`). In that form a line means to Compose what it means to the check.
+  - Of those names, `COMPOSE_` and `DOCKER_` ones are refused but
+    `COMPOSE_PROJECT_NAME=nekomaru`.
+  - Every `up` passes `--remove-orphans=false`.
+  - `update` checks the backed-up settings and the new ones; `back` checks the saved
+    ones.
+- **F004, readiness on the way back.** With the database running, `back` waits for it
+  (`dbready`) before its schema check. The text now tells a different revision (plan a
+  restore) from a revision that could not be read, or a database that never became
+  ready (read its log, stop it if needed, run `back` again).
+- **F006, DNS names.** `onlynames` compares names and aliases without case.
+- TASKS no longer ends in an extra blank line.
+- **Checks:** the rehearsal as before, run as root in the sandbox engine's user
+  namespace (`podman unshare`) so `servers` reads every process: 79 checks passed.
+  The new ones:
+  - `servers` finds a foreign container's process whose working directory is the
+    cluster's, reached through a bind of the instance directory (a parent) or of
+    `19/docker` itself (a subdirectory). With either, `update` and `back` refuse with
+    nothing changed; so does `back` with no containers left.
+  - `plainenv` refuses each of these added to `.env`:
+    - `COMPOSE_PROFILES=closed`, with and without `export`, behind a UTF-8 byte order
+      mark, or behind a nonbreaking space;
+    - `COMPOSE_REMOVE_ORPHANS=true`, and the same after `A="x"` on one line;
+    - `DOCKER_HOST`;
+    - a quoted value;
+    - a line ending in CR.
+
+    It accepts the stock settings.
+  - `onlynames` refuses the server named `SQL`.
+  - A container of the project that no service owns survives the update (orphan
+    removal off).
+  - Every earlier check passes as before: the gates, the update to the new names, the
+    way back from the updated state and from each interruption point, after a failed
+    update, and a second update.
