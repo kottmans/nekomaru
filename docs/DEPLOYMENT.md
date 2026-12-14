@@ -1815,6 +1815,12 @@ run on podman.
   on Unraid. On another
   host with a union file system, put the new folders on a different disk from the old
   stores. A bind mount that shows an Unraid share outside `/mnt` is not recognised.
+- The update compares `.env` line by line: a setting that expands `${SERVER_IMAGE}` or
+  `${CLIENT_IMAGE}` would change with the images unnoticed. The stock settings have none;
+  keep it so. `pinned` compares the installed compose file with the new release's, so it
+  assumes the installed file is the one deployed: never put a later release's compose
+  file in place by hand. A release that changes it needs a window. Both are accepted
+  limits ([T-048](project/TASKS.md#t-048)).
 - The update procedure was rehearsed on Podman's Docker-compatible API, not on Docker
   Engine. Podman reports a new daemon ID at every call, so a fixed stand-in replaced it;
   Docker Engine's is fixed, as the deployment's `samedaemon` relies on.

@@ -4922,3 +4922,251 @@ Review round 2 approved T-047 ([record](reviews/T-047.md#round-2)): the artwork 
 caption use the exact `posts:view` decision, a featured-only viewer keeps the notes and
 gets no post link, and the frame keeps the two-thirds cap in short windows. Firefox's
 featured-only case is unverified. It ships in release 1.1.0.
+
+<a id="t-048"></a>
+
+## T-048 — Fold the first deployment's lessons into the procedure, and document updates
+
+**Status:** Complete; approved in review round 4 under the maintainer's decision (2026-12-14)
+**Owner:** Planner
+**Phase:** post-launch (after Phase 5)
+
+The first production deployment (2026-12-14) followed DEPLOYMENT and needed these
+changes, made by hand during the window. They go into the procedure:
+- **Unstable inode numbers.** On a union filesystem such as Unraid's user shares, the
+  device and inode a path reports can change between lookups, so `ourdirs` would refuse
+  later in the window. The new and backup directories go on a filesystem with stable
+  inodes (there, the disk's own path). Add a check before Prepare.
+- **The old database publishes a port.** `oldclosed` refuses while the old database
+  publishes one; remove the publication before the window.
+- **The old client publishes on every interface.** `old-binding` refuses; publish the old
+  client on the one address the access proxy uses before the window.
+- **Step 8 starts its requests before the check client answers.** Wait for it first.
+- **No `secret:` line in `config.yaml`.** The old value is then the built-in default;
+  OPERATIONS' rotation steps 5 and 11 handle it (step 11 adds the line).
+- **Rotation step 14 takes the account name**, not a password; say so.
+- **Compose v5** rendered the plan in a form `compose-config` accepted.
+- **Updating to a later release** is not documented: add a short procedure for releases
+  without a migration (image digests in `.env`, recreate, check, way back).
+
+### Written — 2026-12-14
+
+- DEPLOYMENT, *What you need*: Compose v2 or later (v5.8.1 in production), `findmnt`, the
+  hand-installed Compose plugin lost on a reboot, and stable inode numbers for `<new>`
+  and `<backup>`. `apart` refuses a parent on a FUSE file system (`findmnt`'s last line,
+  for stacked mounts); checked here on an ext4 mount (accepted) and a FUSE one (refused).
+- DEPLOYMENT, *Find the old instance*: the old database publishes no port, and the old
+  client publishes on exactly one IPv4 address, both settled before the window.
+- DEPLOYMENT step 8 waits up to 30 s for the check client before its requests.
+- OPERATIONS rotation step 5 takes the built-in default `change` when `config.yaml` has no
+  `secret:` line; step 11 then adds the line; step 14 says `<administrator>` is the
+  account's name and the passwords are typed at prompts.
+- DEPLOYMENT, new *Updating to a later release*: prepare and check the images, back up
+  `.env` and a database dump, switch the digests, recreate `server` and `client` with
+  `--no-deps`, check, and the way back. Its blocks parse (`bash -n`); it has not run
+  yet: release 1.1.0 is its first use.
+- DEPLOYMENT's rehearsal record notes the production deployment and the five changes.
+
+### Review round 1 corrections — 2026-12-14
+
+- **F001, schema.** *Updating* now requires, before anything changes, that the
+  database's Alembic revision is the one head of both the running server image and the
+  new one (`sameschema`). Each head is read with `alembic heads` from the image, with its
+  entrypoint replaced, no network and placeholder database settings. Otherwise it says
+  to plan a window.
+- **F002, recovery point.** `backup` makes a new private folder per attempt
+  (`mktemp -d`), refuses unless `.env` names the running images, refuses a second backup
+  in one session, and marks the folder `complete` only after the settings and a dump
+  that `pg_restore --list` reads. `switch` and the way back need a complete folder;
+  `switch` also needs `.env` unchanged since the backup.
+- **F003, Unraid views.** `apart` reads the file system type with `stat -f`, whose
+  status is kept and which reports the file system the path is on: FUSE is type
+  `65735546`. On a host whose `/mnt/user` is FUSE, it also compares paths within their
+  shares (the part after `/mnt/<view>/`), so a new folder that lies in, or would hold, an
+  old store's share path is refused whatever the views. The prerequisites say where to
+  put the new folders on Unraid; `findmnt` is no longer needed.
+- **F004, one daemon.** Every update command goes through `dk` (`env -i` Docker), and
+  `current` proves the three services are single running containers created from
+  `<new>`'s compose file, with the server and client on the images `.env` names.
+- **F005, configuration.** Rotation step 5 now prepares the new `config.yaml` (the old
+  one without `secret:` lines, a final line break, then the new `secret:`); step 6 checks
+  it with the server's own loader (`yaml.SafeLoader`) before anything is renamed: every
+  other setting equal and the new secret in effect. Step 11 installs that file with
+  `cat >`, keeping the file's owner and mode.
+- **F006, bounds.** Step 8's requests are bounded (`timeout 15`, `wget -T 5`, a 30 s
+  deadline). The update's `ready` gives each request 5 s and gives up after two minutes;
+  steps 4 and 5 chain every command with `&&`, and the way back runs the same checks.
+- **Notes.** The old-instance settings paragraph says which check refuses each
+  (`old-binding` in Prepare, `oldclosed` at step 1). STATUS gives the production
+  database's revision after the deployment.
+- **Checks:**
+  - **Update rehearsal**, on an isolated Podman 5.8.9 engine driven by Docker CLI 29.5.3
+    and Compose v5.8.1, the versions on the production host. Its five blocks ran as
+    written, placeholders substituted, from release 1.0.0's published images to a
+    candidate built from this tree and pushed by digest to a local registry; 31 checks
+    passed. They cover refusals and recovery:
+    - refusals: `sameschema` with the database set back to `a26be277dcfd`; `current`
+      through a symbolic link to `<new>`; `switch` without a complete backup; a second
+      `backup` in the session; a retry's `backup` after `switch`;
+    - one daemon: `current` with a stray `DOCKER_HOST` in the shell;
+    - an interrupted dump: no `complete`, `u` unset;
+    - forward: same database container, `schema 9c3f6a1e2d47`, `ready`, both containers
+      `1.1.0-rehearsal`;
+    - the way back: 1.0.0 again, `.env` identical to the original;
+    - an unpullable image: step 4 stopped at `up` with no check after it, then the way
+      back; `ready` with the client stopped gave up at 121 s.
+  - **`apart`**, as written: a real FUSE parent (`fuse.portal`, type `65735546`) refused.
+    In a simulated Unraid tree (`/mnt` rewritten to a test root, `/mnt/user`'s probe
+    pointed at a FUSE mount), separate shares passed and a new folder or backup inside
+    a store, or holding one, through the other view was refused; 8 cases.
+  - **Rotation config**, steps 5 and 6 as written on 11 YAML fixtures with the server
+    image's PyYAML:
+    - checked: plain, no final newline, no secret, comment last, empty, quoted key,
+      two `secret:` lines, a nested `secret`;
+    - not checked: flow mapping and a document end marker (parse errors), a block-scalar
+      secret (`differs`).
+  - Every `sh` block in DEPLOYMENT (36) and OPERATIONS (21) parses with `bash -n`.
+- **Not verified:** Unraid itself (its views were simulated); the rehearsal used Podman's
+  Docker-compatible API, not Docker Engine.
+
+### Review round 2 corrections — 2026-12-14
+
+*Updating* is rebuilt so that every check runs immediately before the change it guards,
+in four steps: prepare, back up, `update`, `back`.
+- **F001, F002: checks before changes, bound to this instance.**
+  - The backup's `record` names `<new>`, the daemon's ID and the database container's
+    full ID. It also keeps the settings, the compose file and Compose's resolved
+    configuration.
+  - `ours` checks the record against the live daemon and the one database container,
+    which must be running.
+  - `update` runs, in order, before any change: `ours`; `current`; `.env` equal to the
+    backup's; the new settings resolving to the backed-up configuration but for the two
+    images; `sameschema` of the database against the running and new server images.
+    Only then does it publish the settings and recreate.
+  - `back` runs before any change: `ours`; `.env` being the backup's or this update's;
+    the saved settings still resolving as at the backup; `sameschema` against the
+    backup's own server image; at most one server and one client container, in any
+    state. Then it publishes and recreates.
+  - Settings are published by copying beside `.env` and renaming over it, so `.env` is
+    always one whole file.
+  - The introduction says the site stays open: users and the server's own jobs keep
+    writing, the way back keeps their writes, and the dump is for a damaged database
+    only.
+- **F003: Unraid's views.** Unraid is recognised by `/etc/unraid-version`; if
+  `/mnt/user` cannot then be read as FUSE, `apart` stops. Paths `apart` cannot compare
+  are refused: an old store or new folder at a view's root (such as all of `/mnt/user`
+  or `/mnt/user0`), or under `/mnt/disks`, `/mnt/remotes`, `/mnt/addons` or
+  `/mnt/rootshare`.
+- **F004: the configuration Compose applies.** `current` compares each container's
+  `com.docker.compose.config-hash` label with `config --hash` for the settings in place.
+  The hash covers images, mounts, ports and environment, and Compose uses it to decide
+  what to recreate. It looks containers up by label including stopped ones (`oneid`:
+  exactly one per service) and keeps every lookup's status.
+- **F005: the configuration install.**
+  - Step 6's check compares type and value (`canon`) and exits non-zero with a reason;
+    on a YAML error it names only the file and line, never its contents.
+  - Step 11 copies beside `config.yaml`, with its owner and mode, then renames, then
+    `cmp`, then `rotate status`, each only after the one before succeeded.
+- **F006: readiness.**
+  - `ready` needs both `curl -f` requests to succeed with 200, each given what is left of
+    the two minutes.
+  - Step 8's `status` marks a 200 whose body did not arrive whole (`200-incomplete`),
+    each request gets what is left of the 30 s, and the link samples run only after
+    `page: 200`.
+- **Checks:**
+  - **Update rehearsal** (same engine, CLI and Compose as round 1; Podman's daemon ID,
+    new at every call, replaced by a fixed stand-in). Its four blocks ran as written;
+    43 checks passed.
+    - Every refusal below left `.env` and the three containers' IDs unchanged. `update`
+      or `back` was refused with: no backup; the database moved off the head after the
+      backup; `.env` changed after it; the compose file changed after it; a backup of
+      another database container; a backup from another daemon; the database stopped.
+    - `current` refuses after `.env`'s `PORT` changes, after the compose file changes a
+      mount, and with a stopped duplicate container; it passes with a stray
+      `DOCKER_HOST`.
+    - An interrupted dump leaves no complete backup; a second backup is refused.
+    - Forward: the same database container, both containers `1.1.0-rehearsal`, only the
+      two image lines changed, `.env` keeps its mode; `update` again is refused.
+    - `ready` refuses requests that print 200 but fail.
+    - Back: with the client stopped it returns to 1.0.0, with `.env` byte-identical; an
+      unpullable image stops `update` at `up`, and `back` recovers; a second update
+      passes.
+  - **`apart`**: 18 cases, as written, in a simulated Unraid tree. Refused: overlaps
+    through another view (disk, pool, `user0`), a share root holding a store, a store at
+    all of `/mnt/user` or `/mnt/user0`, a target under `/mnt/disks`, Unraid with
+    `/mnt/user` not FUSE or missing, and a real FUSE parent. Accepted: separate shares,
+    beside a store in its share, outside `/mnt`, and, without Unraid, the other-view
+    overlap, which then cannot exist.
+  - **Rotation config**: 18 fixtures and 4 installs.
+    - Step 5 as written, then step 6 (11 fixtures): the 11 cases of round 1, with the
+      same results; the step 6 messages hold no secret.
+    - Hand-written candidates (7 fixtures): int to float, bool to int, string to int,
+      and list order are refused; key order is accepted; a file broken after the
+      secret is refused, naming its line only; a wrong secret is refused.
+    - Step 11 with `rotate` stubbed: it works; a failed copy or rename leaves the old
+      file and skips `rotate`; a failed `cmp` skips `rotate`.
+  - **Step 8**, as written, with a stand-in `docker` on `PATH`:
+    - a whole 200 runs the samples;
+    - a 200 cut short gives `200-incomplete` at 30 s, with no samples;
+    - no answer gives `none` at 30 s;
+    - refused until 20 s, then 200, answers at 20 s.
+  - Every `sh` block in DEPLOYMENT (35) and OPERATIONS (21) parses with `bash -n`.
+- **Not verified:** Docker Engine and its daemon ID; Unraid itself.
+
+### Review round 3 and the maintainer's decision — 2026-12-14
+
+Review round 3, the final pass under the cap, resolved F001, F002, F005 and F006 and left
+F003 and F004 High ([record](reviews/T-048.md#round-3)). **The maintainer decided**
+(2026-12-14): correct both. Codex then makes one focused check of F003 and F004 only.
+Any non-Critical finding left after it is recorded as a known limit, with no further
+round.
+
+### Round 3 corrections — 2026-12-14
+
+- **F003: a path written another way.** `apart` requires each new folder to be written
+  in its plain form (`readlink -m` of it is itself: no `//`, `.` or `..` part, no
+  trailing `/`), before any comparison and before anything is written. A share root
+  spelled with `//` is refused.
+- **F004: what the hash leaves out.**
+  - `pinned`: `<new>/docker-compose.yml` must be the new release's own, byte for byte,
+    downloaded from its tag in step 1. Compose's service hash does not cover the
+    project's networks, dependencies or scaling, but these come from that file alone.
+    The settings can then change services only through `.env`'s variables, which the
+    hash covers. A release that changes its compose file needs a window.
+  - `current` runs `pinned`, and requires each container to be attached to
+    `nekomaru_default` alone, the one network that file gives every service.
+  - `update` no longer compares the resolved configuration with image references
+    replaced across the whole text. Each line by which the new settings differ from the
+    backed-up ones must be `SERVER_IMAGE=` or `CLIENT_IMAGE=`, and the compose file is
+    pinned, so the new settings can change only the services' images.
+  - `back` runs `pinned`. A server or client container that exists must carry
+    `<new>`'s compose file and the configuration hash of the saved settings or of this
+    update's; a missing or stopped one is still accepted.
+  - `ours` and `back` capture each command's status before comparing its output
+    (`ours`: the record and the database's state; `back`: `config`). The new `samedb`
+    does the same for the after-check.
+- **Checks:**
+  - **Update rehearsal** (same engine, CLI, Compose and daemon stand-in as round 2;
+    `<tag>` was `v1.0.0`, whose compose file is this tree's): 47 checks passed.
+  - The new cases. `current` refuses when the compose file renames the default network,
+    and when the server is also on a second network. `update` is refused, with nothing
+    changed, when an image variable is added to another setting. `back` is refused, with
+    nothing changed, when a lone server container was not made by Compose. `back` then
+    runs with the server missing and the client stopped.
+  - **`apart`**: 22 cases, as written. Added: a share root written with `//`, a
+    trailing `/`, a `/./` part, and `//` in the backup's path, all refused.
+  - Every `sh` block in DEPLOYMENT (35) and OPERATIONS (21) parses with `bash -n`.
+- **Not verified:** Docker Engine and its daemon ID; Unraid itself; the download of a
+  tag's compose file on the production host.
+
+Review round 4, the focused check the maintainer decided on, approved T-048
+([record](reviews/T-048.md#round-4)): F003 is resolved, and F004's High cases are
+resolved for the 1.0.0 to 1.1.0 release pair, whose compose files are identical. Two
+Medium limits are accepted risks under that decision, recorded in DEPLOYMENT's known
+limits:
+- **`.env` interpolation.** `update` compares `.env`'s lines, so another setting that
+  expands `${SERVER_IMAGE}` or `${CLIENT_IMAGE}` would change with the images unnoticed;
+  the stock settings have none.
+- **The installed compose file is the baseline.** `pinned` compares it with the new
+  release's; a later release's file put in place before the update would pass. Releases
+  that change the compose file belong in a window.

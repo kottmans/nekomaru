@@ -41,11 +41,11 @@ release lists the digests to deploy.
   - [T-047](COMPLETED_TASKS.md#t-047), complete (review round 2 approved): the featured
     artwork keeps its own shape and links to its post for viewers with `posts:view`
     itself.
-  - [T-048](TASKS.md#t-048): the first deployment's lessons in DEPLOYMENT and OPERATIONS,
-    and a procedure for updating to a later release that checks everything immediately
-    before it changes anything, rehearsed on an isolated engine. Round 3, the final pass,
-    left F003 and F004 High. The maintainer decided on corrections and one focused check
-    of those two, with any non-Critical remainder recorded as a known limit.
+  - [T-048](COMPLETED_TASKS.md#t-048), complete (review round 4 approved, under the
+    maintainer's decision after round 3): the first deployment's lessons in DEPLOYMENT
+    and OPERATIONS, and a procedure for updating to a later release that checks
+    everything immediately before it changes anything, rehearsed on an isolated engine.
+    Two Medium limits are accepted and recorded in DEPLOYMENT.
 - [T-049](TASKS.md#t-049), ready, low priority: a signed-in homepage sometimes got the
   anonymous `/api/info` in headless Firefox.
 - [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012): their production steps ran in the
@@ -212,8 +212,8 @@ release lists the digests to deploy.
 
 ## Next
 
-1. The focused check of T-048's F003 and F004; then release 1.1.0 and the maintainer's
-   update of production with T-048's update procedure.
+1. Release 1.1.0 (T-046 to T-048, all approved), then the maintainer's update of
+   production with DEPLOYMENT's update procedure.
 2. T-049; T-045 (deferred until after the first deployment); the importer's signed
    release (its Phase 5).
 
