@@ -50,4 +50,4 @@ reviewed commits, rounds, findings, checks, limits and dispositions.
 | T-041 | Deployment, backup and rollback | [T-041 review](reviews/T-041.md) · [Round 2](reviews/T-041.md#round-2) · [Round 3](reviews/T-041.md#round-3) · [Round 4](reviews/T-041.md#round-4) · [Round 5](reviews/T-041.md#round-5) · [Round 6](reviews/T-041.md#round-6) · [Round 7](reviews/T-041.md#round-7) |
 | T-042 | Versioned media names during secret rotation | [T-042 review](reviews/T-042.md) |
 | T-043 | Administrator release tag ruleset gate | [T-043 review](reviews/T-043.md) · [Round 2](reviews/T-043.md#round-2) |
-| T-044 | Require a verified handover before reopening the client | [T-044 review](reviews/T-044.md) |
+| T-044 | Require a verified handover before reopening the client | [T-044 review](reviews/T-044.md) · [Round 2](reviews/T-044.md#round-2) |
