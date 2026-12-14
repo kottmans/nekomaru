@@ -268,9 +268,10 @@ Stop at any step whose check fails, and follow the rollback section.
    - the right tool runs as the right user: its sha256 equals the host copy's, and it runs
      as the server image's user, which owns the media files;
    - the new configuration is the old one with only the secret changed: read by the
-     server's own YAML loader, every other setting is equal, and `secret` holds the new
-     value. The last command must print `new configuration checked`; if it does not,
-     write `<backup>/config.yaml.new` by hand until it does.
+     server's own YAML loader, every other setting is equal, value and type, and
+     `secret` holds the new value. The last command must print `new configuration
+     checked` and nothing else; otherwise it says what differs, without the files'
+     contents, and you write `<backup>/config.yaml.new` by hand until it passes.
 
    ```sh
    rotate status --expect-stdin < <backup>/old-secret
@@ -281,11 +282,27 @@ Stop at any step whose check fails, and follow the rollback section.
      -v <backup>/config.yaml.old:/old.yaml:ro -v <backup>/config.yaml.new:/new.yaml:ro \
      --entrypoint python3 <server image ID> -c '
    import sys, yaml
-   load = lambda n: yaml.load(open(n).read(), Loader=yaml.SafeLoader) or {}
+   def load(name):
+       try:
+           return yaml.load(open(name).read(), Loader=yaml.SafeLoader) or {}
+       except yaml.YAMLError as e:
+           mark = getattr(e, "problem_mark", None)
+           sys.exit(name + " is not valid YAML" + (" (line %d)" % (mark.line + 1) if mark else ""))
+   def canon(x):
+       if isinstance(x, dict):
+           return ("dict", sorted((repr(canon(k)), canon(v)) for k, v in x.items()))
+       if isinstance(x, list):
+           return ("list", [canon(v) for v in x])
+       return (type(x).__name__, repr(x))
    old, new, value = load("/old.yaml"), load("/new.yaml"), sys.stdin.read().strip()
-   rest = lambda d: {k: v for k, v in d.items() if k != "secret"}
-   ok = isinstance(old, dict) and isinstance(new, dict) and rest(old) == rest(new)
-   print("new configuration checked" if ok and new.get("secret") == value else "differs")
+   if not (isinstance(old, dict) and isinstance(new, dict)):
+       sys.exit("a configuration is not a mapping")
+   rest = lambda d: canon({k: v for k, v in d.items() if k != "secret"})
+   if rest(old) != rest(new):
+       sys.exit("settings other than the secret differ")
+   if new.get("secret") != value:
+       sys.exit("the new configuration does not hold the new secret")
+   print("new configuration checked")
    ' < <backup>/new-secret
    ```
 
@@ -316,12 +333,20 @@ Stop at any step whose check fails, and follow the rollback section.
     cmp <backup>/inventory-before.txt <backup>/inventory-after.txt
     ```
 
-11. **Change the configuration** to the one step 6 checked. Writing into the file keeps
-    its owner and permissions. Then confirm: the first line must now say `True`.
+11. **Change the configuration** to the one step 6 checked. It is copied beside the live
+    file with that file's owner and permissions, then renamed over it, so `config.yaml`
+    is always one whole file, the old or the new. The server is stopped (step 3), so it
+    reads the new file when step 12 starts it, and the one-off container `rotate` starts
+    reads it too. Each command runs only if the one before succeeded: the first line of
+    `rotate status` must say `True`.
 
     ```sh
-    cat <backup>/config.yaml.new > <config.yaml> && cmp <backup>/config.yaml.new <config.yaml>
-    rotate status --expect-stdin < <backup>/new-secret
+    cp <backup>/config.yaml.new <config.yaml>.next \
+      && chown --reference=<config.yaml> <config.yaml>.next \
+      && chmod --reference=<config.yaml> <config.yaml>.next \
+      && mv -f <config.yaml>.next <config.yaml> \
+      && cmp <backup>/config.yaml.new <config.yaml> \
+      && rotate status --expect-stdin < <backup>/new-secret
     ```
 
 12. **Start the database, then the server, and wait for each.** Both waits give up after

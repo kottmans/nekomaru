@@ -563,7 +563,7 @@ T-047 is complete: [its record](COMPLETED_TASKS.md#t-047).
 
 ## T-048 — Fold the first deployment's lessons into the procedure, and document updates
 
-**Status:** In Review, round 2 (round 1 corrections made 2026-12-14)
+**Status:** In Review, round 3 (round 2 corrections made 2026-12-14)
 **Owner:** Planner
 **Phase:** post-launch (after Phase 5)
 
@@ -664,6 +664,90 @@ changes, made by hand during the window. They go into the procedure:
   - Every `sh` block in DEPLOYMENT (36) and OPERATIONS (21) parses with `bash -n`.
 - **Not verified:** Unraid itself (its views were simulated); the rehearsal used Podman's
   Docker-compatible API, not Docker Engine.
+
+### Review round 2 corrections — 2026-12-14
+
+*Updating* is rebuilt so that every check runs immediately before the change it guards,
+in four steps: prepare, back up, `update`, `back`.
+- **F001, F002: checks before changes, bound to this instance.**
+  - The backup's `record` names `<new>`, the daemon's ID and the database container's
+    full ID. It also keeps the settings, the compose file and Compose's resolved
+    configuration.
+  - `ours` checks the record against the live daemon and the one database container,
+    which must be running.
+  - `update` runs, in order, before any change: `ours`; `current`; `.env` equal to the
+    backup's; the new settings resolving to the backed-up configuration but for the two
+    images; `sameschema` of the database against the running and new server images.
+    Only then does it publish the settings and recreate.
+  - `back` runs before any change: `ours`; `.env` being the backup's or this update's;
+    the saved settings still resolving as at the backup; `sameschema` against the
+    backup's own server image; at most one server and one client container, in any
+    state. Then it publishes and recreates.
+  - Settings are published by copying beside `.env` and renaming over it, so `.env` is
+    always one whole file.
+  - The introduction says the site stays open: users and the server's own jobs keep
+    writing, the way back keeps their writes, and the dump is for a damaged database
+    only.
+- **F003: Unraid's views.** Unraid is recognised by `/etc/unraid-version`; if
+  `/mnt/user` cannot then be read as FUSE, `apart` stops. Paths `apart` cannot compare
+  are refused: an old store or new folder at a view's root (such as all of `/mnt/user`
+  or `/mnt/user0`), or under `/mnt/disks`, `/mnt/remotes`, `/mnt/addons` or
+  `/mnt/rootshare`.
+- **F004: the configuration Compose applies.** `current` compares each container's
+  `com.docker.compose.config-hash` label with `config --hash` for the settings in place.
+  The hash covers images, mounts, ports and environment, and Compose uses it to decide
+  what to recreate. It looks containers up by label including stopped ones (`oneid`:
+  exactly one per service) and keeps every lookup's status.
+- **F005: the configuration install.**
+  - Step 6's check compares type and value (`canon`) and exits non-zero with a reason;
+    on a YAML error it names only the file and line, never its contents.
+  - Step 11 copies beside `config.yaml`, with its owner and mode, then renames, then
+    `cmp`, then `rotate status`, each only after the one before succeeded.
+- **F006: readiness.**
+  - `ready` needs both `curl -f` requests to succeed with 200, each given what is left of
+    the two minutes.
+  - Step 8's `status` marks a 200 whose body did not arrive whole (`200-incomplete`),
+    each request gets what is left of the 30 s, and the link samples run only after
+    `page: 200`.
+- **Checks:**
+  - **Update rehearsal** (same engine, CLI and Compose as round 1; Podman's daemon ID,
+    new at every call, replaced by a fixed stand-in). Its four blocks ran as written;
+    43 checks passed.
+    - Every refusal below left `.env` and the three containers' IDs unchanged. `update`
+      or `back` was refused with: no backup; the database moved off the head after the
+      backup; `.env` changed after it; the compose file changed after it; a backup of
+      another database container; a backup from another daemon; the database stopped.
+    - `current` refuses after `.env`'s `PORT` changes, after the compose file changes a
+      mount, and with a stopped duplicate container; it passes with a stray
+      `DOCKER_HOST`.
+    - An interrupted dump leaves no complete backup; a second backup is refused.
+    - Forward: the same database container, both containers `1.1.0-rehearsal`, only the
+      two image lines changed, `.env` keeps its mode; `update` again is refused.
+    - `ready` refuses requests that print 200 but fail.
+    - Back: with the client stopped it returns to 1.0.0, with `.env` byte-identical; an
+      unpullable image stops `update` at `up`, and `back` recovers; a second update
+      passes.
+  - **`apart`**: 18 cases, as written, in a simulated Unraid tree. Refused: overlaps
+    through another view (disk, pool, `user0`), a share root holding a store, a store at
+    all of `/mnt/user` or `/mnt/user0`, a target under `/mnt/disks`, Unraid with
+    `/mnt/user` not FUSE or missing, and a real FUSE parent. Accepted: separate shares,
+    beside a store in its share, outside `/mnt`, and, without Unraid, the other-view
+    overlap, which then cannot exist.
+  - **Rotation config**: 18 fixtures and 4 installs.
+    - Step 5 as written, then step 6 (11 fixtures): the 11 cases of round 1, with the
+      same results; the step 6 messages hold no secret.
+    - Hand-written candidates (7 fixtures): int to float, bool to int, string to int,
+      and list order are refused; key order is accepted; a file broken after the
+      secret is refused, naming its line only; a wrong secret is refused.
+    - Step 11 with `rotate` stubbed: it works; a failed copy or rename leaves the old
+      file and skips `rotate`; a failed `cmp` skips `rotate`.
+  - **Step 8**, as written, with a stand-in `docker` on `PATH`:
+    - a whole 200 runs the samples;
+    - a 200 cut short gives `200-incomplete` at 30 s, with no samples;
+    - no answer gives `none` at 30 s;
+    - refused until 20 s, then 200, answers at 20 s.
+  - Every `sh` block in DEPLOYMENT (35) and OPERATIONS (21) parses with `bash -n`.
+- **Not verified:** Docker Engine and its daemon ID; Unraid itself.
 
 <a id="t-049"></a>
 
