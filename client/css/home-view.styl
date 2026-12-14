@@ -130,14 +130,21 @@ $display-font = 'Fredoka', 'Nunito', system-ui, sans-serif
         display: flex
         flex-direction: column
         gap: 1em
+        // The frame is the artwork's own shape: no box behind it, so an image
+        // that is not 4:3 shows no bars (WEB_SPEC §6).
         .post-container
             display: flex
             justify-content: center
             align-items: center
-            min-height: 200px
-            border-radius: 18px
-            overflow: hidden
-            background: $active-tab-background-color
+            .post-content
+                border-radius: 18px
+                overflow: hidden
+        // A linked image takes the focus ring itself, not the full-width row.
+        .home-featured-link:focus-visible
+            outline: none
+            .post-content
+                outline: 3px solid $focus-ring-color
+                outline-offset: 3px
         .home-featured-caption
             margin: 0
             color: $inactive-link-color
@@ -276,8 +283,8 @@ $display-font = 'Fredoka', 'Nunito', system-ui, sans-serif
             box-shadow: 4px 4px 0 $sticker-outline-color-darktheme
     .home-featured
         box-shadow: 8px 8px 0 $sticker-shadow-color-darktheme
-        .post-container
-            background: $active-tab-background-color-darktheme
+        .home-featured-link:focus-visible .post-content
+            outline-color: $focus-ring-color-darktheme
     .home-featured-caption,
     .home-stats dt,
     .home-recent-empty,

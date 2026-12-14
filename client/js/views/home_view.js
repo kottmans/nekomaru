@@ -1,6 +1,7 @@
 "use strict";
 
 const router = require("../router.js");
+const api = require("../api.js");
 const uri = require("../util/uri.js");
 const misc = require("../util/misc.js");
 const views = require("../util/views.js");
@@ -90,9 +91,24 @@ class HomeView {
         ) {
             postInfo = Object.assign({}, postInfo, { featuredPost: null });
         }
+        // A featured image opens its post (WEB_SPEC §6), for anyone who may
+        // view posts. Video and Flash keep their playback controls instead.
+        const linked =
+            !!postInfo.featuredPost &&
+            api.hasPrivilege("posts:view") &&
+            ["image", "animation"].includes(postInfo.featuredPost.type);
         views.replaceContent(
             this._postInfoContainerNode,
-            featuredPostTemplate(postInfo)
+            featuredPostTemplate(
+                Object.assign({}, postInfo, {
+                    featuredPostUrl: linked
+                        ? uri.formatClientLink(
+                              "post",
+                              postInfo.featuredPost.id
+                          )
+                        : null,
+                })
+            )
         );
         const postContainerNode = this._postContainerNode;
         if (postContainerNode && postInfo.featuredPost) {
@@ -103,17 +119,27 @@ class HomeView {
                 postContainerNode,
                 postInfo.featuredPost,
                 () => {
+                    // The artwork keeps its own shape (WEB_SPEC §6): as wide
+                    // as the card, and no taller than two thirds of the
+                    // window, so a tall image is centred, not letterboxed.
                     const width = postContainerNode.clientWidth;
-                    return [width, Math.max(width * 0.75, 200)];
+                    return [
+                        width,
+                        Math.max(Math.round(window.innerHeight * 0.66), 200),
+                    ];
                 },
                 "fit-both",
                 featuredArtwork.altText(postInfo.featuredPost)
             );
 
-            this._postNotesOverlay = new PostNotesOverlayControl(
-                postContainerNode.querySelector(".post-overlay"),
-                postInfo.featuredPost
-            );
+            // Notes can hold links of their own, which may not sit inside
+            // the post's link: a linked image shows its notes on its post.
+            if (!linked) {
+                this._postNotesOverlay = new PostNotesOverlayControl(
+                    postContainerNode.querySelector(".post-overlay"),
+                    postInfo.featuredPost
+                );
+            }
 
             if (
                 postInfo.featuredPost.type === "video" ||
