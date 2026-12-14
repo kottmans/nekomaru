@@ -224,7 +224,7 @@ packages are public ([OPS-003](DECISIONS.md#ops-003)).
 
 1. A backup of the instance: the host's nightly backup covers its appdata, and the
    instance lives outside it, in its own directory on the array.
-2. For the next release: T-052, built and awaiting review (the wordmark kept inside the
+2. For the next release: T-052, in its final review (the wordmark kept inside the
    Home pill); T-049 (the homepage that sometimes shows no featured post); and T-051.
 3. T-045 (deferred until after the first deployment); the importer's signed release
    (its Phase 5).

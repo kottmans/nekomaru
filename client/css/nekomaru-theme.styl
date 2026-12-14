@@ -93,12 +93,15 @@ nav#top-navigation
             font-weight: 700
         // The wordmark sits inside its pill, which stays 2.3em tall: 2px + 0.05em above
         // and below keeps it off the current page's 2px outline at any font size,
-        // and 1.15em at each end, the ends' radius, keeps it clear of them. Without
-        // side margins the pill takes no more room than before at default sizes.
+        // and 1.15em at each end, the ends' radius, keeps it clear of them. From a
+        // font size of about 27 px the wordmark stops at 2.05em tall, with 0.125em
+        // above and below. Without side margins the pill then takes no more room than
+        // before T-052 at any font size. unquote() keeps Stylus's own min() and max()
+        // from evaluating the CSS functions.
         li[data-name=home] a
             margin-left: 0
             margin-right: 0
-            padding: calc(2px + 0.05em) 1.15em
+            padding: unquote("max(calc(2px + 0.05em), 0.125em)") 1.15em
             .text
                 position: absolute
                 width: 1px
@@ -108,7 +111,7 @@ nav#top-navigation
                 white-space: nowrap
         .nekomaru-logo
             display: block
-            height: calc(2.2em - 4px)
+            height: unquote("min(calc(2.2em - 4px), 2.05em)")
             width: auto
         li[data-name=settings] .nav-label
             position: absolute
@@ -117,6 +120,11 @@ nav#top-navigation
             overflow: hidden
             clip: rect(0 0 0 0)
             white-space: nowrap
+        // The items are floats, painted in turn, so a later item's pill would cover
+        // part of a focused item's ring. The focused item draws above them.
+        li a:focus-visible
+            position: relative
+            z-index: 1
         li.active a
             box-shadow: inset 0 0 0 2px $sticker-outline-color
         li[data-name=account] a,
