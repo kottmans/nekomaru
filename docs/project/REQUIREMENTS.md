@@ -2,7 +2,7 @@
 
 **Purpose:** What the product must do, for whom, and within which constraints.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-13
 **Update when:** Scope, a requirement, an acceptance criterion or a constraint changes.
 
 How the system meets these requirements is in [ARCHITECTURE](ARCHITECTURE.md); why a
@@ -61,6 +61,8 @@ does.
 **Privacy decisions pending.** Owner: Maintainer. Milestone: decided before the first
 deployment of a Nekomaru image (Phase 5) or before inviting further users, whichever comes
 first. Until then the baseline behavior continues unchanged. Source: Planner.
+**Decided 2026-12-13 ([PRD-002](DECISIONS.md#prd-002)):** the first deployment keeps the
+baseline behavior for all five; each remains a candidate for a later release.
 
 - Whether to keep Gravatar as the default avatar source: whenever a viewer's browser
   loads such an avatar, Gravatar receives the viewer's address and a hash of the user's

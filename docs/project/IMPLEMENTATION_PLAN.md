@@ -2,7 +2,7 @@
 
 **Purpose:** Delivery sequence, phase goals and exit criteria.
 **Owner:** Planner · **Maintainer:** Sean Kottman
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-13
 **Update when:** Phase scope, order, dependencies or exit criteria change.
 
 Phase numbers follow the project brief, which covers both this repository and
@@ -116,8 +116,9 @@ instance, and the work has an independent review.
 **Goal:** Nekomaru images replace upstream's in production, with a tested way back.
 
 **Deliverables:** pinned, versioned image builds; registry and version scheme;
-`docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` and `docs/RELEASE.md`; a migration rehearsal on
-a restored copy of the production database; backup, upgrade and rollback procedure; a
+`docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` and `docs/RELEASE.md`; a migration test on
+a restored copy of the production database, inside the window before acceptance
+([OPS-003](DECISIONS.md#ops-003)); backup, upgrade and rollback procedure; a
 PostgreSQL major-version upgrade from the end-of-life version 11 (T-012); rotating the
 server secret with the procedure in `docs/OPERATIONS.md` (T-013), in the same maintenance
 window, as the maintainer decided on 2026-12-09.

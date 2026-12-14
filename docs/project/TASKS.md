@@ -22,7 +22,9 @@ T-022 is complete; its record is in [COMPLETED_TASKS](COMPLETED_TASKS.md#t-022).
 ## T-010 — Prevent duplicate posts from concurrent uploads
 
 **Status:** Approved in review round 3 (2026-12-11). Its test on a copy of the production
-database and its migration wait for the Phase 5 maintenance window
+database and its migration wait for the Phase 5 maintenance window. The copy is the
+window's own restored database, before acceptance ([OPS-003](DECISIONS.md#ops-003),
+2026-12-13)
 **Owner:** Implementer
 **Phase:** 1 (carried in from the upstream triage; not a Phase 1 deliverable)
 **Depends on:** a read-only count of duplicate checksums in the production database,
@@ -108,9 +110,9 @@ Built overnight under the maintainer's instruction to work through what needs no
     server, with four threads.
   - Every round gave exactly one post and one "already uploaded" (HTTP 400). There was no
     server error and no second post. The test posts were deleted.
-- **Not yet done:** the migration on a restored copy of the production database. That
-  waits for the Phase 5 rehearsal and the maintainer's permission to copy production
-  data.
+- **Not yet done:** the migration on a restored copy of the production database. Since
+  [OPS-003](DECISIONS.md#ops-003) (2026-12-13) that is the window's own restore, checked
+  before acceptance; no production data is copied off its host.
 
 ### Production count — 2026-12-10
 
@@ -350,7 +352,9 @@ record the result in the Phase 5 operations documentation.
 - Reasons: support until November 2031; the problems reported against 19.0 need features
   szurubooru does not use (`auto_explain`, indexes on SQL functions, psycopg 3).
 - Production goes live on 19.1 or later, due on 11 February 2027 as the first quarterly
-  update, unless a reason to deploy earlier is recorded.
+  update, unless a reason to deploy earlier is recorded. **Recorded 2026-12-13
+  ([OPS-003](DECISIONS.md#ops-003)):** production starts on 19.0, the tested version;
+  19.1 follows as an update of the pinned image.
 - Development and testing start on 19.0. No other version is tested, by the maintainer's
   decision. If 19 shows a problem, the choice is revisited then.
 - Images stay on the Alpine family. A later bug-fix update within 19 changes only the
@@ -366,7 +370,9 @@ record the result in the Phase 5 operations documentation.
 ### Acceptance criteria
 
 - The upgrade and rollback procedure is documented and has been rehearsed end to end on a
-  restored copy, with the rehearsal's results recorded.
+  restored copy, with the rehearsal's results recorded. (Rehearsed on the development
+  instance with synthetic data; production's own restored copy is checked inside the
+  window before acceptance, [OPS-003](DECISIONS.md#ops-003).)
 - The server test suite passes against the target version.
 - The production upgrade happens only as a maintainer action.
 
@@ -525,7 +531,7 @@ T-044 is complete: [its record](COMPLETED_TASKS.md#t-044).
 
 ## T-045 — Confirm interrupted deployment work has ended before resuming
 
-**Status:** Ready
+**Status:** Deferred until after the first deployment (maintainer, 2026-12-13)
 **Owner:** Implementer
 **Phase:** 5 follow-up
 **Priority:** Non-blocking for Phase 5

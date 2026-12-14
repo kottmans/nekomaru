@@ -107,6 +107,7 @@ Semantic versions, `MAJOR.MINOR.PATCH`; the first release deployed to production
 5. **Visibility,** at the first release only: GitHub creates the two packages private.
    Leave them private, and give the production host a token that may only read
    packages (`docker login ghcr.io`), or make them public in each package's settings.
+   Decided: public ([OPS-003](project/DECISIONS.md#ops-003)).
 6. **Check** what was published, by digest:
 
    ```sh

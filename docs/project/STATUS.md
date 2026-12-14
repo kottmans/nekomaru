@@ -1,8 +1,9 @@
 # Project Status — Nekomaru
 
-**Current phase:** Phase 4 — Enhanced importing ([DEC-006](DECISIONS.md#dec-006)): exit
-criteria met and pushed on 2026-12-11 (`7d0d44c5`). Phases 1 and 3 are complete and
-pushed; Phase 5 follows
+**Current phase:** Phase 5 — Release and deployment: its preparation (T-040 to T-044) is
+reviewed and pushed (`2ae9e381`, 2026-12-13, CI passing); the first release and the
+maintenance window follow ([OPS-003](DECISIONS.md#ops-003)). Phases 1, 3 and 4 are
+complete and pushed
 **Overall state:** Phase 1 is complete and on GitHub (`ed3b60a6`, 2026-12-10, CI passing):
 Danbooru and yande.re post URLs import end to end with their typed tags behind the fetch
 protections. Gelbooru and Zerochan moved to Phase 4 by the maintainer's decision.
@@ -11,7 +12,7 @@ and its resolver is retired by T-033. Phase 4's server work is complete: implied
 every path, Safebooru through Danbooru, Konachan and Zerochan, and Gelbooru and Pixiv
 links refused with a pointer to the extension.
 **Last updated:** 2026-12-13
-**Last verified against repository:** 2026-12-11 (`origin/main` at `0aa1ecbb`; CI passing)
+**Last verified against repository:** 2026-12-13 (`origin/main` at `2ae9e381`; CI passing)
 **Owner:** Planner; task owners update their own entries
 
 ## Baseline
@@ -26,12 +27,12 @@ links refused with a pointer to the extension.
 ## In progress
 
 - [T-010](TASKS.md#t-010) and [T-012](TASKS.md#t-012)'s preparation: approved in review
-  round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window:
-  T-010's migration is tested on a copy of the production database and then runs; T-012
-  is rehearsed and performed.
-- [T-045](TASKS.md#t-045), ready: after an interrupted deployment block, confirm that
-  Docker's outstanding work has ended, or stop, before resuming. T-044's final review left
-  it as a non-blocking follow-up.
+  round 3 (2026-12-11) and pushed. Both finish in the Phase 5 window: T-010's migration
+  runs on the window's restored copy of the production database and is checked before
+  acceptance, and T-012 is performed on PostgreSQL 19.0 ([OPS-003](DECISIONS.md#ops-003)).
+- [T-045](TASKS.md#t-045), deferred until after the first deployment (maintainer,
+  2026-12-13): after an interrupted deployment block, confirm that Docker's outstanding
+  work has ended, or stop, before resuming.
 
 ## Completed
 
@@ -121,8 +122,8 @@ links refused with a pointer to the extension.
   old stores, the new database and API run without network until the handover, only
   recorded and checked containers start or are stopped by a rollback, and accepting is
   starting the production database. Rehearsed eight times with podman. Approved in
-  round 7 ([record](reviews/T-041.md)), with T-044 as its follow-up. Committed locally,
-  not pushed.
+  round 7 ([record](reviews/T-041.md)), with T-044 as its follow-up. Pushed with the
+  maintainer's approval (`2ae9e381`).
 - [T-044](COMPLETED_TASKS.md#t-044) — step 9 reopens only after a verified handover:
   - the stop check requires each inspection to succeed;
   - the handover records the containers it started with, and only once `verify` reports
@@ -131,21 +132,21 @@ links refused with a pointer to the extension.
   - the rollback withdraws the record;
   - after an interrupted block, `settled` waits for Docker's outstanding work;
   - approved in round 3, the final pass ([record](reviews/T-044.md)), with one Medium
-    accepted and followed up by T-045. Committed locally, not pushed.
+    accepted and followed up by T-045. Pushed with the maintainer's approval (`2ae9e381`).
 - [T-043](COMPLETED_TASKS.md#t-043) — the administrator's check before tagging names the
   protecting ruleset by ID and requires an empty bypass list, and the tag is made only
-  after it passes; approved in round 2 ([record](reviews/T-043.md)). Committed locally,
-  not pushed.
+  after it passes; approved in round 2 ([record](reviews/T-043.md)). Pushed with the
+  maintainer's approval (`2ae9e381`).
 - [T-040](COMPLETED_TASKS.md#t-040) — release images pinned by digest and version, rebuilt
   identically, and published by a release workflow only for a release tag
   ([OPS-002](DECISIONS.md#ops-002)), only while a ruleset nobody may bypass protects
   release tags, each image after its tag and the registry are checked at its push;
   approved in round 3, the final pass ([record](reviews/T-040.md)), with one Medium
-  accepted and followed up by T-043. Committed locally, not pushed.
+  accepted and followed up by T-043. Pushed with the maintainer's approval (`2ae9e381`).
 - [T-042](COMPLETED_TASKS.md#t-042) — the rotation tool's `verify` and `sample` name
   posts' files with their version token on Nekomaru's server, and still work on the
-  baseline's; approved in round 1 ([record](reviews/T-042.md)). Committed locally, not
-  pushed.
+  baseline's; approved in round 1 ([record](reviews/T-042.md)). Pushed with the maintainer's
+  approval (`2ae9e381`).
 - [T-038](COMPLETED_TASKS.md#t-038) — votes stay private in post searches: a search is
   checked before the cache is read, each thread keeps its own user, a personal vote
   search matches only the account's own votes by its ID, and personal searches are never
@@ -189,14 +190,15 @@ links refused with a pointer to the extension.
 
 ## Next
 
-1. The maintainer's approval to push the reviewed Phase 5 preparation (T-040 to T-044).
-   [T-045](TASKS.md#t-045) can follow; it does not block the window's preparation.
-2. Then the rest of Phase 5: the rehearsal on a copy
-   of the production database (which needs the maintainer's recorded decision), and one
-   maintenance window: PostgreSQL 19 ([T-012](TASKS.md#t-012)), the new images with
-   T-010's index, and the secret rotation. Production's configuration then also sets
-   `name: Nekomaru`, which the page titles, the home page and the help page show (now
-   `szurubooru`), and the Zerochan username.
+1. Release 1.0.0 ([RELEASE](../RELEASE.md)): the release-tag ruleset, the annotated tag,
+   the release workflow's images, then the packages made public by the maintainer
+   ([OPS-003](DECISIONS.md#ops-003)) and the GitHub release with the two digests.
+2. The maintainer's read-only checks before the window, on the production host
+   ([DEPLOYMENT](../DEPLOYMENT.md#before)).
+3. One maintenance window, run by the maintainer: PostgreSQL 19.0
+   ([T-012](TASKS.md#t-012)), the new images with T-010's index, and the secret rotation.
+   Production's configuration then also sets `name: Nekomaru`, which the page titles,
+   the home page and the help page show (now `szurubooru`), and the Zerochan username.
 
 ## Current risks
 

@@ -36,6 +36,8 @@ Current navigation, maintained by the Planner.
 | [OPS-001](#ops-001) | Development instance runs locally built release images | Accepted | [Podman directly, without compose](#ops-001-podman); [acceptance](#ops-001-accepted) |
 | [OPS-002](#ops-002) | Released images: semantic versions, GitHub's registry, pinned by digest | Accepted | [Who may write a version](#ops-002-writers) |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility) |
+| [OPS-003](#ops-003) | First deployment: migrated inside the window, on PostgreSQL 19.0, from public packages | Accepted | — |
+| [PRD-002](#prd-002) | First deployment keeps today's privacy behavior | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
 
@@ -1172,3 +1174,75 @@ The maintainer accepted WCAG 2.2 level AA as the accessibility target (REQ-046),
 dark theme and phone layout shown with the concept, by asking for all three Phase 3 tasks
 to be built. The light theme's focus ring uses the link blue instead of the
 concept's pink, which measures 2.34:1 on white ([WEB_SPEC §3](../WEB_SPEC.md#contrast)).
+
+<a id="ops-003"></a>
+
+## OPS-003 — First deployment: migrated inside the window, on PostgreSQL 19.0, from public packages
+
+**Status:** Accepted · **Date:** 2026-12-13 · **Source:** Maintainer, choosing among the
+Planner's recommendations, to get the fork's work into production now
+
+### Context
+
+Phase 5's preparation is reviewed and pushed. Three points stood between it and the
+first deployment.
+- The plan called for a migration rehearsal on a restored copy of the production
+  database before the window. Copying production data off its host needs a recorded
+  maintainer decision (AGENTS §7).
+- T-012 set production on PostgreSQL 19.1 or later, due 11 February 2027. The new images
+  cannot run on production's PostgreSQL 11 meanwhile: ARC-003 needs 13 or later.
+- GitHub creates the release's two packages private, so the production host needs
+  either a read token or public packages.
+
+### Decision
+
+- **The migration is tested inside the window.** DEPLOYMENT's steps 2 to 8 restore the
+  production dump into a new PostgreSQL 19 database with no network, let the release's
+  server migrate it, and check the result before anything is reachable. That is the test
+  on a restored copy that REQ-003 and T-010 require. No production data leaves its host.
+  If the migration or a check fails, the window is rolled back and the old instance
+  returns unchanged. No separate rehearsal on the development instance precedes it.
+- **Production starts on PostgreSQL 19.0**, the version every suite run and all eight
+  rehearsals used, by digest. The reason for going before 19.1, which T-012 asks to be
+  recorded: the maintainer wants the fork in production now. The problems reported
+  against 19.0 need features szurubooru does not use. Moving to 19.1 or a later 19.x
+  only changes the pinned image, with no dump or restore.
+- **The packages are public.** The source is public, and the images hold no secret or
+  setting; the production host pulls without a token. The maintainer makes each package
+  public in its settings after the first release.
+
+### Consequences
+
+- The window takes longer if the migration fails, and that window's downtime is lost.
+  Nothing else is lost: the old stores are not touched before acceptance.
+- PostgreSQL 19.1 becomes a later update of the pinned image (T-012).
+- Anyone can pull the images. They are built from the public source and carry no
+  instance configuration.
+
+<a id="prd-002"></a>
+
+## PRD-002 — First deployment keeps today's privacy behavior
+
+**Status:** Accepted · **Date:** 2026-12-13 · **Source:** Maintainer, choosing the
+Planner's recommendation
+
+### Context
+
+[REQUIREMENTS §3](REQUIREMENTS.md#req-privacy-decisions) lists five privacy decisions to
+make before the first deployment of a Nekomaru image: Gravatar as the default avatar
+source, retention of logs and backups, an expiry for web logins without "remember me",
+what deleting an account removes, and a privacy notice for invited users.
+
+### Decision
+
+The first deployment keeps the baseline behavior for all five. Each stays a candidate
+improvement for a later release. None changes for the instance's users at this
+deployment.
+
+### Consequences
+
+- Gravatar still receives a viewer's address and a hash for avatars it serves.
+- Logs and backups are kept as the host keeps them today.
+- Web logins without "remember me" still do not expire.
+- Account deletion removes what it removes today.
+- There is no written notice.

@@ -46,8 +46,9 @@ going back would discard what was written to it.
 
 **What you need.**
 - The release's two image digests, from its release run's summary
-  ([RELEASE](RELEASE.md)), and a PostgreSQL 19 image by digest: 19.1 or later in
-  production (T-012).
+  ([RELEASE](RELEASE.md)), and a PostgreSQL 19 image by digest: 19.0 at the first
+  deployment, the tested version ([OPS-003](project/DECISIONS.md#ops-003)); a later
+  19.x only changes this pin.
 - `deploy/docker-compose.yml`, `deploy/env.example`, `ops/deployment-check.py` and
   `ops/secret-rotation.py` from this repository, in `<tools>` on the host, readable by
   everyone (mode 644): containers read them as their own users.
@@ -1397,11 +1398,12 @@ run on podman.
   Docker settings, which this procedure does not change. On Docker Engine before 28.0.0,
   a port published on `127.0.0.1`, the old client's included, can be reached from the
   same network segment; upgrading Docker is a separate change.
-- Synthetic data, not a copy of production's: that rehearsal needs the maintainer's
-  recorded decision (T-012, AGENTS §7).
+- Synthetic data, not a copy of production's. Production's data is first migrated and
+  checked inside the window, on its restored copy, before acceptance
+  ([OPS-003](project/DECISIONS.md#ops-003)): a failure there costs that window, not data.
 - The images came from a local registry, not from the release workflow and GitHub's
   registry, which run only for a release tag.
-- PostgreSQL 19.0, where production uses 19.1 or later.
+- PostgreSQL 19.0, as production uses at first ([OPS-003](project/DECISIONS.md#ops-003)).
 - Whether production's Docker lets the video downloader's sandbox start is learnt at
   step 6; podman's rootless runtime does.
 - The contents digests compare rows as PostgreSQL 11 and 19 print them as text. On the
