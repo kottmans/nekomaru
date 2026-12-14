@@ -12,10 +12,17 @@
 # the same data with no network at all, until the maintainer accepts the new
 # instance: the database has none, and the server shares only its loopback.
 # At reopening they are stopped and sql, server and client take over.
+#
+# The three production services are named for Unraid's Docker tab, and carry its
+# icon label (OPS-004); other hosts ignore the label. An update may change only
+# these names and net.unraid.docker.* labels in this file (DEPLOYMENT, Updating).
 services:
 
   server:
     image: ${SERVER_IMAGE:?set SERVER_IMAGE in .env}
+    container_name: nekomaru-api
+    labels:
+      net.unraid.docker.icon: https://raw.githubusercontent.com/kottmans/nekomaru/main/deploy/nekomaru-icon.png
     restart: unless-stopped
     depends_on:
       - sql
@@ -40,6 +47,9 @@ services:
 
   client:
     image: ${CLIENT_IMAGE:?set CLIENT_IMAGE in .env}
+    container_name: nekomaru
+    labels:
+      net.unraid.docker.icon: https://raw.githubusercontent.com/kottmans/nekomaru/main/deploy/nekomaru-icon.png
     restart: unless-stopped
     depends_on:
       - server
@@ -58,6 +68,9 @@ services:
 
   sql:
     image: ${POSTGRES_IMAGE:?set POSTGRES_IMAGE in .env}
+    container_name: nekomaru-db
+    labels:
+      net.unraid.docker.icon: https://raw.githubusercontent.com/kottmans/nekomaru/main/deploy/nekomaru-icon.png
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}

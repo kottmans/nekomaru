@@ -588,3 +588,96 @@ then fix or close.
 signed in, in a private window, and the homepage showed no featured post; after a reload
 it did. The feature was never lost: `post_feature` still held its only row, made before
 the update. The server log of that moment was not read.
+
+<a id="t-050"></a>
+
+## T-050 — Name the production containers, give them an icon, and let the update apply that
+
+**Status:** In Review (built 2026-12-14)
+**Owner:** Implementer
+**Phase:** post-launch (after Phase 5)
+**Priority:** Maintainer's request after launch
+**Relevant context:** [OPS-004](DECISIONS.md#ops-004), [DEPLOYMENT, Updating](../DEPLOYMENT.md#updating)
+
+### Acceptance criteria
+
+- `deploy/docker-compose.yml` names the containers `nekomaru`, `nekomaru-api` and
+  `nekomaru-db`, and gives each the label `net.unraid.docker.icon` with the address of
+  `deploy/nekomaru-icon.png` on `main`. Nothing else in it changes.
+- `deploy/nekomaru-icon.png` is a square icon of the logo's cat with its picture,
+  legible at 48 px on light and dark backgrounds.
+- DEPLOYMENT's update applies a new release whose compose file differs from the running
+  release's only in `container_name` and `net.unraid.docker.*` labels. It checks that
+  difference, and that the running release's own compose file is in place, before
+  anything changes. Its way back restores both files. The recovery point names the
+  database by its data directory.
+- The update is rehearsed from 1.1.0 to a candidate with the new compose file and back,
+  with the earlier refusals still refusing before any change.
+
+### Built — 2026-12-14
+
+- **`deploy/docker-compose.yml`:** `container_name` `nekomaru-api`, `nekomaru` and
+  `nekomaru-db` on `server`, `client` and `sql`. Each also gets the label
+  `net.unraid.docker.icon`, the address of `deploy/nekomaru-icon.png` on `main`. The
+  closed services are unchanged, and so is everything else.
+- **`deploy/nekomaru-icon.png`** (256 × 256, RGBA): the logo's cat with its picture.
+  Each opaque pixel goes to the nearest art, the cat's or the N's; the N's share is
+  cleared, so the cat keeps its own white edge. Checked by eye at 256 and 48 px on light
+  and dark.
+- **DEPLOYMENT, Updating:**
+  - New placeholder `<old tag>`. Step 1 downloads both releases' compose files.
+  - `current <file> [settings]` pins the compose file in place to the file given: the
+    running release's before the update, the new release's after it, and the backup's
+    after the way back.
+  - `onlynames` resolves both compose files with the same settings, every profile
+    included, as JSON. It compares them in the new server image's Python without
+    network, after removing each service's `container_name` and `net.unraid.docker.*`
+    labels. It prints `compose: the same` or `compose: names and Unraid labels change,
+    nothing else`.
+  - The record names the database by its data directory (`dbdir`: the source of the
+    mount at `/var/lib/postgresql`, with its device and inode); `ours` and `samedb`
+    check that.
+  - `update` also requires `.env` and the compose file in place to be the backup's, and
+    refuses when another line of `.env` names an image variable. It then publishes the
+    new compose file and settings by rename, and runs `nk up -d`. Compose recreates what
+    changed, all three containers when the names change.
+  - `back` accepts the backup's compose file or the new release's, and the backup's
+    settings or this update's. The saved files must still resolve as at the backup.
+    Every existing container, the database's included, must carry `<new>`'s file and
+    the hash of the saved files or of this update's. Then it publishes both saved files
+    and runs `nk up -d`.
+  - `nkf` resolves paths from `<new>` (`--project-directory`), so the saved and
+    downloaded copies resolve as the file in place does. In the sandbox, this gave
+    identical `config` output and hashes.
+  - Known limits: the two limits T-048 accepted are closed.
+- **Checks:**
+  - **Rehearsal**, as before: Docker CLI 29.5.3 and Compose v5.8.1 on an isolated
+    Podman engine, with the fixed daemon ID stand-in. It went from released 1.1.0 (GHCR
+    digests, v1.1.0's compose file downloaded) to a 1.2.0 candidate (local registry, this
+    tree's compose file), and back. 53 checks passed:
+    - `onlynames` refuses a changed port, an added proxy label, a mount made writable,
+      and the closed database given a network. It accepts other `net.unraid.docker.*`
+      labels, and reports the same file as `the same`.
+    - `current` refuses: the new release's file before the update, an edited file in
+      place, a changed `PORT`, a second network, a stopped duplicate. It passes with a
+      stray `DOCKER_HOST`.
+    - With nothing changed, `update` or `back` refuses:
+      - without a backup;
+      - with the database off the head;
+      - after `.env` or the compose file changed after the backup;
+      - with another `.env` line naming an image variable;
+      - with a backup of another database directory or daemon;
+      - with a new compose file that changes the port;
+      - with the database stopped;
+      - with a lone server container Compose did not make;
+      - when run again after the update.
+    - Forward: the containers become `nekomaru`, `nekomaru-api` and `nekomaru-db`, each
+      with the icon label, on 1.2.0-rehearsal, with the same database directory; the
+      compose file in place is the new release's, and `.env` changed only in its image
+      lines.
+    - Back, with the server missing and the client stopped: the old names, 1.1.0, both
+      files byte-identical to the originals.
+    - The way back also recovers with only the new compose file in place, and after an
+      unpullable image stopped the update at `up`. A second update passes.
+  - `deployment-check.py compose-config` accepts the new compose file as it did v1.1.0's,
+    with all five services `as expected`. Its 39 tests pass.
