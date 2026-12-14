@@ -37,6 +37,7 @@ Current navigation, maintained by the Planner.
 | [OPS-002](#ops-002) | Released images: semantic versions, GitHub's registry, pinned by digest | Accepted | [Who may write a version](#ops-002-writers) |
 | [PRD-001](#prd-001) | Visual direction "Sticker", built around the Nekomaru logo | Accepted | [Accessibility target and variants](#prd-001-accessibility); [after the first deployment](#prd-001-after-launch) |
 | [OPS-003](#ops-003) | First deployment: migrated inside the window, on PostgreSQL 19.0, from public packages | Accepted | — |
+| [OPS-004](#ops-004) | Container names and an Unraid icon; the update may change names and labels | Accepted | — |
 | [PRD-002](#prd-002) | First deployment keeps today's privacy behavior | Accepted | — |
 
 <a id="provenance-2026-12-09"></a>
@@ -1232,6 +1233,44 @@ first deployment.
 - PostgreSQL 19.1 becomes a later update of the pinned image (T-012).
 - Anyone can pull the images. They are built from the public source and carry no
   instance configuration.
+
+<a id="ops-004"></a>
+
+## OPS-004 — Container names and an Unraid icon; the update may change names and labels
+
+**Status:** Accepted · **Date:** 2026-12-14 · **Source:** Maintainer, choosing among the
+Planner's options after the first update
+
+### Context
+
+Unraid's Docker tab lists the production containers under Compose's default names,
+`nekomaru-client-1`, `nekomaru-server-1` and `nekomaru-sql-1`, each with a blank icon:
+Unraid shows an icon only for a container from one of its templates or one with the
+label `net.unraid.docker.icon`. Both come from the compose file, which DEPLOYMENT's update
+requires to stay the same from release to release.
+
+### Decision
+
+- **The containers are named** `nekomaru` (the client, which serves the site),
+  `nekomaru-api` (the server) and `nekomaru-db` (the database), by `container_name` in
+  the compose file. The closed window's two services keep Compose's default names.
+- **Each of the three carries the label `net.unraid.docker.icon`**, the address of
+  Nekomaru's icon (the logo's cat with its picture) on the repository's `main` branch.
+  The address does not name a release, so the compose file need not change when the icon
+  does. Other hosts ignore the label.
+- **The update may apply a compose file that changes only these:** each service's
+  `container_name` and its `net.unraid.docker.*` labels. Such an update also recreates
+  the database container; its data directory stays. Any other change to the compose
+  file still needs a window.
+
+### Consequences
+
+- Release 1.2.0 carries the change; the update to it recreates all three containers, a
+  short interruption more than an image-only update.
+- The update's recovery point identifies the database by its data directory instead of
+  its container, which an update may now replace.
+- Unraid fetches the icon from GitHub; until the file is on `main`, the tab keeps the
+  blank icon.
 
 <a id="prd-002"></a>
 
